@@ -59,11 +59,24 @@ multi_modal_CSI/
 
 ## Installation
 
- Create Conda Environment
+Requires Python 3.11 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-conda env create -f environment.yaml
-conda activate AMAR
+uv sync          # creates .venv from pyproject.toml + uv.lock
+uv run python scripts/run_main.py
+```
+
+The locked `torch` wheel is PyPI's CUDA 12.6 build: it runs on CPU as-is, and on an A100 (sm_80) on
+any node whose driver is >= 525 — no `module load cuda` and no separate GPU install step. It ships
+~2.8 GB of bundled `nvidia-*` runtime wheels; for a CPU-only machine, uncomment the `pytorch-cpu`
+index at the bottom of `pyproject.toml` and re-run `uv lock && uv sync`.
+
+The `scripts/*.sh` sbatch wrappers still activate the cluster's `conda AMAR` env. To run them against
+the uv environment instead, swap their `conda activate AMAR` line for:
+
+```bash
+uv sync --frozen --offline          # once per node, after the venv/cache is populated
+uv run --frozen python scripts/run_main.py ...
 ```
 ## Dataset Setup
 

@@ -20,6 +20,7 @@ PRED_COLOR = "#20B8CF"
 CONST_TRAIN_COLOR = "#d9480f"
 PRIOR_COLOR = "#32a852"
 CMAP = "cool"
+CONST_COLOR = "#6e3eb0"
 
 def load_model_components(model, load_path, lr, scenario="full", device=None):
     """

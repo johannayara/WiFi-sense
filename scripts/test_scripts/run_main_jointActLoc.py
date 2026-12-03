@@ -10,7 +10,6 @@ from logging import raiseExceptions
 import sys
 import os
 import numpy as np
-from gmpy2 import random_state
 from sklearn.model_selection import train_test_split
 #
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))

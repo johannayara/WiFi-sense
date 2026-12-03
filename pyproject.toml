@@ -1,0 +1,30 @@
+[project]
+name = "wifi-sense"
+version = "0.0.0"
+description = "Wi-Fi CSI sensing: activity recognition, room localization, density estimation"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    # PyPI wheels carry the CUDA 12.6 runtime + cuDNN, so the same lock runs on
+    # CPU and on any NVIDIA machine with driver >= 525 (CUDA minor-version compat).
+    "torch>=2.5,<2.8",
+    "numpy>=1.26,<3",
+    "scipy>=1.11",
+    "pandas>=2.1",
+    "scikit-learn>=1.3",
+    "h5py>=3.10",
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+    "wandb>=0.18",
+    "ptflops>=0.7",
+]
+
+# GPU machines: the default PyPI wheel above is the CUDA 12.6 build, nothing else needed.
+# CPU-only machines: uncomment the two blocks below and re-run `uv lock && uv sync` to drop the
+# ~2.8 GB of bundled nvidia-* runtime wheels.
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = [{ index = "pytorch-cpu" }]
