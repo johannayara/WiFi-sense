@@ -7,8 +7,7 @@
 
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 
 mkdir -p "./output/sim_wimans/few-shot-anywhere/normal_rooms"
 mkdir -p "./output/sim_wimans/few-shot-anywhere/sim_rooms"

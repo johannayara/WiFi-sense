@@ -7,9 +7,7 @@
 
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
-
+source .venv/bin/activate
 
 model=density_map
 env=meeting_room

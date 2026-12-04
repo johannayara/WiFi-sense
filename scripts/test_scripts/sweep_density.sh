@@ -55,8 +55,7 @@
 #
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 

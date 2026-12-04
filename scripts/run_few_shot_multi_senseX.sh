@@ -7,8 +7,7 @@
 
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 env=empty_room
 mkdir -p "./output/few_shot/${env}"
 

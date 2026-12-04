@@ -49,12 +49,7 @@
 #
 set -euo pipefail
 
-if [[ -f /software/anaconda3/etc/profile.d/conda.sh ]]; then
-    source /software/anaconda3/etc/profile.d/conda.sh
-elif command -v conda >/dev/null 2>&1; then
-    source "$(conda info --base)/etc/profile.d/conda.sh"
-fi
-conda activate AMAR
+source .venv/bin/activate
 
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 

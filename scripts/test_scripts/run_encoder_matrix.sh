@@ -78,9 +78,7 @@ if [[ "${1:-}" == "--list" ]]; then
     exit 0
 fi
 
-## the runs need the AMAR env; 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 
 ## ---- one combo -----------------------------------------------------------------------------------
 run_combo() {

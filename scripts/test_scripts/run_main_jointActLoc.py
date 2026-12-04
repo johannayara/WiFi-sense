@@ -5,7 +5,6 @@
 #
 ##
 import json
-import argparse
 from logging import raiseExceptions
 import sys
 import os
@@ -25,15 +24,7 @@ def parse_args():
     [description]
     : parse arguments from input
     """
-    #
-    ##
-    var_args = argparse.ArgumentParser()
-    #
-    var_args.add_argument("--model", default = preset["model"], type = str)
-    var_args.add_argument("--task", default = preset["task"], type = str)
-    var_args.add_argument("--repeat", default = preset["repeat"], type = int)
-    var_args.add_argument("--users", default="0, 1,2,3,4,5", type=str, help="Comma-separated list of user IDs")
-    #
+    var_args = build_parser(var_flags=("model", "task", "repeat", "users"))
     return var_args.parse_args()
 
 #

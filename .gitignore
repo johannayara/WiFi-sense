@@ -28,3 +28,4 @@ dataset/
 visualizations/experiment_*
 # Test file 
 scripts/test.py
+tree.txt

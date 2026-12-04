@@ -14,8 +14,7 @@
 #
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 
 envs=(empty_room meeting_room classroom)
 env=${envs[$SLURM_ARRAY_TASK_ID]}

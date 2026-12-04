@@ -5,7 +5,6 @@
 #
 ##
 
-import argparse
 import random 
 from sklearn.model_selection import train_test_split
 import sys
@@ -22,6 +21,7 @@ from src.models.room_localization import (run_localization_cross_domain,
                                           format_localization_result, localizer_class)
 from configs.preset import preset
 
+
 import time
 import json
 from datetime import datetime
@@ -37,10 +37,7 @@ LOCALIZER_MODELS = ("localizer", "room_localizer", "that", "resnet1d")
 def _model_room_names(var_model):
     """
     [description]
-    : the room keys a run should score on. "anywhere" is a localizer-only source: its annotation
-      carries continuous (x, y) positions, not the discrete locations the classification / density
-      encoders read, so it is kept only for the localizer path and dropped everywhere else (where
-      including it would only crash the layout lookup).
+    : the room keys a run should score on. "anywhere" is a localizer-only source, so it is kept only for the localizer path 
     """
     #
     var_names = wimans_room_names()
@@ -317,19 +314,15 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
     print(f"Report saved to:  {var_txt_path}")
 
 
+
+
+
 def parse_args():
     """
     [description]
-    : parse arguments from input
+    : command line arguments for the cross-domain WiMANS run
     """
-    #
-    ##
-    var_args = argparse.ArgumentParser()
-    #
-    var_args.add_argument("--model", default = preset["model"], type = str)
-    var_args.add_argument("--task", default = preset["task"], type = str)
-    var_args.add_argument("--repeat", default = preset["repeat"], type = int)
-    var_args.add_argument("--users", default="0, 1,2,3,4,5", type=str, help="Comma-separated list of user IDs")
+    var_args = build_parser()
     var_args.add_argument("--env", default="empty_room", type=str, help="training room name")
     var_args.add_argument("--train_envs", default=None, type=str,
                           help="Comma-separated training rooms. Overrides --env. Pass two rooms for "
@@ -348,64 +341,7 @@ def parse_args():
                           help="localizer input scaling: 'window' (default) z-scores each CSI window, "
                                "removing the per-capture gain/AGC scale the simulated source shares "
                                "with the few-shot runs; 'none' feeds raw amplitude")
-    var_args.add_argument("--epochs", default=None, type=int,
-                          help="Override preset['nn']['epoch'] (classification / density models) or "
-                               "preset['hwild']['epoch'] (localizer). The cosine LR schedule is tied "
-                               "to this value, so it must match the actual training length.")
-    var_args.add_argument("--hp", action="append", default=None, type=str, metavar="KEY=VALUE",
-                          help="Override a preset field, dotted path, e.g. --hp nn.backbone=thatv "
-                               "--hp nn.encoder_norm=group. Repeatable. Values are parsed as "
-                               "bool/int/float, else kept as str.")
-    #
     return var_args.parse_args()
-
-
-def parse_hp_value(var_value):
-    """
-    [description]
-    : parse the right-hand side of a --hp override into a bool / int / float / str.
-    """
-    var_value = var_value.strip()
-    ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
-    if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
-        return var_value[1:-1]
-    var_lower = var_value.lower()
-    if var_lower in ("true", "false"):
-        return var_lower == "true"
-    if var_lower in ("none", "null"):
-        return None
-    try:
-        return int(var_value)
-    except ValueError:
-        pass
-    try:
-        return float(var_value)
-    except ValueError:
-        pass
-    return var_value
-
-
-def apply_hp_overrides(var_overrides):
-    """
-    [description]
-    : apply --hp overrides onto the module-level preset dict, in place, before any model is built.
-    : return: dict, the applied {dotted_key: value} for the result record
-    """
-    var_applied = {}
-    for var_item in var_overrides or []:
-        var_key, var_sep, var_value = var_item.partition("=")
-        if not var_sep:
-            raise ValueError(f"--hp expects KEY=VALUE, got {var_item!r}")
-        var_target = preset
-        var_parts = var_key.strip().split(".")
-        for var_part in var_parts[:-1]:
-            if var_part not in var_target:
-                raise KeyError(f"--hp path {var_key!r}: preset has no {var_part!r}")
-            var_target = var_target[var_part]
-        var_parsed = parse_hp_value(var_value)
-        var_target[var_parts[-1]] = var_parsed
-        var_applied[var_key.strip()] = var_parsed
-    return var_applied
 
 
 def format_result(var_model, var_task, result):
@@ -545,9 +481,7 @@ def run():
                       var_args.features, var_args.standardize, var_args.epochs)
         return
     ## The simulated rooms reuse their base room's layout (same physical room), so alias each
-    ## "<name><suffix>" key to it once the --hp overrides have enabled the source. This is what keeps
-    ## the density-map models' preset["layouts"][room] lookups working for a simulated room without
-    ## teaching every call site about the suffix.
+    ## "<name><suffix>" key to it once the --hp overrides have enabled the source. 
     for var_room in _model_room_names(var_model):
         if var_room not in preset["layouts"]:
             var_base = wimans_room_source(var_room)[0]

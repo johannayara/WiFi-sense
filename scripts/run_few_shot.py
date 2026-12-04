@@ -10,7 +10,6 @@
 #
 ##
 
-import argparse
 import random
 import sys
 import os
@@ -79,17 +78,11 @@ def parse_args():
     [description]
     : parse arguments from input
     """
-    var_args = argparse.ArgumentParser()
-    var_args.add_argument("--model", default=preset["model"], type=str)
-    var_args.add_argument("--task", default=preset["task"], type=str)
-    var_args.add_argument("--repeat", default=preset["repeat"], type=int)
-    var_args.add_argument("--users", default="0,1,2,3,4,5", type=str, help="Comma-separated list of user IDs")
+    var_args = build_parser(var_flags=("model", "task", "repeat", "users", "epochs"),
+                            var_overrides={"epochs": {"default": 200}})
     var_args.add_argument("--env", default="empty_room", type=str, help="the single training room")
     var_args.add_argument("--few_shot_ratio", default=0.05, type=float,
                           help="fraction of the training environment used to train the student")
-    var_args.add_argument("--epochs", default=200, type=int,
-                          help="student training epochs (default 200; the student only sees a few-shot "
-                               "slice, so 20 epochs is a handful of optimizer steps)")
     var_args.add_argument("--teacher_epochs", default=None, type=int,
                           help="teacher training epochs (defaults to --epochs)")
     var_args.add_argument("--kd_weight", default=1.0, type=float, help="weight of the distillation loss")

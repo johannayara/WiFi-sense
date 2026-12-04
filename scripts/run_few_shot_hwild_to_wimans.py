@@ -30,7 +30,6 @@
 #
 ##
 
-import argparse
 import os
 import random
 import sys
@@ -47,7 +46,8 @@ from src.data.hwild import room_names as hwild_room_names, load_hwild_room, HWIL
 from src.data.unified_rooms import (load_wimans_room_targets, normalize_xy_meters,
                                     wimans_room_names)
 from src.models.room_localization import run_few_shot_localization, format_few_shot_result
-from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir
+from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
+                       build_parser, apply_hp_overrides)
 
 #
 ##
@@ -58,9 +58,14 @@ def parse_args():
     [description]
     : command line arguments for the H-WILD -> WiMANS few-shot run
     """
-    #
-    ##
-    var_args = argparse.ArgumentParser()
+    var_args = build_parser(var_flags=("repeat", "users", "hp"),
+                            var_overrides={"repeat": {"default": 3},
+                                           "users": {"default": None,
+                                                     "help": "comma-separated H-WILD volunteer ids, e.g. '1,2,3'"}})
+    var_args.add_argument("--teacher_epochs", default=None, type=int,
+                          help="override the teacher's epochs (default preset['hwild']['epoch'])")
+    var_args.add_argument("--student_epochs", default=None, type=int,
+                          help="override the student's epochs (default preset['hwild']['epoch'])")
     var_args.add_argument("--train_rooms", default=None, type=str,
                           help="comma-separated teacher rooms (default: H-WILD)")
     var_args.add_argument("--test_rooms", default=None, type=str,
@@ -75,11 +80,6 @@ def parse_args():
                                "fine-tune the student")
     var_args.add_argument("--kd_weight", default=1.0, type=float,
                           help="weight of the teacher distillation term (0 = supervised few-shot only)")
-    var_args.add_argument("--repeat", default=3, type=int, help="number of repeated experiments")
-    var_args.add_argument("--teacher_epochs", default=None, type=int,
-                          help="override the teacher's epochs (default preset['hwild']['epoch'])")
-    var_args.add_argument("--student_epochs", default=None, type=int,
-                          help="override the student's epochs (default preset['hwild']['epoch'])")
     var_args.add_argument("--no_init_from_teacher", action="store_true",
                           help="start the student from random weights instead of the teacher's")
     var_args.add_argument("--window", default=None, type=int, help="window length in packets")
@@ -89,68 +89,12 @@ def parse_args():
                           help="cap the H-WILD captures read per room (quick runs / smoke tests)")
     var_args.add_argument("--max_samples", default=None, type=int,
                           help="cap the WiMANS samples drawn per room")
-    var_args.add_argument("--users", default=None, type=str,
-                          help="comma-separated H-WILD volunteer ids, e.g. '1,2,3'")
     var_args.add_argument("--interference", default=None, type=str,
                           help="H-WILD 'w' (with interference), 'wo' (without), or 'w,wo'")
     var_args.add_argument("--standardize", default="window", choices=("none", "window"),
                           help="'window' z-scores each CSI window (removes the per-capture gain/AGC "
                                "scale that differs between the two datasets); 'none' feeds raw amplitude")
-    var_args.add_argument("--hp", action="append", default=None, type=str, metavar="KEY=VALUE",
-                          help="Override a preset field, dotted path, e.g. "
-                               "--hp data.synth_wimans.enabled=true. Repeatable. Values are parsed as "
-                               "bool/int/float, else kept as str.")
-    #
     return var_args.parse_args()
-
-
-def parse_hp_value(var_value):
-    """
-    [description]
-    : parse the right-hand side of a --hp override into a bool / int / float / str.
-    """
-    var_value = var_value.strip()
-    ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
-    if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
-        return var_value[1:-1]
-    var_lower = var_value.lower()
-    if var_lower in ("true", "false"):
-        return var_lower == "true"
-    if var_lower in ("none", "null"):
-        return None
-    try:
-        return int(var_value)
-    except ValueError:
-        pass
-    try:
-        return float(var_value)
-    except ValueError:
-        pass
-    return var_value
-
-
-def apply_hp_overrides(var_overrides):
-    """
-    [description]
-    : apply --hp overrides onto the module-level preset dict, in place, before any room is resolved or
-      model is built.
-    : return: dict, the applied {dotted_key: value} for the result record
-    """
-    var_applied = {}
-    for var_item in var_overrides or []:
-        var_key, var_sep, var_value = var_item.partition("=")
-        if not var_sep:
-            raise ValueError(f"--hp expects KEY=VALUE, got {var_item!r}")
-        var_target = preset
-        var_parts = var_key.strip().split(".")
-        for var_part in var_parts[:-1]:
-            if var_part not in var_target:
-                raise KeyError(f"--hp path {var_key!r}: preset has no {var_part!r}")
-            var_target = var_target[var_part]
-        var_parsed = parse_hp_value(var_value)
-        var_target[var_parts[-1]] = var_parsed
-        var_applied[var_key.strip()] = var_parsed
-    return var_applied
 
 
 def standardize_windows(var_x):

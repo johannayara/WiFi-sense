@@ -18,7 +18,6 @@
 #
 ##
 
-import argparse
 import os
 import random
 import sys
@@ -35,7 +34,8 @@ from src.data.activity_transfer import (ACTIVITY_VOCABULARIES, majority_activity
                                         majority_query_metrics, prepare_transfer_task)
 from src.models import run_cross_domain
 from src.data.load_data import wimans_room_names
-from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir
+from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
+                       build_parser, apply_hp_overrides)
 
 #
 ##
@@ -49,9 +49,8 @@ def parse_args():
     [description]
     : command line arguments for the NTU-Fi HAR -> WiMANS pure-split run.
     """
-    #
-    ##
-    var_args = argparse.ArgumentParser()
+    var_args = build_parser(var_flags=("repeat", "epochs", "hp"),
+                            var_overrides={"repeat": {"default": 3}})
     var_args.add_argument("--activities", default="shared", choices=ACTIVITY_VOCABULARIES,
                           help="label space of the transfer: 'shared' (default) keeps only the activity "
                                "names both datasets have (on NTU-Fi HAR x WiMANS that is {walk} alone, a "
@@ -75,65 +74,7 @@ def parse_args():
     var_args.add_argument("--few_shot_ratio", default=0.05, type=float,
                           help="the pool split the few-shot runner uses; here it only defines the query "
                                "frames this run is scored on, so both protocols report the same frames")
-    var_args.add_argument("--repeat", default=3, type=int, help="number of repeated experiments")
-    var_args.add_argument("--epochs", default=None, type=int,
-                          help="override preset['nn']['epoch']. The cosine LR schedule is tied to this "
-                               "value, so it must match the actual training length.")
-    var_args.add_argument("--hp", action="append", default=None, type=str, metavar="KEY=VALUE",
-                          help="Override a preset field, dotted path, e.g. --hp nn.backbone=thatv. "
-                               "Repeatable. Values are parsed as bool/int/float, else kept as str.")
-    #
     return var_args.parse_args()
-
-
-def parse_hp_value(var_value):
-    """
-    [description]
-    : parse the right-hand side of a --hp override into a bool / int / float / str.
-    """
-    var_value = var_value.strip()
-    ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
-    if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
-        return var_value[1:-1]
-    var_lower = var_value.lower()
-    if var_lower in ("true", "false"):
-        return var_lower == "true"
-    if var_lower in ("none", "null"):
-        return None
-    try:
-        return int(var_value)
-    except ValueError:
-        pass
-    try:
-        return float(var_value)
-    except ValueError:
-        pass
-    return var_value
-
-
-def apply_hp_overrides(var_overrides):
-    """
-    [description]
-    : apply --hp overrides onto the module-level preset dict, in place, before any model is built.
-    : return: dict, the applied {dotted_key: value} for the result record
-    """
-    var_applied = {}
-    for var_item in var_overrides or []:
-        var_key, var_sep, var_value = var_item.partition("=")
-        if not var_sep:
-            raise ValueError(f"--hp expects KEY=VALUE, got {var_item!r}")
-        var_target = preset
-        var_parts = var_key.strip().split(".")
-        for var_part in var_parts[:-1]:
-            if var_part not in var_target:
-                raise KeyError(f"--hp path {var_key!r}: preset has no {var_part!r}")
-            var_target = var_target[var_part]
-        var_parsed = parse_hp_value(var_value)
-        var_target[var_parts[-1]] = var_parsed
-        var_applied[var_key.strip()] = var_parsed
-    return var_applied
-
-
 
 
 def scalar_metrics(var_metrics):

@@ -8,8 +8,7 @@
 
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 
 # parameters
 model=density_map

@@ -22,8 +22,7 @@
 ## number) to cap for a quicker run.
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 export WANDB_MODE=offline
 
 mkdir -p ./output/lor/all_data

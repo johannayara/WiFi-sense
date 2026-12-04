@@ -3,7 +3,6 @@
 [description]   run WiFi-based models
 """
 
-import argparse
 import random
 from sklearn.model_selection import train_test_split
 import sys
@@ -77,75 +76,12 @@ def parse_args():
     [description]
     : parse arguments from input
     """
-    #
-    ##
-    var_args = argparse.ArgumentParser()
-    #
-    var_args.add_argument("--model", default = preset["model"], type = str)
-    var_args.add_argument("--task", default = preset["task"], type = str)
-    var_args.add_argument("--repeat", default = preset["repeat"], type = int)
-    var_args.add_argument("--users", default="0,1,2,3,4,5", type=str, help="Comma-separated list of user IDs")
+    var_args = build_parser()
     var_args.add_argument("--env", default="empty_room", type=str, help="room name")
     var_args.add_argument("--train_samples", default=0, type=int,
                           help="Number of training samples to use (0 = all). The test split is "
                                "kept fixed, so different values are directly comparable.")
-    var_args.add_argument("--epochs", default=None, type=int,
-                          help="Override preset['nn']['epoch']. The cosine LR schedule is tied to "
-                               "this value, so it must match the actual training length.")
-    var_args.add_argument("--hp", action="append", default=None, type=str, metavar="KEY=VALUE",
-                          help="Override a preset field, dotted path, e.g. --hp nn.lr=1e-3 "
-                               "--hp density.decoder_hidden=64 --hp density.eval_threshold=0.5. "
-                               "Repeatable. Values are parsed as bool/int/float, else kept as str.")
-    #
     return var_args.parse_args()
-
-
-def parse_hp_value(var_value):
-    """
-    [description]
-    : parse the right-hand side of a --hp override into a bool / int / float / str.
-    """
-    var_value = var_value.strip()
-    ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
-    if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
-        return var_value[1:-1]
-    var_lower = var_value.lower()
-    if var_lower in ("true", "false"):
-        return var_lower == "true"
-    if var_lower in ("none", "null"):
-        return None
-    try:
-        return int(var_value)
-    except ValueError:
-        pass
-    try:
-        return float(var_value)
-    except ValueError:
-        pass
-    return var_value
-
-
-def apply_hp_overrides(var_overrides):
-    """
-    [description]
-    : apply --hp overrides onto the module-level preset dict, in place, before any model is built.
-    : return: dict, the applied {dotted_key: value} for the result record
-    """
-    var_applied = {}
-    for var_item in var_overrides or []:
-        var_key, var_sep, var_value = var_item.partition("=")
-        if not var_sep:
-            raise ValueError(f"--hp expects KEY=VALUE, got {var_item!r}")
-        var_target = preset
-        var_parts = var_key.strip().split(".")
-        for var_part in var_parts[:-1]:
-            if var_part not in var_target:
-                raise KeyError(f"--hp path {var_key!r}: preset has no {var_part!r}")
-            var_target = var_target[var_part]
-        var_parsed = parse_hp_value(var_value)
-        var_target[var_parts[-1]] = var_parsed
-        var_applied[var_key.strip()] = var_parsed
-    return var_applied
 
 
 def format_result(var_model, var_task, result):

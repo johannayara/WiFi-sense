@@ -5,11 +5,9 @@
 #SBATCH --time 6:00:00
 #SBATCH --gres gpu:v100:2
 
-# Fail fast on errors
 set -euo pipefail
 
-source /software/anaconda3/etc/profile.d/conda.sh
-conda activate AMAR
+source .venv/bin/activate
 
 start=$(date +%s)
 export WANDB_MODE=offline

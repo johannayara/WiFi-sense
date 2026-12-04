@@ -8,7 +8,6 @@
 #
 ##
 
-import argparse
 import os
 import random
 import sys
@@ -23,7 +22,7 @@ from configs.preset import preset
 from src.data.hwild import room_names, load_hwild_room, room_span, HWILD_ROOMS
 from src.models.room_localization import (run_localization_cross_domain, format_localization_result,
                                           localizer_class)
-from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp
+from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp, build_parser
 
 #
 ##
@@ -34,24 +33,21 @@ def parse_args():
     [description]
     : parse arguments from input
     """
-    #
-    ##
-    var_args = argparse.ArgumentParser()
+    var_args = build_parser(var_flags=("repeat", "epochs", "users"),
+                            var_overrides={"repeat": {"default": 3},
+                                           "users": {"default": None,
+                                                     "help": "comma-separated volunteer ids, e.g. '1,2,3'"},
+                                           "epochs": {"help": "override preset['hwild']['epoch']"}})
     var_args.add_argument("--holdout", default=None, type=str,
                           help="held-out room to test on; the other rooms are used for training")
     var_args.add_argument("--train_rooms", default=None, type=str,
                           help="comma-separated training rooms. Overrides --holdout: every room not "
                                "listed becomes a test room.")
-    var_args.add_argument("--repeat", default=3, type=int, help="number of repeated experiments")
-    var_args.add_argument("--epochs", default=None, type=int,
-                          help="override preset['hwild']['epoch']")
     var_args.add_argument("--window", default=None, type=int, help="window length in packets")
     var_args.add_argument("--stride", default=None, type=int, help="window hop in packets")
     var_args.add_argument("--data_root", default=None, type=str, help="override preset['hwild']['path']")
     var_args.add_argument("--max_files", default=None, type=int,
                           help="cap the captures read per room (quick runs / smoke tests)")
-    var_args.add_argument("--users", default=None, type=str,
-                          help="comma-separated volunteer ids, e.g. '1,2,3'")
     var_args.add_argument("--interference", default=None, type=str,
                           help="'w' (with interference), 'wo' (without), or 'w,wo'")
     var_args.add_argument("--backbone", default="that", choices=("that", "resnet1d"),
@@ -59,7 +55,6 @@ def parse_args():
                                "plus its own regression head: 'that' (default) is RoomLocalizer over "
                                "the WiMANS THAT backbone, 'resnet1d' is ResNet1DLocalizer over the CSI "
                                "window (src/models/resnet1d.py)")
-    #
     return var_args.parse_args()
 
 

@@ -1,3 +1,4 @@
+import argparse
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -11,13 +12,15 @@ import time
 import warnings
 from pathlib import Path
 
+from configs.preset import preset
+
 
 LOCATION_SIZE = 5
 ACTIVITY_SIZE = 9
 MAX_NB_PEOPLE = 6
 GT_COLOR = "#F06595"
 PRED_COLOR = "#20B8CF"
-CONST_TRAIN_COLOR = "#d9480f"
+CONST_TRAIN_COLOR = "#D9600F"
 PRIOR_COLOR = "#32a852"
 CMAP = "cool"
 CONST_COLOR = "#6e3eb0"
@@ -260,16 +263,6 @@ def count_error(y_pred, y_true):
     error_count = np.abs(count_num_people_y_pred - count_num_people_y) # finding error count in each sample
     return error_count
 
-def threshold_round(x, threshold=0.3):
-    """
-    Custom rounding function that uses a threshold.
-    If decimal part > threshold, rounds up; otherwise rounds down.
-    """
-    # Get the decimal part
-    decimal_part = x - np.floor(x)
-    # Round up if decimal part > threshold, down otherwise
-    return np.ceil(x) if decimal_part > threshold else np.floor(x)
-
 def process_predictions(y_pred, y_true, var_threshold=0.5):
     """
     Process activity predictions to count activities above threshold.
@@ -477,63 +470,6 @@ def my_train_test_split(X, y_location_n, y_activity_n, test_size=0.2, random_sta
     y_test_act = y_activity_n [indices_test]
 
     return X_train, X_test, y_train_loc, y_test_loc, y_train_act, y_test_act
-def performance_metrics_joint_multiSensX(y_true_act, y_pred_act, y_true_loc, y_pred_loc):
-    y_true_act = np.array(y_true_act)
-    y_pred_act = np.array(y_pred_act)
-    y_true_loc = np.array(y_true_loc)
-    y_pred_loc = np.array((y_pred_loc>0.5).astype(int) ) # batch size by 5
-
-    y_pred_indices = np.argmax(y_pred_act, axis=-1)
-    y_pred_act = np.eye(y_pred_act.shape[-1])[y_pred_indices]
-
-    # batchsize by 5 by 9
-    mask_ = y_pred_loc==0
-    y_pred_act[mask_] = [0 ,0 ,0 ,0 ,0 , 0, 0, 0, 0]
-    y_pred_act = y_pred_act.sum(axis=1)
-
-
-
-    y_true_act = y_true_act.sum(axis=1)
-
-    # Metrics for activity prediction
-    act_metrics = calculate_scores(y_true_act, y_pred_act)
-    # Metrics for location prediction
-    loc_metrics = calculate_scores(y_true_loc, y_pred_loc)
-    return act_metrics, loc_metrics
-
-def performance_metrics_joint(y_true_act, y_pred_act, y_true_loc, y_pred_loc):
-    # Ensure inputs are numpy arrays
-    y_true_act = np.array(y_true_act)
-    y_pred_act = np.array(y_pred_act)
-    y_true_loc = np.array(y_true_loc)
-    y_pred_loc = np.array(y_pred_loc)
-    last_act_pred = y_pred_act[-1]
-    last_loc_pred = y_pred_loc[-1]
-    batch_size, num_heads, num_classes_act = last_act_pred.shape
-    num_classes_loc = last_loc_pred.shape[-1]
-
-
-    ## Creating predicted indicies in order to convert it to one hot encoded
-    y_pred_indices_act = np.argmax(last_act_pred, axis=-1)
-    y_pred_indices_loc = np.argmax(last_loc_pred, axis=-1)
-    last_act_pred = np.eye(num_classes_act)[y_pred_indices_act]
-    last_loc_pred = np.eye(num_classes_loc)[y_pred_indices_loc] #
-    ##
-
-    last_loc_pred[y_pred_indices_act == 9] = np.zeros(num_classes_loc)
-    last_loc_pred = last_loc_pred.sum(axis=1)
-    last_act_pred = last_act_pred.sum(axis=1)
-
-    y_true_loc = y_true_loc.sum(axis=1)
-    y_true_act = y_true_act.sum(axis=1)
-
-    # Metrics for activity prediction
-    act_metrics = calculate_scores(y_true_act, last_act_pred)
-
-    # Metrics for location prediction
-    loc_metrics = calculate_scores(y_true_loc, last_loc_pred)
-
-    return act_metrics, loc_metrics
 
 def performance_metrics(y_true, y_pred, var_mode="joint_multihead", var_threshold=0.5):
     """
@@ -596,97 +532,11 @@ def performance_metrics(y_true, y_pred, var_mode="joint_multihead", var_threshol
     # Calculate all metrics
     return calculate_scores(y_true, y_pred)
 
-def reduce_dataset_joint_multiSenseX(data_activity, data_location):
-    new_data_activity = []
-    y_location_n = data_location.sum(axis=1)
-    for i in range(0, data_location.shape[0]):
-        sample_activity = data_activity[i]
-        # Count non-zero rows-pp
-        legend_non_zero = sample_activity.sum(axis=1) # This gives us which queries are redundant or possible to eliminate
-
-
-        new_sample_activity = np.delete(sample_activity, (legend_non_zero == 0).argmax(), axis=0)
-
-
-        new_data_activity.append(new_sample_activity)
-    new_data_activity = np.array(new_data_activity)
-
-    return new_data_activity, y_location_n
-
-
-def reduce_dataset_joint(data_activity, data_location, num_object_queries=None):
-    new_data_activity = []
-    new_data_location = []
-
-    zero = np.zeros((5, 1))
-
-    for i in range(0, data_location.shape[0]):
-        sample_location = data_location[i]
-        sample_activity = data_activity[i]
-        # Count non-zero rows-pp
-        legend_non_zero = sample_activity.sum(axis=1) # This gives us which queries are redundant or possible to eliminate
-
-        new_sample_location= np.delete(sample_location, (legend_non_zero == 0).argmax(), axis=0) # deleting the first empy query
-
-        new_sample_activity = np.delete(sample_activity, (legend_non_zero == 0).argmax(), axis=0)
-
-
-        new_sample = np.hstack((new_sample_activity, zero))
-        legend_non_zero = new_sample.sum(axis=1)
-        new_sample[legend_non_zero == 0, :] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-
-
-        if num_object_queries:
-            new_matrix = np.repeat([[0, 0, 0, 0, 0, 0, 0, 0, 0, 1]], num_object_queries-5, axis=0)
-            new_sample = np.concatenate((new_sample, new_matrix))
-        new_data_activity.append(new_sample)
-        new_data_location.append(new_sample_location)
-    # we expect to return two arrays...
-    return (np.array(new_data_activity), np.array(new_data_location))
-
-def reduce_dataset_dualband(data, indicies_, num_object_queries=None):
-    new_data = []
-    zero = np.zeros((5, 1))
-
-    for (i, sample) in enumerate(data):
-        # Count non-zero rows-pp
-        legend_non_zero = sample.sum(axis=1)
-        new_sample = np.delete(sample, (legend_non_zero == 0).argmax(), axis=0)
-        new_sample = np.hstack((new_sample, zero))
-        legend_non_zero = new_sample.sum(axis=1)
-        new_sample[legend_non_zero == 0, :] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-        if num_object_queries:
-            new_matrix = np.repeat([[0, 0, 0, 0, 0, 0, 0, 0, 0, 1]], num_object_queries-5, axis=0)
-            new_sample = np.concatenate((new_sample, new_matrix))
-        index_ = indicies_[i]
-        new_data.append(new_sample[index_])
-    return np.array(new_data)
-
-
-def reduce_dataset(data, var_task, num_object_queries=None):
-    new_data = []
-    zero = np.zeros((5, 1))
-
-    if var_task == "location":
-        mask_vector = [0, 0, 0, 0, 0, 1]
-    else:
-        mask_vector = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-    for sample in data:
-        # Count non-zero rows-pp
-        legend_non_zero = sample.sum(axis=1)
-        new_sample = np.delete(sample, (legend_non_zero == 0).argmax(), axis=0)
-        new_sample = np.hstack((new_sample, zero))
-        legend_non_zero = new_sample.sum(axis=1)
-        new_sample[legend_non_zero == 0, :] = mask_vector
-        if num_object_queries:
-            new_matrix = np.repeat([mask_vector], num_object_queries-5, axis=0)
-            new_sample = np.concatenate((new_sample, new_matrix))
-        indices = np.random.permutation(num_object_queries)
-        new_data.append(new_sample[indices])
-    return np.array(new_data)
-
-
 def threshold_round(x, threshold=0.3):
+    """
+    Custom rounding function that uses a threshold.
+    If decimal part >= threshold, rounds up; otherwise rounds down.
+    """
     frac = x - np.floor(x)
     return np.floor(x) if frac < threshold else np.ceil(x)
 
@@ -698,15 +548,12 @@ def visualize_model_performance(y_pred, y_true, save_dir="./visualizations",
     Creates and saves various visualizations of model performance
     y_pred: numpy array [batch_size, 10] (predicted counts)
     y_true: numpy array [batch_size, 10] (true counts)
-    var_threshold: binarization threshold for var_mode="occupancy" (the density-map count rule)
+    var_threshold: binarization threshold for var_mode="occupancy"
     """
 
     if var_mode == "count_classification_withConstrain":
         pass
     elif var_mode == "occupancy":
-        ## density-map group counting: y_pred holds per-location occupancy probabilities and y_true
-        ## the 0/1 occupancy targets. Binarize at the calibrated count threshold so the per-location
-        ## confusion matrices and MAE reflect the same decision rule as the reported count.
         y_pred = (np.asarray(y_pred) > var_threshold).astype(float)
         y_true = np.asarray(y_true).astype(float)
     elif var_mode == "multi_head":
@@ -1005,16 +852,16 @@ def visualize_location_position_scatter(var_true_pos, var_pred_pos, var_room, va
     var_series = []
     if var_prior_pos is not None:
         var_series.append((np.asarray(var_prior_pos, dtype=float).reshape(-1, 2), PRIOR_COLOR,
-                           var_prior_label, "s", 20, 0.5))
-    var_series += [(var_true_pos, GT_COLOR, "true", "o", 12, 0.5),
-                   (var_pred_pos, PRED_COLOR, "pred", "^", 16, 0.6)]
+                           var_prior_label, "s", 16, 1))
+    var_series += [(var_true_pos, GT_COLOR, "true", "o", 16, 1),
+                   (var_pred_pos, PRED_COLOR, "pred", "^", 16, 1)]
     for var_pos, var_color, var_label in ((var_const_pos, CONST_COLOR, var_const_label),
                                           (var_const_train_pos, CONST_TRAIN_COLOR, var_const_train_label)):
         if var_pos is None:
             continue
-        ## duplicates are dropped rather than drawn on top of each other
+        # duplicates are dropped rather than drawn on top of each other
         var_pos = np.unique(np.asarray(var_pos, dtype=float).reshape(-1, 2), axis=0)
-        var_series.append((var_pos, var_color, var_label, "X", 70, 0.9))
+        var_series.append((var_pos, var_color, var_label, "X", 16, 0.7))
     #
     os.makedirs(str(var_save_dir), exist_ok=True)
     var_fig, var_ax = plt.subplots(figsize=(7.4, 6))
@@ -1034,12 +881,10 @@ def visualize_location_position_scatter(var_true_pos, var_pred_pos, var_room, va
     var_ax.set_xlabel("x (m)")
     var_ax.set_ylabel("y (m)")
     var_ax.set_title(f"{var_room} - true vs predicted locations")
-    ## the legend sits beside the axes, not inside them: the upper-right corner of the room is where a
-    ## model that has not transferred piles its predictions, and the box would cover exactly those
+
     var_ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0)
     var_path = os.path.join(str(var_save_dir), f"predictions_{var_room}.png")
     var_fig.tight_layout()
-    ## bbox_inches="tight" grows the saved canvas to the legend, which tight_layout does not account for
     var_fig.savefig(var_path, dpi=120, bbox_inches="tight")
     plt.close(var_fig)
     return var_path
@@ -1235,3 +1080,92 @@ def reserve_viz_dir(path):
             return var_path
         except FileExistsError:
             var_index += 1
+
+def build_parser(var_description=None,
+                 var_flags=("model", "task", "repeat", "users", "epochs", "hp"),
+                 var_overrides=None):
+    """
+    [description]
+    : build the parser every runner starts from: the shared flags are registered here, and each
+      runner adds only its own extras.
+    : var_description: parser description, shown by --help.
+    : var_flags: shared flags to register. A runner passes only the flags it actually implements,
+      so argparse keeps rejecting the rest instead of accepting and ignoring them.
+    : var_overrides: per-flag keyword overrides of the shared spec, e.g.
+      {"repeat": {"default": 3}, "model": {"default": "localizer", "choices": (...)}}.
+    : return: argparse.ArgumentParser
+    """
+    ## Built per call so the defaults track a preset the runner may have mutated before parsing.
+    var_specs = {
+        "model": {"type": str, "default": preset["model"],
+                  "help": "model to run (default: preset['model'])"},
+        "task": {"type": str, "default": preset["task"],
+                 "help": "task to train (default: preset['task'])"},
+        "repeat": {"type": int, "default": preset["repeat"],
+                   "help": "number of repeated experiments"},
+        "users": {"type": str, "default": "0,1,2,3,4,5",
+                  "help": "Comma-separated list of user IDs"},
+        "epochs": {"type": int, "default": None,
+                   "help": "Override preset['nn']['epoch'] (classification / density models) or "
+                           "preset['hwild']['epoch'] (localizer). The cosine LR schedule is tied "
+                           "to this value, so it must match the actual training length."},
+        "hp": {"action": "append", "default": None, "type": str, "metavar": "KEY=VALUE",
+               "help": "Override a preset field, dotted path, e.g. --hp nn.backbone=thatv. "
+                       "Repeatable. Values are parsed as bool/int/float, else kept as str."},
+    }
+    var_overrides = var_overrides or {}
+    var_args = argparse.ArgumentParser(description=var_description)
+    for var_flag in var_flags:
+        if var_flag not in var_specs:
+            raise KeyError(f"build_parser: unknown shared flag {var_flag!r}; "
+                           f"choose from {tuple(var_specs)}")
+        var_spec = dict(var_specs[var_flag])
+        var_spec.update(var_overrides.get(var_flag, {}))
+        var_args.add_argument(f"--{var_flag}", **var_spec)
+    return var_args
+
+def parse_hp_value(var_value):
+    """
+    [description]
+    : parse the right-hand side of a --hp override into a bool / int / float / str.
+    """
+    var_value = var_value.strip()
+    ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
+    if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
+        return var_value[1:-1]
+    var_lower = var_value.lower()
+    if var_lower in ("true", "false"):
+        return var_lower == "true"
+    if var_lower in ("none", "null"):
+        return None
+    try:
+        return int(var_value)
+    except ValueError:
+        pass
+    try:
+        return float(var_value)
+    except ValueError:
+        pass
+    return var_value
+
+def apply_hp_overrides(var_overrides):
+    """
+    [description]
+    : apply --hp overrides onto the module-level preset dict, in place, before any model is built.
+    : return: dict, the applied {dotted_key: value} for the result record
+    """
+    var_applied = {}
+    for var_item in var_overrides or []:
+        var_key, var_sep, var_value = var_item.partition("=")
+        if not var_sep:
+            raise ValueError(f"--hp expects KEY=VALUE, got {var_item!r}")
+        var_target = preset
+        var_parts = var_key.strip().split(".")
+        for var_part in var_parts[:-1]:
+            if var_part not in var_target:
+                raise KeyError(f"--hp path {var_key!r}: preset has no {var_part!r}")
+            var_target = var_target[var_part]
+        var_parsed = parse_hp_value(var_value)
+        var_target[var_parts[-1]] = var_parsed
+        var_applied[var_key.strip()] = var_parsed
+    return var_applied

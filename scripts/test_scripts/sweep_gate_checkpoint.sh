@@ -61,13 +61,7 @@ if [[ "${1:-}" == "--list" ]]; then
     exit 0
 fi
 
-## the runs need the AMAR env
-if [[ -f /software/anaconda3/etc/profile.d/conda.sh ]]; then
-    source /software/anaconda3/etc/profile.d/conda.sh
-elif command -v conda >/dev/null 2>&1; then
-    source "$(conda info --base)/etc/profile.d/conda.sh"
-fi
-conda activate AMAR
+source .venv/bin/activate
 
 ## ---- one combo -----------------------------------------------------------------------------------
 run_combo() {
