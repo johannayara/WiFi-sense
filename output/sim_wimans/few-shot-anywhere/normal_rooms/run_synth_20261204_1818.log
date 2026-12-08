@@ -1,0 +1,909 @@
+wandb: WARNING Using a boolean value for 'reinit' is deprecated. Use 'return_previous' or 'finish_previous' instead.
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182518-t63gua9y
+wandb: View this run in the terminal with `wandb leet`
+wandb: 
+wandb: Run history:
+wandb:                  epoch ▁▁▁▁▂▂▂▂▂▃▃▃▃▃▃▄▄▄▄▅▅▅▅▆▆▆▆▆▆▆▆▇▇▇▇▇████
+wandb:          learning_rate █████▇▇▇▇▆▆▆▆▆▅▅▄▄▄▄▃▃▃▃▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁
+wandb:             train_loss █▃▃▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+wandb:          valid_error_m █▆▆▆▄▄▅▆▅▅▃▅▅▄▃▄▅▅▅▄▄▄▃▂▃▂▂▂▃▃▁▂▁▂▂▁▂▂▂▁
+wandb: valid_error_m_smoothed █▇▆▆▆▅▅▅▅▅▅▅▅▄▄▄▄▄▄▄▃▃▃▃▃▂▂▂▂▂▂▁▁▁▁▁▁▁▁▁
+wandb:             valid_loss █▅▅▃▆▄▄▅▃▄▆▃▃▃▂▃▄▅▄▃▃▂▄▂▃▁▂▂▂▁▁▁▁▁▂▁▁▂▁▂
+wandb: 
+wandb: Run summary:
+wandb:                  epoch 69
+wandb:          learning_rate 0.0001
+wandb:             train_loss 0.00572
+wandb:          valid_error_m 1.10548
+wandb: valid_error_m_smoothed 1.15495
+wandb:             valid_loss 0.00717
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182518-t63gua9y
+wandb: Find logs at: ./wandb/offline-run-20261204_182518-t63gua9y/logs
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182620-jjjy7g1p
+wandb: View this run in the terminal with `wandb leet`
+wandb: 
+wandb: Run history:
+wandb:         query/classroom/const_mean_error_m ▁
+wandb:         query/classroom/occupancy_accuracy ▁
+wandb:       query/classroom/student_mean_error_m ▁
+wandb:       query/classroom/teacher_mean_error_m ▁
+wandb:   query/classroom_synth/const_mean_error_m ▁
+wandb:   query/classroom_synth/occupancy_accuracy ▁
+wandb: query/classroom_synth/student_mean_error_m ▁
+wandb: query/classroom_synth/teacher_mean_error_m ▁
+wandb:  query/empty_room_synth/const_mean_error_m ▁
+wandb:  query/empty_room_synth/occupancy_accuracy ▁
+wandb:                                         +6 ...
+wandb: 
+wandb: Run summary:
+wandb:         query/classroom/const_mean_error_m 1.74157
+wandb:         query/classroom/occupancy_accuracy 0.24842
+wandb:       query/classroom/student_mean_error_m 1.66324
+wandb:       query/classroom/teacher_mean_error_m 2.28247
+wandb:   query/classroom_synth/const_mean_error_m 1.72494
+wandb:   query/classroom_synth/occupancy_accuracy 0.01198
+wandb: query/classroom_synth/student_mean_error_m 1.88145
+wandb: query/classroom_synth/teacher_mean_error_m 3.26543
+wandb:  query/empty_room_synth/const_mean_error_m 1.82892
+wandb:  query/empty_room_synth/occupancy_accuracy 0.01205
+wandb:                                         +6 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182620-jjjy7g1p
+wandb: Find logs at: ./wandb/offline-run-20261204_182620-jjjy7g1p/logs
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182634-mn0d9ehk
+wandb: View this run in the terminal with `wandb leet`
+wandb: 
+wandb: Run history:
+wandb:         query/classroom/const_mean_error_m ▁
+wandb:         query/classroom/occupancy_accuracy ▁
+wandb:       query/classroom/student_mean_error_m ▁
+wandb:       query/classroom/teacher_mean_error_m ▁
+wandb:   query/classroom_synth/const_mean_error_m ▁
+wandb:   query/classroom_synth/occupancy_accuracy ▁
+wandb: query/classroom_synth/student_mean_error_m ▁
+wandb: query/classroom_synth/teacher_mean_error_m ▁
+wandb:  query/empty_room_synth/const_mean_error_m ▁
+wandb:  query/empty_room_synth/occupancy_accuracy ▁
+wandb:                                         +6 ...
+wandb: 
+wandb: Run summary:
+wandb:         query/classroom/const_mean_error_m 1.74157
+wandb:         query/classroom/occupancy_accuracy 0.23368
+wandb:       query/classroom/student_mean_error_m 1.61002
+wandb:       query/classroom/teacher_mean_error_m 2.28247
+wandb:   query/classroom_synth/const_mean_error_m 1.72494
+wandb:   query/classroom_synth/occupancy_accuracy 0.14371
+wandb: query/classroom_synth/student_mean_error_m 1.55819
+wandb: query/classroom_synth/teacher_mean_error_m 3.26543
+wandb:  query/empty_room_synth/const_mean_error_m 1.82892
+wandb:  query/empty_room_synth/occupancy_accuracy 0.08434
+wandb:                                         +6 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182634-mn0d9ehk
+wandb: Find logs at: ./wandb/offline-run-20261204_182634-mn0d9ehk/logs
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182654-ik1u41qt
+wandb: View this run in the terminal with `wandb leet`
+wandb: 
+wandb: Run history:
+wandb:         query/classroom/const_mean_error_m ▁
+wandb:         query/classroom/occupancy_accuracy ▁
+wandb:       query/classroom/student_mean_error_m ▁
+wandb:       query/classroom/teacher_mean_error_m ▁
+wandb:   query/classroom_synth/const_mean_error_m ▁
+wandb:   query/classroom_synth/occupancy_accuracy ▁
+wandb: query/classroom_synth/student_mean_error_m ▁
+wandb: query/classroom_synth/teacher_mean_error_m ▁
+wandb:  query/empty_room_synth/const_mean_error_m ▁
+wandb:  query/empty_room_synth/occupancy_accuracy ▁
+wandb:                                         +6 ...
+wandb: 
+wandb: Run summary:
+wandb:         query/classroom/const_mean_error_m 1.74157
+wandb:         query/classroom/occupancy_accuracy 0.30947
+wandb:       query/classroom/student_mean_error_m 1.52589
+wandb:       query/classroom/teacher_mean_error_m 2.28247
+wandb:   query/classroom_synth/const_mean_error_m 1.72494
+wandb:   query/classroom_synth/occupancy_accuracy 0.30539
+wandb: query/classroom_synth/student_mean_error_m 1.365
+wandb: query/classroom_synth/teacher_mean_error_m 3.26543
+wandb:  query/empty_room_synth/const_mean_error_m 1.82892
+wandb:  query/empty_room_synth/occupancy_accuracy 0.10241
+wandb:                                         +6 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261204_182654-ik1u41qt
+wandb: Find logs at: ./wandb/offline-run-20261204_182654-ik1u41qt/logs
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+[train] ]meeting_room X (594, 400, 270) XY (594, 2) (5 distinct positions)
+[train] ]empty_room   X (594, 400, 270) XY (594, 2) (5 distinct positions)
+[train] ]anywhere     X (540, 400, 270) XY (540, 2) (540 distinct positions)
+[test]  ]classroom    X (594, 400, 270) XY (594, 2) (5 distinct positions)
+[test]  ]meeting_room_synth X (180, 400, 270) XY (180, 2) (5 distinct positions)
+[test]  ]empty_room_synth X (180, 400, 270) XY (180, 2) (5 distinct positions)
+[test]  ]classroom_synth X (180, 400, 270) XY (180, 2) (5 distinct positions)
+
+Transmitter-anchored frame rectangle (m): x [-0.20, 8.96], y [-0.12, 6.75]  (span 9.16 x 6.87 m)
+CSI: per-window z-score (gain/AGC removed)
+Using device: cuda
+Teacher: 1728 windows from meeting_room+empty_room+anywhere (1555 train / 173 valid)
+WiMANS query pool: 1134 frames | support 59 (10.00%) from classroom | student validation 108 | query 967
+kd_weight 0.3 | init_from_teacher False
+
+--- teacher (meeting_room+empty_room+anywhere) ---
+Epoch 0/70 - 1.78s - Loss 0.069067 - ValidLoss 0.038190 - ValidErr 2.7398 m - Smooth 2.7398 m
+Epoch 1/70 - 0.69s - Loss 0.024248 - ValidLoss 0.023323 - ValidErr 2.2363 m - Smooth 2.5888 m
+Epoch 2/70 - 0.67s - Loss 0.021861 - ValidLoss 0.026217 - ValidErr 2.2955 m - Smooth 2.5008 m
+Epoch 3/70 - 0.67s - Loss 0.020557 - ValidLoss 0.019884 - ValidErr 2.1004 m - Smooth 2.3807 m
+Epoch 4/70 - 0.67s - Loss 0.019920 - ValidLoss 0.021953 - ValidErr 2.1668 m - Smooth 2.3165 m
+Epoch 5/70 - 0.67s - Loss 0.018584 - ValidLoss 0.015664 - ValidErr 1.8181 m - Smooth 2.1670 m
+Epoch 6/70 - 0.67s - Loss 0.018096 - ValidLoss 0.026998 - ValidErr 2.2525 m - Smooth 2.1926 m
+Epoch 7/70 - 0.67s - Loss 0.017323 - ValidLoss 0.014432 - ValidErr 1.6885 m - Smooth 2.0414 m
+Epoch 8/70 - 0.67s - Loss 0.017456 - ValidLoss 0.021515 - ValidErr 2.0933 m - Smooth 2.0570 m
+Epoch 9/70 - 0.67s - Loss 0.016664 - ValidLoss 0.015857 - ValidErr 1.8113 m - Smooth 1.9833 m
+Epoch 10/70 - 0.67s - Loss 0.016341 - ValidLoss 0.018298 - ValidErr 1.9604 m - Smooth 1.9764 m
+Epoch 11/70 - 0.67s - Loss 0.017319 - ValidLoss 0.026170 - ValidErr 2.3102 m - Smooth 2.0765 m
+Epoch 12/70 - 0.67s - Loss 0.014950 - ValidLoss 0.020195 - ValidErr 2.0772 m - Smooth 2.0768 m
+Epoch 13/70 - 0.68s - Loss 0.015643 - ValidLoss 0.016739 - ValidErr 1.8683 m - Smooth 2.0142 m
+Epoch 14/70 - 0.67s - Loss 0.016315 - ValidLoss 0.020868 - ValidErr 1.9955 m - Smooth 2.0086 m
+Epoch 15/70 - 0.68s - Loss 0.015753 - ValidLoss 0.016873 - ValidErr 1.8709 m - Smooth 1.9673 m
+Epoch 16/70 - 0.68s - Loss 0.014604 - ValidLoss 0.017248 - ValidErr 1.8034 m - Smooth 1.9181 m
+Epoch 17/70 - 0.67s - Loss 0.014561 - ValidLoss 0.019175 - ValidErr 2.0026 m - Smooth 1.9435 m
+Epoch 18/70 - 0.67s - Loss 0.014244 - ValidLoss 0.012910 - ValidErr 1.5643 m - Smooth 1.8297 m
+Epoch 19/70 - 0.67s - Loss 0.015001 - ValidLoss 0.018900 - ValidErr 1.9538 m - Smooth 1.8670 m
+Epoch 20/70 - 0.68s - Loss 0.014512 - ValidLoss 0.028317 - ValidErr 2.3155 m - Smooth 2.0015 m
+Epoch 21/70 - 0.68s - Loss 0.013972 - ValidLoss 0.015713 - ValidErr 1.8143 m - Smooth 1.9454 m
+Epoch 22/70 - 0.68s - Loss 0.014230 - ValidLoss 0.016800 - ValidErr 1.9203 m - Smooth 1.9379 m
+Epoch 23/70 - 0.67s - Loss 0.014805 - ValidLoss 0.015414 - ValidErr 1.8009 m - Smooth 1.8968 m
+Epoch 24/70 - 0.67s - Loss 0.013790 - ValidLoss 0.012531 - ValidErr 1.6088 m - Smooth 1.8104 m
+Epoch 25/70 - 0.67s - Loss 0.013086 - ValidLoss 0.019864 - ValidErr 1.8846 m - Smooth 1.8326 m
+Epoch 26/70 - 0.69s - Loss 0.012987 - ValidLoss 0.013039 - ValidErr 1.6515 m - Smooth 1.7783 m
+Epoch 27/70 - 0.67s - Loss 0.012791 - ValidLoss 0.014334 - ValidErr 1.7293 m - Smooth 1.7636 m
+Epoch 28/70 - 0.67s - Loss 0.012428 - ValidLoss 0.013772 - ValidErr 1.6723 m - Smooth 1.7362 m
+Epoch 29/70 - 0.67s - Loss 0.012564 - ValidLoss 0.020363 - ValidErr 2.0121 m - Smooth 1.8190 m
+Epoch 30/70 - 0.67s - Loss 0.012586 - ValidLoss 0.022294 - ValidErr 2.0833 m - Smooth 1.8983 m
+Epoch 31/70 - 0.68s - Loss 0.011986 - ValidLoss 0.017360 - ValidErr 1.8926 m - Smooth 1.8966 m
+Epoch 32/70 - 0.67s - Loss 0.012207 - ValidLoss 0.016308 - ValidErr 1.8020 m - Smooth 1.8682 m
+Epoch 33/70 - 0.72s - Loss 0.011464 - ValidLoss 0.013355 - ValidErr 1.6257 m - Smooth 1.7955 m
+Epoch 34/70 - 0.67s - Loss 0.011580 - ValidLoss 0.015201 - ValidErr 1.6954 m - Smooth 1.7654 m
+Epoch 35/70 - 0.68s - Loss 0.012667 - ValidLoss 0.015674 - ValidErr 1.7631 m - Smooth 1.7648 m
+Epoch 36/70 - 0.68s - Loss 0.011497 - ValidLoss 0.013853 - ValidErr 1.6858 m - Smooth 1.7411 m
+Epoch 37/70 - 0.68s - Loss 0.011170 - ValidLoss 0.010560 - ValidErr 1.4443 m - Smooth 1.6520 m
+Epoch 38/70 - 0.67s - Loss 0.010851 - ValidLoss 0.009720 - ValidErr 1.3243 m - Smooth 1.5537 m
+Epoch 39/70 - 0.67s - Loss 0.010355 - ValidLoss 0.011744 - ValidErr 1.5271 m - Smooth 1.5457 m
+Epoch 40/70 - 0.67s - Loss 0.010364 - ValidLoss 0.018732 - ValidErr 1.8516 m - Smooth 1.6375 m
+Epoch 41/70 - 0.68s - Loss 0.009548 - ValidLoss 0.011715 - ValidErr 1.4378 m - Smooth 1.5776 m
+Epoch 42/70 - 0.67s - Loss 0.009978 - ValidLoss 0.013410 - ValidErr 1.6176 m - Smooth 1.5896 m
+Epoch 43/70 - 0.68s - Loss 0.009145 - ValidLoss 0.009002 - ValidErr 1.2587 m - Smooth 1.4903 m
+Epoch 44/70 - 0.67s - Loss 0.008663 - ValidLoss 0.007642 - ValidErr 1.1234 m - Smooth 1.3803 m
+Epoch 45/70 - 0.68s - Loss 0.009250 - ValidLoss 0.009968 - ValidErr 1.3453 m - Smooth 1.3698 m
+Epoch 46/70 - 0.68s - Loss 0.008811 - ValidLoss 0.014264 - ValidErr 1.5970 m - Smooth 1.4379 m
+Epoch 47/70 - 0.68s - Loss 0.008696 - ValidLoss 0.009990 - ValidErr 1.2919 m - Smooth 1.3941 m
+Epoch 48/70 - 0.68s - Loss 0.008429 - ValidLoss 0.011118 - ValidErr 1.3888 m - Smooth 1.3925 m
+Epoch 49/70 - 0.68s - Loss 0.007854 - ValidLoss 0.007897 - ValidErr 1.1687 m - Smooth 1.3254 m
+Epoch 50/70 - 0.72s - Loss 0.007606 - ValidLoss 0.014040 - ValidErr 1.5542 m - Smooth 1.3940 m
+Epoch 51/70 - 0.68s - Loss 0.007213 - ValidLoss 0.006157 - ValidErr 1.0318 m - Smooth 1.2853 m
+Epoch 52/70 - 0.67s - Loss 0.007007 - ValidLoss 0.009782 - ValidErr 1.2638 m - Smooth 1.2789 m
+Epoch 53/70 - 0.67s - Loss 0.006692 - ValidLoss 0.007776 - ValidErr 1.1759 m - Smooth 1.2480 m
+Epoch 54/70 - 0.67s - Loss 0.006406 - ValidLoss 0.005556 - ValidErr 0.9647 m - Smooth 1.1630 m
+Epoch 55/70 - 0.68s - Loss 0.006262 - ValidLoss 0.005918 - ValidErr 0.9853 m - Smooth 1.1097 m
+Epoch 56/70 - 0.67s - Loss 0.006674 - ValidLoss 0.006380 - ValidErr 1.0006 m - Smooth 1.0770 m
+Epoch 57/70 - 0.68s - Loss 0.006749 - ValidLoss 0.007661 - ValidErr 1.1458 m - Smooth 1.0976 m
+Epoch 58/70 - 0.68s - Loss 0.005850 - ValidLoss 0.006465 - ValidErr 1.0381 m - Smooth 1.0798 m
+Epoch 59/70 - 0.67s - Loss 0.006385 - ValidLoss 0.008847 - ValidErr 1.2055 m - Smooth 1.1175 m
+Epoch 60/70 - 0.67s - Loss 0.005743 - ValidLoss 0.008584 - ValidErr 1.2064 m - Smooth 1.1442 m
+Epoch 61/70 - 0.67s - Loss 0.005827 - ValidLoss 0.007747 - ValidErr 1.1112 m - Smooth 1.1343 m
+Epoch 62/70 - 0.67s - Loss 0.006266 - ValidLoss 0.008663 - ValidErr 1.2224 m - Smooth 1.1607 m
+Epoch 63/70 - 0.68s - Loss 0.005790 - ValidLoss 0.007165 - ValidErr 1.0766 m - Smooth 1.1355 m
+Epoch 64/70 - 0.69s - Loss 0.006321 - ValidLoss 0.008059 - ValidErr 1.1592 m - Smooth 1.1426 m
+Epoch 65/70 - 0.67s - Loss 0.005998 - ValidLoss 0.009284 - ValidErr 1.2544 m - Smooth 1.1762 m
+Epoch 66/70 - 0.67s - Loss 0.005610 - ValidLoss 0.007338 - ValidErr 1.0949 m - Smooth 1.1518 m
+Epoch 67/70 - 0.68s - Loss 0.005838 - ValidLoss 0.008121 - ValidErr 1.1158 m - Smooth 1.1410 m
+Epoch 68/70 - 0.67s - Loss 0.006003 - ValidLoss 0.009056 - ValidErr 1.2582 m - Smooth 1.1762 m
+Epoch 69/70 - 0.67s - Loss 0.005718 - ValidLoss 0.007168 - ValidErr 1.1055 m - Smooth 1.1550 m
+Weight-EMA validation error 354.0959 m (best raw smoothed 1.0770 m)
+Epoch that the model was saved 56 - best smoothed error 1.0770 m
+
+--- student repeat 0 ---
+Epoch 0/200 - Loss 0.395721 (sup 0.297221, kd 0.328333) - ValidErr 5.8687 m - Smooth 5.8687 m
+Epoch 1/200 - Loss 0.221485 (sup 0.166350, kd 0.183782) - ValidErr 5.6445 m - Smooth 5.8014 m
+Epoch 2/200 - Loss 0.050973 (sup 0.040722, kd 0.034172) - ValidErr 5.0637 m - Smooth 5.5801 m
+Epoch 3/200 - Loss 0.048306 (sup 0.037797, kd 0.035031) - ValidErr 4.4588 m - Smooth 5.2437 m
+Epoch 4/200 - Loss 0.032557 (sup 0.027205, kd 0.017839) - ValidErr 3.9699 m - Smooth 4.8616 m
+Epoch 5/200 - Loss 0.021468 (sup 0.015990, kd 0.018258) - ValidErr 3.5121 m - Smooth 4.4567 m
+Epoch 6/200 - Loss 0.022099 (sup 0.016773, kd 0.017754) - ValidErr 3.3779 m - Smooth 4.1331 m
+Epoch 7/200 - Loss 0.020500 (sup 0.015457, kd 0.016810) - ValidErr 3.3862 m - Smooth 3.9090 m
+Epoch 8/200 - Loss 0.021144 (sup 0.016785, kd 0.014529) - ValidErr 3.2911 m - Smooth 3.7236 m
+Epoch 9/200 - Loss 0.018826 (sup 0.014205, kd 0.015402) - ValidErr 3.1936 m - Smooth 3.5646 m
+Epoch 10/200 - Loss 0.024574 (sup 0.018757, kd 0.019391) - ValidErr 2.9831 m - Smooth 3.3902 m
+Epoch 11/200 - Loss 0.017235 (sup 0.011714, kd 0.018402) - ValidErr 2.7225 m - Smooth 3.1899 m
+Epoch 12/200 - Loss 0.020240 (sup 0.016184, kd 0.013520) - ValidErr 2.5156 m - Smooth 2.9876 m
+Epoch 13/200 - Loss 0.016524 (sup 0.012882, kd 0.012140) - ValidErr 2.6223 m - Smooth 2.8780 m
+Epoch 14/200 - Loss 0.017362 (sup 0.013114, kd 0.014161) - ValidErr 2.7100 m - Smooth 2.8276 m
+Epoch 15/200 - Loss 0.015386 (sup 0.011388, kd 0.013326) - ValidErr 2.6245 m - Smooth 2.7667 m
+Epoch 16/200 - Loss 0.016980 (sup 0.012066, kd 0.016382) - ValidErr 2.5135 m - Smooth 2.6907 m
+Epoch 17/200 - Loss 0.014740 (sup 0.010796, kd 0.013146) - ValidErr 2.4947 m - Smooth 2.6319 m
+Epoch 18/200 - Loss 0.015589 (sup 0.010930, kd 0.015528) - ValidErr 2.4300 m - Smooth 2.5713 m
+Epoch 19/200 - Loss 0.014155 (sup 0.008843, kd 0.017707) - ValidErr 2.2451 m - Smooth 2.4735 m
+Epoch 20/200 - Loss 0.013174 (sup 0.009086, kd 0.013627) - ValidErr 2.0803 m - Smooth 2.3555 m
+Epoch 21/200 - Loss 0.012239 (sup 0.007507, kd 0.015771) - ValidErr 2.0567 m - Smooth 2.2659 m
+Epoch 22/200 - Loss 0.012698 (sup 0.008953, kd 0.012482) - ValidErr 2.1427 m - Smooth 2.2289 m
+Epoch 23/200 - Loss 0.013163 (sup 0.009881, kd 0.010939) - ValidErr 2.0726 m - Smooth 2.1820 m
+Epoch 24/200 - Loss 0.011788 (sup 0.008544, kd 0.010812) - ValidErr 2.0032 m - Smooth 2.1284 m
+Epoch 25/200 - Loss 0.012828 (sup 0.008955, kd 0.012909) - ValidErr 1.9749 m - Smooth 2.0823 m
+Epoch 26/200 - Loss 0.014316 (sup 0.009580, kd 0.015785) - ValidErr 1.9408 m - Smooth 2.0399 m
+Epoch 27/200 - Loss 0.013124 (sup 0.009440, kd 0.012278) - ValidErr 1.9319 m - Smooth 2.0075 m
+Epoch 28/200 - Loss 0.013267 (sup 0.009100, kd 0.013888) - ValidErr 1.9301 m - Smooth 1.9843 m
+Epoch 29/200 - Loss 0.012985 (sup 0.008188, kd 0.015992) - ValidErr 1.9187 m - Smooth 1.9646 m
+Epoch 30/200 - Loss 0.012780 (sup 0.008451, kd 0.014427) - ValidErr 1.9266 m - Smooth 1.9532 m
+Epoch 31/200 - Loss 0.011881 (sup 0.007646, kd 0.014118) - ValidErr 1.9210 m - Smooth 1.9436 m
+Epoch 32/200 - Loss 0.012099 (sup 0.007760, kd 0.014464) - ValidErr 1.9545 m - Smooth 1.9468 m
+Epoch 33/200 - Loss 0.014041 (sup 0.009128, kd 0.016376) - ValidErr 2.0263 m - Smooth 1.9707 m
+Epoch 34/200 - Loss 0.012128 (sup 0.008074, kd 0.013513) - ValidErr 2.1073 m - Smooth 2.0117 m
+Epoch 35/200 - Loss 0.011838 (sup 0.007838, kd 0.013335) - ValidErr 2.1881 m - Smooth 2.0646 m
+Epoch 36/200 - Loss 0.011488 (sup 0.007078, kd 0.014700) - ValidErr 2.2168 m - Smooth 2.1102 m
+Epoch 37/200 - Loss 0.012403 (sup 0.008315, kd 0.013627) - ValidErr 2.0879 m - Smooth 2.1035 m
+Epoch 38/200 - Loss 0.010931 (sup 0.006225, kd 0.015688) - ValidErr 1.9898 m - Smooth 2.0694 m
+Epoch 39/200 - Loss 0.011930 (sup 0.007252, kd 0.015595) - ValidErr 2.0083 m - Smooth 2.0511 m
+Epoch 40/200 - Loss 0.012679 (sup 0.008447, kd 0.014108) - ValidErr 2.0041 m - Smooth 2.0370 m
+Epoch 41/200 - Loss 0.013345 (sup 0.009256, kd 0.013630) - ValidErr 1.9766 m - Smooth 2.0189 m
+Epoch 42/200 - Loss 0.011740 (sup 0.008028, kd 0.012373) - ValidErr 2.0035 m - Smooth 2.0143 m
+Epoch 43/200 - Loss 0.010813 (sup 0.006391, kd 0.014740) - ValidErr 1.9831 m - Smooth 2.0049 m
+Epoch 44/200 - Loss 0.010738 (sup 0.005864, kd 0.016249) - ValidErr 1.9965 m - Smooth 2.0024 m
+Epoch 45/200 - Loss 0.010186 (sup 0.005845, kd 0.014469) - ValidErr 2.0494 m - Smooth 2.0165 m
+Epoch 46/200 - Loss 0.013412 (sup 0.009464, kd 0.013160) - ValidErr 1.9841 m - Smooth 2.0068 m
+Epoch 47/200 - Loss 0.011570 (sup 0.007049, kd 0.015069) - ValidErr 1.9669 m - Smooth 1.9948 m
+Epoch 48/200 - Loss 0.013015 (sup 0.008388, kd 0.015421) - ValidErr 1.9827 m - Smooth 1.9912 m
+Epoch 49/200 - Loss 0.012711 (sup 0.008402, kd 0.014362) - ValidErr 1.9908 m - Smooth 1.9911 m
+Epoch 50/200 - Loss 0.011292 (sup 0.007427, kd 0.012884) - ValidErr 2.0437 m - Smooth 2.0069 m
+Epoch 51/200 - Loss 0.010561 (sup 0.007021, kd 0.011799) - ValidErr 2.0766 m - Smooth 2.0278 m
+Early stopping triggered at epoch 51
+Epoch that the student was saved 31 - best smoothed error 1.9436 m
+  [classroom] query 475 frames | student 1.6632 m | teacher 2.2825 m | OccAcc 0.2484 | const(train) 2.0033 m | const(support) 1.7416 m
+  [meeting_room_synth] query 159 frames | student 2.4987 m | teacher 3.1905 m | OccAcc 0.0000 | const(train) 2.0982 m | const(support) 2.0714 m
+  [empty_room_synth] query 166 frames | student 2.0075 m | teacher 3.8536 m | OccAcc 0.0120 | const(train) 2.0602 m | const(support) 1.8289 m
+  [classroom_synth] query 167 frames | student 1.8814 m | teacher 3.2654 m | OccAcc 0.0120 | const(train) 1.9667 m | const(support) 1.7249 m
+
+--- student repeat 1 ---
+Epoch 0/200 - Loss 0.274205 (sup 0.203867, kd 0.234460) - ValidErr 5.7414 m - Smooth 5.7414 m
+Epoch 1/200 - Loss 0.133150 (sup 0.100000, kd 0.110501) - ValidErr 5.2618 m - Smooth 5.5975 m
+Epoch 2/200 - Loss 0.045880 (sup 0.036448, kd 0.031441) - ValidErr 4.6303 m - Smooth 5.3074 m
+Epoch 3/200 - Loss 0.030064 (sup 0.024582, kd 0.018273) - ValidErr 4.1403 m - Smooth 4.9573 m
+Epoch 4/200 - Loss 0.028913 (sup 0.020148, kd 0.029217) - ValidErr 3.5997 m - Smooth 4.5500 m
+Epoch 5/200 - Loss 0.035810 (sup 0.029817, kd 0.019974) - ValidErr 3.0953 m - Smooth 4.1136 m
+Epoch 6/200 - Loss 0.026141 (sup 0.019114, kd 0.023423) - ValidErr 2.6967 m - Smooth 3.6885 m
+Epoch 7/200 - Loss 0.025308 (sup 0.018884, kd 0.021411) - ValidErr 2.4540 m - Smooth 3.3182 m
+Epoch 8/200 - Loss 0.020566 (sup 0.015660, kd 0.016354) - ValidErr 2.2661 m - Smooth 3.0026 m
+Epoch 9/200 - Loss 0.022176 (sup 0.018191, kd 0.013285) - ValidErr 2.1862 m - Smooth 2.7576 m
+Epoch 10/200 - Loss 0.018736 (sup 0.015012, kd 0.012413) - ValidErr 2.5497 m - Smooth 2.6953 m
+Epoch 11/200 - Loss 0.018186 (sup 0.013798, kd 0.014626) - ValidErr 2.9647 m - Smooth 2.7761 m
+Epoch 12/200 - Loss 0.021663 (sup 0.016226, kd 0.018122) - ValidErr 2.8364 m - Smooth 2.7942 m
+Epoch 13/200 - Loss 0.020790 (sup 0.016532, kd 0.014194) - ValidErr 2.2610 m - Smooth 2.6342 m
+Epoch 14/200 - Loss 0.018093 (sup 0.013693, kd 0.014668) - ValidErr 2.0140 m - Smooth 2.4482 m
+Epoch 15/200 - Loss 0.016597 (sup 0.012995, kd 0.012005) - ValidErr 1.7773 m - Smooth 2.2469 m
+Epoch 16/200 - Loss 0.020444 (sup 0.016503, kd 0.013138) - ValidErr 1.7517 m - Smooth 2.0984 m
+Epoch 17/200 - Loss 0.012991 (sup 0.009072, kd 0.013066) - ValidErr 1.8200 m - Smooth 2.0148 m
+Epoch 18/200 - Loss 0.015383 (sup 0.010875, kd 0.015025) - ValidErr 1.8604 m - Smooth 1.9685 m
+Epoch 19/200 - Loss 0.013644 (sup 0.008867, kd 0.015924) - ValidErr 1.9376 m - Smooth 1.9592 m
+Epoch 20/200 - Loss 0.012708 (sup 0.007899, kd 0.016029) - ValidErr 2.0317 m - Smooth 1.9810 m
+Epoch 21/200 - Loss 0.013697 (sup 0.010240, kd 0.011525) - ValidErr 2.0392 m - Smooth 1.9985 m
+Epoch 22/200 - Loss 0.014316 (sup 0.010683, kd 0.012110) - ValidErr 2.0049 m - Smooth 2.0004 m
+Epoch 23/200 - Loss 0.012446 (sup 0.008622, kd 0.012749) - ValidErr 1.9754 m - Smooth 1.9929 m
+Epoch 24/200 - Loss 0.014089 (sup 0.008417, kd 0.018905) - ValidErr 2.0620 m - Smooth 2.0136 m
+Epoch 25/200 - Loss 0.013961 (sup 0.009462, kd 0.014997) - ValidErr 2.0910 m - Smooth 2.0368 m
+Epoch 26/200 - Loss 0.012285 (sup 0.007497, kd 0.015962) - ValidErr 2.1029 m - Smooth 2.0567 m
+Epoch 27/200 - Loss 0.013809 (sup 0.009464, kd 0.014485) - ValidErr 2.1120 m - Smooth 2.0733 m
+Epoch 28/200 - Loss 0.011863 (sup 0.007992, kd 0.012903) - ValidErr 2.0797 m - Smooth 2.0752 m
+Epoch 29/200 - Loss 0.011970 (sup 0.008767, kd 0.010677) - ValidErr 1.9041 m - Smooth 2.0239 m
+Epoch 30/200 - Loss 0.009481 (sup 0.005830, kd 0.012169) - ValidErr 1.8168 m - Smooth 1.9618 m
+Epoch 31/200 - Loss 0.013352 (sup 0.009254, kd 0.013661) - ValidErr 1.7806 m - Smooth 1.9074 m
+Epoch 32/200 - Loss 0.013998 (sup 0.008190, kd 0.019360) - ValidErr 1.7933 m - Smooth 1.8732 m
+Epoch 33/200 - Loss 0.012011 (sup 0.006481, kd 0.018433) - ValidErr 1.8468 m - Smooth 1.8653 m
+Epoch 34/200 - Loss 0.011266 (sup 0.007437, kd 0.012765) - ValidErr 1.8979 m - Smooth 1.8751 m
+Epoch 35/200 - Loss 0.011654 (sup 0.008143, kd 0.011702) - ValidErr 1.8940 m - Smooth 1.8808 m
+Epoch 36/200 - Loss 0.012634 (sup 0.008201, kd 0.014778) - ValidErr 1.8562 m - Smooth 1.8734 m
+Epoch 37/200 - Loss 0.017270 (sup 0.012681, kd 0.015296) - ValidErr 1.7652 m - Smooth 1.8409 m
+Epoch 38/200 - Loss 0.014452 (sup 0.009900, kd 0.015173) - ValidErr 1.6877 m - Smooth 1.7950 m
+Epoch 39/200 - Loss 0.011463 (sup 0.007161, kd 0.014339) - ValidErr 1.6706 m - Smooth 1.7577 m
+Epoch 40/200 - Loss 0.011217 (sup 0.006474, kd 0.015808) - ValidErr 1.7225 m - Smooth 1.7471 m
+Epoch 41/200 - Loss 0.011020 (sup 0.006840, kd 0.013932) - ValidErr 1.7854 m - Smooth 1.7586 m
+Epoch 42/200 - Loss 0.011801 (sup 0.007553, kd 0.014160) - ValidErr 1.8135 m - Smooth 1.7751 m
+Epoch 43/200 - Loss 0.009432 (sup 0.005191, kd 0.014137) - ValidErr 1.8060 m - Smooth 1.7844 m
+Epoch 44/200 - Loss 0.011450 (sup 0.007017, kd 0.014779) - ValidErr 1.7646 m - Smooth 1.7784 m
+Epoch 45/200 - Loss 0.012017 (sup 0.007687, kd 0.014431) - ValidErr 1.7233 m - Smooth 1.7619 m
+Epoch 46/200 - Loss 0.011330 (sup 0.007334, kd 0.013320) - ValidErr 1.6794 m - Smooth 1.7371 m
+Epoch 47/200 - Loss 0.012284 (sup 0.007880, kd 0.014680) - ValidErr 1.6778 m - Smooth 1.7194 m
+Epoch 48/200 - Loss 0.012038 (sup 0.006944, kd 0.016981) - ValidErr 1.7606 m - Smooth 1.7317 m
+Epoch 49/200 - Loss 0.013391 (sup 0.009185, kd 0.014021) - ValidErr 1.7792 m - Smooth 1.7460 m
+Epoch 50/200 - Loss 0.013343 (sup 0.008896, kd 0.014822) - ValidErr 1.7623 m - Smooth 1.7509 m
+Epoch 51/200 - Loss 0.010507 (sup 0.006249, kd 0.014192) - ValidErr 1.7736 m - Smooth 1.7577 m
+Epoch 52/200 - Loss 0.011962 (sup 0.007052, kd 0.016368) - ValidErr 1.7669 m - Smooth 1.7604 m
+Epoch 53/200 - Loss 0.011056 (sup 0.006764, kd 0.014304) - ValidErr 1.7314 m - Smooth 1.7517 m
+Epoch 54/200 - Loss 0.009693 (sup 0.005336, kd 0.014523) - ValidErr 1.7383 m - Smooth 1.7477 m
+Epoch 55/200 - Loss 0.011607 (sup 0.007345, kd 0.014205) - ValidErr 1.7472 m - Smooth 1.7475 m
+Epoch 56/200 - Loss 0.012545 (sup 0.008318, kd 0.014090) - ValidErr 1.7488 m - Smooth 1.7479 m
+Epoch 57/200 - Loss 0.012516 (sup 0.008874, kd 0.012141) - ValidErr 1.7229 m - Smooth 1.7404 m
+Epoch 58/200 - Loss 0.010977 (sup 0.006460, kd 0.015059) - ValidErr 1.6984 m - Smooth 1.7278 m
+Epoch 59/200 - Loss 0.009872 (sup 0.005808, kd 0.013547) - ValidErr 1.6502 m - Smooth 1.7045 m
+Epoch 60/200 - Loss 0.009474 (sup 0.004567, kd 0.016357) - ValidErr 1.6561 m - Smooth 1.6900 m
+Epoch 61/200 - Loss 0.009199 (sup 0.005038, kd 0.013869) - ValidErr 1.6859 m - Smooth 1.6888 m
+Epoch 62/200 - Loss 0.010399 (sup 0.005880, kd 0.015063) - ValidErr 1.7255 m - Smooth 1.6998 m
+Epoch 63/200 - Loss 0.009863 (sup 0.005222, kd 0.015468) - ValidErr 1.7506 m - Smooth 1.7150 m
+Epoch 64/200 - Loss 0.008754 (sup 0.004675, kd 0.013596) - ValidErr 1.7738 m - Smooth 1.7327 m
+Epoch 65/200 - Loss 0.009956 (sup 0.005320, kd 0.015452) - ValidErr 1.8168 m - Smooth 1.7579 m
+Epoch 66/200 - Loss 0.009994 (sup 0.005660, kd 0.014449) - ValidErr 1.8522 m - Smooth 1.7862 m
+Epoch 67/200 - Loss 0.009643 (sup 0.006091, kd 0.011841) - ValidErr 1.8613 m - Smooth 1.8087 m
+Epoch 68/200 - Loss 0.008817 (sup 0.005052, kd 0.012551) - ValidErr 1.8039 m - Smooth 1.8073 m
+Epoch 69/200 - Loss 0.009557 (sup 0.005766, kd 0.012637) - ValidErr 1.7637 m - Smooth 1.7942 m
+Epoch 70/200 - Loss 0.008458 (sup 0.004267, kd 0.013969) - ValidErr 1.7475 m - Smooth 1.7802 m
+Epoch 71/200 - Loss 0.009586 (sup 0.005287, kd 0.014332) - ValidErr 1.7510 m - Smooth 1.7714 m
+Epoch 72/200 - Loss 0.008578 (sup 0.004667, kd 0.013036) - ValidErr 1.7565 m - Smooth 1.7669 m
+Epoch 73/200 - Loss 0.008216 (sup 0.003806, kd 0.014699) - ValidErr 1.7983 m - Smooth 1.7763 m
+Epoch 74/200 - Loss 0.009335 (sup 0.004797, kd 0.015128) - ValidErr 1.8598 m - Smooth 1.8014 m
+Epoch 75/200 - Loss 0.009001 (sup 0.004493, kd 0.015028) - ValidErr 1.9058 m - Smooth 1.8327 m
+Epoch 76/200 - Loss 0.009564 (sup 0.005113, kd 0.014839) - ValidErr 1.9012 m - Smooth 1.8533 m
+Epoch 77/200 - Loss 0.008406 (sup 0.004200, kd 0.014020) - ValidErr 1.8661 m - Smooth 1.8571 m
+Epoch 78/200 - Loss 0.010378 (sup 0.005760, kd 0.015392) - ValidErr 1.8368 m - Smooth 1.8510 m
+Epoch 79/200 - Loss 0.009641 (sup 0.005747, kd 0.012982) - ValidErr 1.7878 m - Smooth 1.8321 m
+Epoch 80/200 - Loss 0.008696 (sup 0.005030, kd 0.012220) - ValidErr 1.7778 m - Smooth 1.8158 m
+Epoch 81/200 - Loss 0.009512 (sup 0.005280, kd 0.014106) - ValidErr 1.7590 m - Smooth 1.7987 m
+Early stopping triggered at epoch 81
+Epoch that the student was saved 61 - best smoothed error 1.6888 m
+  [classroom] query 475 frames | student 1.6100 m | teacher 2.2825 m | OccAcc 0.2337 | const(train) 2.0033 m | const(support) 1.7416 m
+  [meeting_room_synth] query 159 frames | student 2.2404 m | teacher 3.1905 m | OccAcc 0.1069 | const(train) 2.0982 m | const(support) 2.0714 m
+  [empty_room_synth] query 166 frames | student 2.0190 m | teacher 3.8536 m | OccAcc 0.0843 | const(train) 2.0602 m | const(support) 1.8289 m
+  [classroom_synth] query 167 frames | student 1.5582 m | teacher 3.2654 m | OccAcc 0.1437 | const(train) 1.9667 m | const(support) 1.7249 m
+
+--- student repeat 2 ---
+Epoch 0/200 - Loss 0.237680 (sup 0.177338, kd 0.201139) - ValidErr 5.3900 m - Smooth 5.3900 m
+Epoch 1/200 - Loss 0.098344 (sup 0.074169, kd 0.080581) - ValidErr 4.8835 m - Smooth 5.2381 m
+Epoch 2/200 - Loss 0.041555 (sup 0.032799, kd 0.029188) - ValidErr 4.3183 m - Smooth 4.9621 m
+Epoch 3/200 - Loss 0.041588 (sup 0.034386, kd 0.024007) - ValidErr 3.8559 m - Smooth 4.6303 m
+Epoch 4/200 - Loss 0.034878 (sup 0.027702, kd 0.023920) - ValidErr 3.4795 m - Smooth 4.2850 m
+Epoch 5/200 - Loss 0.022495 (sup 0.018201, kd 0.014313) - ValidErr 3.2062 m - Smooth 3.9614 m
+Epoch 6/200 - Loss 0.019381 (sup 0.015454, kd 0.013089) - ValidErr 2.9681 m - Smooth 3.6634 m
+Epoch 7/200 - Loss 0.020771 (sup 0.014473, kd 0.020994) - ValidErr 2.8217 m - Smooth 3.4109 m
+Epoch 8/200 - Loss 0.020486 (sup 0.015355, kd 0.017103) - ValidErr 2.4392 m - Smooth 3.1194 m
+Epoch 9/200 - Loss 0.023602 (sup 0.020035, kd 0.011890) - ValidErr 2.0380 m - Smooth 2.7950 m
+Epoch 10/200 - Loss 0.017554 (sup 0.013790, kd 0.012547) - ValidErr 2.0500 m - Smooth 2.5715 m
+Epoch 11/200 - Loss 0.021294 (sup 0.016608, kd 0.015618) - ValidErr 2.0989 m - Smooth 2.4297 m
+Epoch 12/200 - Loss 0.019316 (sup 0.014842, kd 0.014914) - ValidErr 2.0498 m - Smooth 2.3157 m
+Epoch 13/200 - Loss 0.016866 (sup 0.011515, kd 0.017837) - ValidErr 2.0134 m - Smooth 2.2250 m
+Epoch 14/200 - Loss 0.018608 (sup 0.013490, kd 0.017057) - ValidErr 1.8629 m - Smooth 2.1164 m
+Epoch 15/200 - Loss 0.016197 (sup 0.012768, kd 0.011430) - ValidErr 1.7900 m - Smooth 2.0185 m
+Epoch 16/200 - Loss 0.017614 (sup 0.013870, kd 0.012481) - ValidErr 1.7035 m - Smooth 1.9240 m
+Epoch 17/200 - Loss 0.014588 (sup 0.010544, kd 0.013481) - ValidErr 1.7113 m - Smooth 1.8602 m
+Epoch 18/200 - Loss 0.014253 (sup 0.009293, kd 0.016532) - ValidErr 1.6764 m - Smooth 1.8051 m
+Epoch 19/200 - Loss 0.013358 (sup 0.008177, kd 0.017268) - ValidErr 1.7374 m - Smooth 1.7848 m
+Epoch 20/200 - Loss 0.012609 (sup 0.009254, kd 0.011186) - ValidErr 1.7260 m - Smooth 1.7671 m
+Epoch 21/200 - Loss 0.011657 (sup 0.008400, kd 0.010857) - ValidErr 1.7423 m - Smooth 1.7597 m
+Epoch 22/200 - Loss 0.012369 (sup 0.009502, kd 0.009554) - ValidErr 1.7762 m - Smooth 1.7646 m
+Epoch 23/200 - Loss 0.012575 (sup 0.008822, kd 0.012508) - ValidErr 1.7168 m - Smooth 1.7503 m
+Epoch 24/200 - Loss 0.011702 (sup 0.007289, kd 0.014709) - ValidErr 1.7601 m - Smooth 1.7532 m
+Epoch 25/200 - Loss 0.014210 (sup 0.009704, kd 0.015022) - ValidErr 1.7754 m - Smooth 1.7599 m
+Epoch 26/200 - Loss 0.015843 (sup 0.011189, kd 0.015516) - ValidErr 1.7264 m - Smooth 1.7498 m
+Epoch 27/200 - Loss 0.015977 (sup 0.011753, kd 0.014080) - ValidErr 1.6396 m - Smooth 1.7168 m
+Epoch 28/200 - Loss 0.012160 (sup 0.007397, kd 0.015875) - ValidErr 1.6303 m - Smooth 1.6908 m
+Epoch 29/200 - Loss 0.012830 (sup 0.008275, kd 0.015184) - ValidErr 1.6788 m - Smooth 1.6872 m
+Epoch 30/200 - Loss 0.013648 (sup 0.010127, kd 0.011737) - ValidErr 1.6675 m - Smooth 1.6813 m
+Epoch 31/200 - Loss 0.012442 (sup 0.008193, kd 0.014165) - ValidErr 1.7371 m - Smooth 1.6980 m
+Epoch 32/200 - Loss 0.013292 (sup 0.008878, kd 0.014716) - ValidErr 1.7503 m - Smooth 1.7137 m
+Epoch 33/200 - Loss 0.012391 (sup 0.008452, kd 0.013130) - ValidErr 1.8409 m - Smooth 1.7519 m
+Epoch 34/200 - Loss 0.011197 (sup 0.007141, kd 0.013523) - ValidErr 1.9672 m - Smooth 1.8165 m
+Epoch 35/200 - Loss 0.010589 (sup 0.006139, kd 0.014833) - ValidErr 2.1156 m - Smooth 1.9062 m
+Epoch 36/200 - Loss 0.013147 (sup 0.008759, kd 0.014628) - ValidErr 2.1021 m - Smooth 1.9650 m
+Epoch 37/200 - Loss 0.011509 (sup 0.007392, kd 0.013723) - ValidErr 1.8864 m - Smooth 1.9414 m
+Epoch 38/200 - Loss 0.011939 (sup 0.007611, kd 0.014427) - ValidErr 1.7329 m - Smooth 1.8788 m
+Epoch 39/200 - Loss 0.012079 (sup 0.007854, kd 0.014082) - ValidErr 1.6785 m - Smooth 1.8188 m
+Epoch 40/200 - Loss 0.010532 (sup 0.006701, kd 0.012770) - ValidErr 1.6837 m - Smooth 1.7782 m
+Epoch 41/200 - Loss 0.012507 (sup 0.008842, kd 0.012216) - ValidErr 1.6490 m - Smooth 1.7395 m
+Epoch 42/200 - Loss 0.011357 (sup 0.007457, kd 0.013001) - ValidErr 1.5631 m - Smooth 1.6866 m
+Epoch 43/200 - Loss 0.009983 (sup 0.005607, kd 0.014589) - ValidErr 1.5570 m - Smooth 1.6477 m
+Epoch 44/200 - Loss 0.009155 (sup 0.004562, kd 0.015309) - ValidErr 1.6576 m - Smooth 1.6507 m
+Epoch 45/200 - Loss 0.011220 (sup 0.007377, kd 0.012811) - ValidErr 1.7365 m - Smooth 1.6764 m
+Epoch 46/200 - Loss 0.010439 (sup 0.006748, kd 0.012303) - ValidErr 1.6859 m - Smooth 1.6793 m
+Epoch 47/200 - Loss 0.010306 (sup 0.006762, kd 0.011816) - ValidErr 1.6557 m - Smooth 1.6722 m
+Epoch 48/200 - Loss 0.008668 (sup 0.004228, kd 0.014802) - ValidErr 1.6501 m - Smooth 1.6656 m
+Epoch 49/200 - Loss 0.010278 (sup 0.005656, kd 0.015408) - ValidErr 1.6598 m - Smooth 1.6638 m
+Epoch 50/200 - Loss 0.012380 (sup 0.007651, kd 0.015763) - ValidErr 1.6486 m - Smooth 1.6593 m
+Epoch 51/200 - Loss 0.009881 (sup 0.005845, kd 0.013452) - ValidErr 1.6315 m - Smooth 1.6509 m
+Epoch 52/200 - Loss 0.010630 (sup 0.005944, kd 0.015621) - ValidErr 1.6063 m - Smooth 1.6375 m
+Epoch 53/200 - Loss 0.010871 (sup 0.007300, kd 0.011902) - ValidErr 1.5763 m - Smooth 1.6191 m
+Epoch 54/200 - Loss 0.009633 (sup 0.005495, kd 0.013794) - ValidErr 1.5905 m - Smooth 1.6106 m
+Epoch 55/200 - Loss 0.008526 (sup 0.004471, kd 0.013517) - ValidErr 1.6570 m - Smooth 1.6245 m
+Epoch 56/200 - Loss 0.010281 (sup 0.006314, kd 0.013223) - ValidErr 1.6942 m - Smooth 1.6454 m
+Epoch 57/200 - Loss 0.009302 (sup 0.005703, kd 0.011999) - ValidErr 1.7588 m - Smooth 1.6794 m
+Epoch 58/200 - Loss 0.011764 (sup 0.007994, kd 0.012565) - ValidErr 1.7780 m - Smooth 1.7090 m
+Epoch 59/200 - Loss 0.009432 (sup 0.005281, kd 0.013835) - ValidErr 1.9016 m - Smooth 1.7668 m
+Epoch 60/200 - Loss 0.009805 (sup 0.005581, kd 0.014081) - ValidErr 1.9725 m - Smooth 1.8285 m
+Epoch 61/200 - Loss 0.008864 (sup 0.004311, kd 0.015177) - ValidErr 2.0708 m - Smooth 1.9012 m
+Epoch 62/200 - Loss 0.008713 (sup 0.004130, kd 0.015277) - ValidErr 2.1190 m - Smooth 1.9665 m
+Epoch 63/200 - Loss 0.010897 (sup 0.007077, kd 0.012732) - ValidErr 2.0905 m - Smooth 2.0037 m
+Epoch 64/200 - Loss 0.011193 (sup 0.007370, kd 0.012742) - ValidErr 2.0107 m - Smooth 2.0058 m
+Epoch 65/200 - Loss 0.009090 (sup 0.005412, kd 0.012261) - ValidErr 1.9207 m - Smooth 1.9803 m
+Epoch 66/200 - Loss 0.010285 (sup 0.006324, kd 0.013205) - ValidErr 1.9645 m - Smooth 1.9755 m
+Epoch 67/200 - Loss 0.010447 (sup 0.005593, kd 0.016181) - ValidErr 2.0172 m - Smooth 1.9880 m
+Epoch 68/200 - Loss 0.010013 (sup 0.005455, kd 0.015194) - ValidErr 1.9915 m - Smooth 1.9891 m
+Epoch 69/200 - Loss 0.009914 (sup 0.005377, kd 0.015122) - ValidErr 1.9742 m - Smooth 1.9846 m
+Epoch 70/200 - Loss 0.012606 (sup 0.008495, kd 0.013702) - ValidErr 1.8895 m - Smooth 1.9561 m
+Epoch 71/200 - Loss 0.010012 (sup 0.005835, kd 0.013923) - ValidErr 1.8402 m - Smooth 1.9213 m
+Epoch 72/200 - Loss 0.009331 (sup 0.004800, kd 0.015105) - ValidErr 1.9048 m - Smooth 1.9164 m
+Epoch 73/200 - Loss 0.010738 (sup 0.006522, kd 0.014055) - ValidErr 1.9361 m - Smooth 1.9223 m
+Epoch 74/200 - Loss 0.009466 (sup 0.005371, kd 0.013650) - ValidErr 1.8862 m - Smooth 1.9115 m
+Early stopping triggered at epoch 74
+Epoch that the student was saved 54 - best smoothed error 1.6106 m
+  [classroom] query 475 frames | student 1.5259 m | teacher 2.2825 m | OccAcc 0.3095 | const(train) 2.0033 m | const(support) 1.7416 m
+  [meeting_room_synth] query 159 frames | student 2.0045 m | teacher 3.1905 m | OccAcc 0.1321 | const(train) 2.0982 m | const(support) 2.0714 m
+  [empty_room_synth] query 166 frames | student 1.9335 m | teacher 3.8536 m | OccAcc 0.1024 | const(train) 2.0602 m | const(support) 1.8289 m
+  [classroom_synth] query 167 frames | student 1.3650 m | teacher 3.2654 m | OccAcc 0.3054 | const(train) 1.9667 m | const(support) 1.7249 m
+
+Visualizations saved at visualizations/few_shot_wimans_to_wimans/meeting_room_empty_room_anywhere/1/classroom
+
+Detailed Performance Analysis:
+Mean Error: 0.0552 ± 0.0370
+
+Class-wise Mean Absolute Error:
+Class c00: 0.0000
+Class c01: 0.0000
+Class c02: 0.0000
+Class c03: 0.0000
+Class c04: 0.0000
+Class c10: 0.0042
+Class c11: 0.0000
+Class c12: 0.0000
+Class c13: 0.0000
+Class c14: 0.0000
+Class c20: 0.1537
+Class c21: 0.1705
+Class c22: 0.1853
+Class c23: 0.0000
+Class c24: 0.0000
+Class c30: 0.0337
+Class c31: 0.2989
+Class c32: 0.0547
+Class c33: 0.0000
+Class c34: 0.0000
+Class c40: 0.2042
+Class c41: 0.1221
+Class c42: 0.1537
+Class c43: 0.0000
+Class c44: 0.0000
+
+Perfect Predictions: 30.95%
+
+[classroom] student 1.5997 ± 0.0400 m | teacher 2.2825 m | occAcc 0.2639 ± 0.0232 | constant baseline 1.7416 m
+
+Visualizations saved at visualizations/few_shot_wimans_to_wimans/meeting_room_empty_room_anywhere/1/meeting_room_synth
+
+Detailed Performance Analysis:
+Mean Error: 0.0694 ± 0.0271
+
+Class-wise Mean Absolute Error:
+Class c00: 0.0000
+Class c01: 0.0000
+Class c02: 0.0000
+Class c03: 0.0000
+Class c04: 0.0000
+Class c10: 0.0000
+Class c11: 0.0000
+Class c12: 0.0000
+Class c13: 0.0000
+Class c14: 0.0000
+Class c20: 0.1321
+Class c21: 0.0881
+Class c22: 0.2138
+Class c23: 0.0000
+Class c24: 0.0000
+Class c30: 0.0000
+Class c31: 0.6855
+Class c32: 0.0000
+Class c33: 0.0000
+Class c34: 0.0000
+Class c40: 0.1761
+Class c41: 0.2390
+Class c42: 0.2013
+Class c43: 0.0000
+Class c44: 0.0000
+
+Perfect Predictions: 13.21%
+
+[meeting_room_synth] student 2.2479 ± 0.1427 m | teacher 3.1905 m | occAcc 0.0797 ± 0.0405 | constant baseline 2.0714 m
+
+Visualizations saved at visualizations/few_shot_wimans_to_wimans/meeting_room_empty_room_anywhere/1/empty_room_synth
+
+Detailed Performance Analysis:
+Mean Error: 0.0718 ± 0.0243
+
+Class-wise Mean Absolute Error:
+Class c00: 0.0000
+Class c01: 0.0000
+Class c02: 0.0000
+Class c03: 0.0000
+Class c04: 0.0000
+Class c10: 0.0000
+Class c11: 0.0000
+Class c12: 0.0000
+Class c13: 0.0000
+Class c14: 0.0000
+Class c20: 0.1627
+Class c21: 0.0181
+Class c22: 0.2169
+Class c23: 0.0000
+Class c24: 0.0000
+Class c30: 0.0000
+Class c31: 0.7771
+Class c32: 0.0000
+Class c33: 0.0000
+Class c34: 0.0000
+Class c40: 0.2711
+Class c41: 0.1687
+Class c42: 0.1807
+Class c43: 0.0000
+Class c44: 0.0000
+
+Perfect Predictions: 10.24%
+
+[empty_room_synth] student 1.9867 ± 0.0268 m | teacher 3.8536 m | occAcc 0.0663 ± 0.0276 | constant baseline 1.8289 m
+
+Visualizations saved at visualizations/few_shot_wimans_to_wimans/meeting_room_empty_room_anywhere/1/classroom_synth
+
+Detailed Performance Analysis:
+Mean Error: 0.0556 ± 0.0368
+
+Class-wise Mean Absolute Error:
+Class c00: 0.0000
+Class c01: 0.0000
+Class c02: 0.0000
+Class c03: 0.0000
+Class c04: 0.0000
+Class c10: 0.0000
+Class c11: 0.0000
+Class c12: 0.0000
+Class c13: 0.0000
+Class c14: 0.0000
+Class c20: 0.0838
+Class c21: 0.0659
+Class c22: 0.2216
+Class c23: 0.0000
+Class c24: 0.0000
+Class c30: 0.0000
+Class c31: 0.5150
+Class c32: 0.0000
+Class c33: 0.0000
+Class c34: 0.0000
+Class c40: 0.1737
+Class c41: 0.1796
+Class c42: 0.1497
+Class c43: 0.0000
+Class c44: 0.0000
+
+Perfect Predictions: 30.54%
+
+[classroom_synth] student 1.6015 ± 0.1507 m | teacher 3.2654 m | occAcc 0.1537 ± 0.0848 | constant baseline 1.7249 m
+================================================================================
+EXPERIMENT RESULTS - Model: room_localizer-resnet1d, Task: localization
+Train env: meeting_room+empty_room+anywhere | Few-shot ratio: 0.1 | KD weight: 0.3
+================================================================================
+PER_ENV_RESULTS:
+
+CLASSROOM:
+  Student MDE: 1.5997 ± 0.0400 m (SE) | RMSE 1.8957 ± 0.0526 m (SE) | Median 1.2989 ± 0.0371 m (SE)
+  Student Occupancy Accuracy: 0.2639 ± 0.0232 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 2.2825 ± 0.0000 m (SE) | RMSE 2.5311 ± 0.0000 m (SE) | Median 2.1874 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.0968 ± 0.0000 (SE)
+  Constant(training) MDE: 2.0033 m | RMSE 2.1645 m | Median 2.2816 m | OccAcc 0.0000  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.7416 m | RMSE 1.9109 m | Median 2.0823 m | OccAcc 0.2000  (mean support position; beat this to show the few-shot step learned anything)
+
+CLASSROOM_SYNTH:
+  Student MDE: 1.6015 ± 0.1507 m (SE) | RMSE 1.7582 ± 0.1390 m (SE) | Median 1.3647 ± 0.1224 m (SE)
+  Student Occupancy Accuracy: 0.1537 ± 0.0848 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 3.2654 ± 0.0000 m (SE) | RMSE 3.5495 ± 0.0000 m (SE) | Median 2.7894 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.0419 ± 0.0000 (SE)
+  Constant(training) MDE: 1.9667 m | RMSE 2.1212 m | Median 2.2816 m | OccAcc 0.0000  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.7249 m | RMSE 1.8843 m | Median 2.0823 m | OccAcc 0.1916  (mean support position; beat this to show the few-shot step learned anything)
+
+EMPTY_ROOM_SYNTH:
+  Student MDE: 1.9867 ± 0.0268 m (SE) | RMSE 2.1581 ± 0.0438 m (SE) | Median 1.7050 ± 0.1370 m (SE)
+  Student Occupancy Accuracy: 0.0663 ± 0.0276 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 3.8536 ± 0.0000 m (SE) | RMSE 4.0219 ± 0.0000 m (SE) | Median 3.7890 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.0060 ± 0.0000 (SE)
+  Constant(training) MDE: 2.0602 m | RMSE 2.2162 m | Median 2.1029 m | OccAcc 0.0000  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.8289 m | RMSE 1.9628 m | Median 2.0677 m | OccAcc 0.1627  (mean support position; beat this to show the few-shot step learned anything)
+
+MEETING_ROOM_SYNTH:
+  Student MDE: 2.2479 ± 0.1427 m (SE) | RMSE 2.3658 ± 0.1487 m (SE) | Median 2.0136 ± 0.1309 m (SE)
+  Student Occupancy Accuracy: 0.0797 ± 0.0405 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 3.1905 ± 0.0000 m (SE) | RMSE 3.6128 ± 0.0000 m (SE) | Median 2.9383 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.0063 ± 0.0000 (SE)
+  Constant(training) MDE: 2.0982 m | RMSE 2.3015 m | Median 2.3350 m | OccAcc 0.0000  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 2.0714 m | RMSE 2.2761 m | Median 2.5376 m | OccAcc 0.2579  (mean support position; beat this to show the few-shot step learned anything)
+
+Results saved to: output/few_shot_multi_rooms/room_localizer-resnet1d_localization_train-meeting_room+empty_room+anywhere_test-classroom+meeting_room_synth+empty_room_synth+classroom_synth_k0.1_r3_e200_20261204_182914.json
+Report saved to:  output/few_shot_multi_rooms/room_localizer-resnet1d_localization_train-meeting_room+empty_room+anywhere_test-classroom+meeting_room_synth+empty_room_synth+classroom_synth_k0.1_r3_e200_20261204_182914.txt
+Total time: 610.1866250038147 seconds

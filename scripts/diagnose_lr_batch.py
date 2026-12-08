@@ -82,7 +82,7 @@ def parse_args():
                           help="which protocol the sweep measures (see the module docstring)")
     var_args.add_argument("--lrs", default="1e-3 3e-4", type=str,
                           help="space-separated learning rates to sweep")
-    var_args.add_argument("--batches", default="32 128", type=str,
+    var_args.add_argument("--batches", default="32 64 128 256", type=str,
                           help="space-separated batch sizes to sweep")
     var_args.add_argument("--backbone", default="resnet1d", choices=("resnet1d", "that"))
     var_args.add_argument("--baseline_lr", default="1e-3", type=str,

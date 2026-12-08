@@ -1,0 +1,27 @@
+Traceback (most recent call last):
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 571, in <module>
+    run()
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 480, in run
+    run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 280, in run_localizer
+    train_sets, test_sets, var_rect, var_spans, var_bounds = load_localizer_rooms(
+                                                             ^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 236, in load_localizer_rooms
+    train_sets = {var_env: _load_localizer_room(var_env, var_features)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 236, in <dictcomp>
+    train_sets = {var_env: _load_localizer_room(var_env, var_features)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+    var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+    var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 196, in load_wimans_room
+    var_amp = prepare_csi(np.load(os.path.join(var_data_x, var_label + ".npy")).astype(np.float32))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'dataset/wifi_csi/phase/act_73_10.npy'

@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_few_shot.py", line 280, in <module>
+    run()
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_few_shot.py", line 182, in run
+    if var_args.test_rooms else wimans_room_names())
+                                ^^^^^^^^^^^^^^^^^
+NameError: name 'wimans_room_names' is not defined

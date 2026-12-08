@@ -1,0 +1,20 @@
+==============================================================================
+LOCALIZER lr x batch DIAGNOSIS - protocol few_shot
+generated 2026-12-07T13:19:10
+backbone resnet1d | lr swept: 1e-3, 3e-4 | batch swept: 32, 128
+==============================================================================
+
+How to read it: mean student MDE is the metric the protocol reports, averaged over the scored
+rooms; 'const' is the same run's constant baseline and 'teacher' the few-shot run's
+same-protocol non-few-shot reference. A config is worse if it raises the mean, and a
+cross-room number below the constant is the only evidence of transfer.
+
+     lr  batch   student     const   teacher   classroom classroom_ empty_room meeting_ro
+   1e-3     32     2.741     2.032     3.377       2.065      2.879      3.155      2.866
+   1e-3    128     1.978     2.032     3.440       1.563      1.873      2.116      2.362
+   3e-4     32     1.950     2.032     3.283       1.584      2.022      1.994      2.200
+   3e-4    128     2.233     2.032     3.137       1.609      2.070      2.653      2.598
+  best config: lr=3e-4 batch=32 -> mean MDE 1.950 m
+  current lr=1e-3 batch=32 -> mean MDE 2.741 m (sweep improves: +0.791 m)
+  beats the mean constant baseline (2.032 m)
+  teacher mean MDE 3.283 m (the same-protocol non-few-shot reference)

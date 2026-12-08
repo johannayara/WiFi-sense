@@ -1,0 +1,9 @@
+usage: run_few_shot.py [-h] [--model MODEL] [--task TASK] [--repeat REPEAT]
+                       [--users USERS] [--epochs EPOCHS] [--env ENV]
+                       [--few_shot_ratio FEW_SHOT_RATIO]
+                       [--teacher_epochs TEACHER_EPOCHS]
+                       [--kd_weight KD_WEIGHT]
+                       [--kd_temperature KD_TEMPERATURE] [--no_compile]
+                       [--train_rooms TRAIN_ROOMS] [--test_rooms TEST_ROOMS]
+                       [--support_rooms SUPPORT_ROOMS]
+run_few_shot.py: error: unrecognized arguments: --train_envs empty_room,classroom

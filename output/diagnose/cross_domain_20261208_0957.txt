@@ -1,0 +1,19 @@
+==============================================================================
+LOCALIZER lr x batch DIAGNOSIS - protocol cross_domain
+generated 2026-12-08T09:57:45
+backbone resnet1d | lr swept: 1e-3, 3e-4 | batch swept: 32, 128
+==============================================================================
+
+How to read it: mean MDE is the metric the protocol reports, averaged over the scored
+rooms; 'const' is the same run's constant baseline and 'teacher' the few-shot run's
+same-protocol non-few-shot reference. A config is worse if it raises the mean, and a
+cross-room number below the constant is the only evidence of transfer.
+
+     lr  batch       MDE     const   classroom classroom_ empty_room meeting_ro
+   1e-3     32     3.107     2.035       2.329      3.184      3.811      3.107
+   1e-3    128     3.113     2.035       2.156      3.285      3.858      3.151
+   3e-4     32     3.165     2.035       2.195      3.317      3.996      3.152
+   3e-4    128     3.169     2.035       2.201      3.350      3.952      3.173
+  best config: lr=1e-3 batch=32 -> mean MDE 3.107 m
+  current lr=1e-3 batch=32 -> mean MDE 3.107 m (sweep does not improve: +0.000 m)
+  does NOT beat the mean constant baseline (2.035 m)

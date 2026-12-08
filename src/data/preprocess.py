@@ -114,6 +114,8 @@ def extract_csi_phase(var_dir_mat,
     if var_anywhere:
         var_dir_phase = "dataset/synth_wimans/fewshot-anywhere-wimans/wifi_csi/phase"
         var_dir_csi = "dataset/synth_wimans/fewshot-anywhere-wimans/wifi_csi/csi"
+
+        os.makedirs(var_dir_phase, exist_ok=True)
         var_path_npy = os.listdir(var_dir_csi)
         for var_c, var_path in enumerate(var_path_npy):
             #
