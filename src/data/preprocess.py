@@ -54,8 +54,6 @@ def mat_to_phase(data_mat):
     : data_mat: dict, raw WiFi CSI data from *.mat files
     : return: data_csi_phase: float32 array (time, TX, RX, subcarriers)
     """
-    #
-    ##
     return np.angle(mat_to_csi(data_mat)).astype(np.float32)
 
 def npy_to_phase(data_npy):

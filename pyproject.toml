@@ -4,8 +4,6 @@ version = "0.0.0"
 description = "Wi-Fi CSI sensing: activity recognition, room localization, density estimation"
 requires-python = ">=3.11,<3.12"
 dependencies = [
-    # PyPI wheels carry the CUDA 12.6 runtime + cuDNN, so the same lock runs on
-    # CPU and on any NVIDIA machine with driver >= 525 (CUDA minor-version compat).
     "torch>=2.5,<2.8",
     "numpy>=1.26,<3",
     "scipy>=1.11",
