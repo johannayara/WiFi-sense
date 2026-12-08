@@ -182,7 +182,8 @@ loader reads; `"amplitude"` , `"phase"` reads phase tensors
 instead. The phase tensors are extracted from the raw complex CSI in `dataset/wifi_csi/mat/*.mat` with
 
 ```bash
-python src/data/preprocess.py --what phase
+uv run src/data/preprocess.py --what phase
+uv run src/data/preprocess.py --what phase --anywhere True
 ```
 
 ### 2. Run Experiments
