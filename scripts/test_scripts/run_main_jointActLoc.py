@@ -14,7 +14,8 @@ from sklearn.model_selection import train_test_split
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from src.models import *
 from configs.preset import preset
-from src.data.load_data import load_data_x, load_data_y, encode_data_y
+from src.data.load_data import load_data_x_raw, load_data_y, encode_data_y
+from src.data.csi_preprocess import preprocess_index_split
 from src.utils import *
 #
 ##
@@ -54,8 +55,9 @@ def run():
     #
     var_label_list = data_pd_y["label"].to_list()
     #
-    ## load CSI amplitude
-    X = load_data_x(preset["path"]["data_x"], var_label_list)
+    ## load CSI amplitude raw, then preprocess each side of the split with a room statistic fitted on
+    ## the training rows only
+    X, var_lengths = load_data_x_raw(preset["path"]["data_x"], var_label_list)
 
     y_activity = encode_data_y(data_pd_y, "activity")
     y_location = encode_data_y(data_pd_y, "location")
@@ -64,9 +66,10 @@ def run():
     else:
         y_activity_n, y_location_n = reduce_dataset_joint(y_activity, y_location, preset["nn"]["num_obj_queries"])
 
-    (X_train, X_test,
-     y_train_loc, y_test_loc,
-     y_train_act, y_test_act) = my_train_test_split(X, y_location_n, y_activity_n, test_size=0.2, random_state=103)
+    var_idx_train, var_idx_test = my_train_test_indices(len(X), test_size=0.2, random_state=103)
+    X_train, X_test = preprocess_index_split(X, var_lengths, var_idx_train, var_idx_test)
+    y_train_loc, y_test_loc = y_location_n[var_idx_train], y_location_n[var_idx_test]
+    y_train_act, y_test_act = y_activity_n[var_idx_train], y_activity_n[var_idx_test]
 
     if preset["model"] == "multiSense_X":
         run_model  = run_multi_senseX_joint

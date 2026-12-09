@@ -716,7 +716,10 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
       uses every loaded room.
     : var_few_shot_ratio: fraction of the support rooms' frames used to fine-tune the student
     : var_kd_weight: weight of the distillation term (0 = supervised few-shot only)
-    : var_teacher_epochs / var_student_epochs: default preset["hwild"]["epoch"]
+    : var_teacher_epochs / var_student_epochs: default preset["hwild"]["teacher_epochs"] (None => the
+      "epoch" key) and preset["hwild"]["epoch"]. The teacher's lr / batch size / epochs come from
+      hwild.teacher_lr / hwild.teacher_batch_size / hwild.teacher_epochs, NOT from the student's
+      "lr" / "batch_size" / "epoch", so a student sweep does not retrain the reference per cell.
     : var_init_from_teacher: warm-start the student from the teacher's weights (standard KD init)
     : var_bounds: (x0, x1, y0, y1) of the shared frame in meters
     : var_model_factory: callable taking the CSI window shape (time, features) and returning the
@@ -729,6 +732,18 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
     device = select_device()
     var_build_model = var_model_factory if var_model_factory is not None else RoomLocalizer
     print(f"Using device: {device}")
+    ## The teacher is the frozen reference, so it reads its OWN keys: a sweep that overrides the
+    ## student's "lr" / "batch_size" / "epoch" must not train a different teacher per cell. Falling
+    ## back on the student key keeps every pre-existing recipe reproducible when the teacher key is
+    ## absent, but the preset sets them explicitly (see configs/preset.py -> hwild.teacher_*).
+    var_teacher_lr = preset["hwild"].get("teacher_lr")
+    if var_teacher_lr is None:
+        var_teacher_lr = preset["hwild"]["lr"]
+    var_teacher_batch = preset["hwild"].get("teacher_batch_size")
+    if var_teacher_batch is None:
+        var_teacher_batch = preset["hwild"]["batch_size"]
+    if var_teacher_epochs is None:
+        var_teacher_epochs = preset["hwild"].get("teacher_epochs")
     if var_teacher_epochs is None:
         var_teacher_epochs = preset["hwild"]["epoch"]
     if var_student_epochs is None:
@@ -822,11 +837,12 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
                reinit=True)
     torch.random.manual_seed(39)
     var_teacher = var_build_model(var_x_shape).to(device)
-    var_teacher_opt = torch.optim.Adam(var_teacher.parameters(), lr=preset["hwild"]["lr"],
+    var_teacher_opt = torch.optim.Adam(var_teacher.parameters(), lr=var_teacher_lr,
                                        weight_decay=preset["hwild"]["weight_decay"])
+    print(f"teacher lr {var_teacher_lr} | batch {var_teacher_batch} | epochs {var_teacher_epochs}")
     var_teacher_weight, _ = train_room_localizer(
         model=var_teacher, optimizer=var_teacher_opt, data_train_set=var_teacher_train_set,
-        data_valid_set=var_teacher_valid_set, var_batch_size=preset["hwild"]["batch_size"],
+        data_valid_set=var_teacher_valid_set, var_batch_size=var_teacher_batch,
         var_epochs=var_teacher_epochs, device=device, var_span_bank=var_span_bank,
         patience=preset["hwild"]["patience"], var_save_dir=save_path, var_tag="teacher")
     var_teacher.load_state_dict(var_teacher_weight)

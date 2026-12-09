@@ -150,12 +150,20 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
       var_pd = load_data_y(var_data_y, [var_base], var_band, var_users)
       var_cols = [(f"user_{var_idx}_x",f"user_{var_idx}_y") for var_idx in USER_RANGE] 
       coord_cols = [c for pair in var_cols for c in pair]
+      ## the simulator already writes metres (x 0.38..8.50, y 0.36..4.75); the * 0.1 here is undone
+      ## by the * 10 below, so it is a no-op kept for continuity with the layout-unit rooms
       var_pd[coord_cols] = var_pd[coord_cols].apply(pd.to_numeric, errors="coerce") * 0.1
 
 
       var_labels, var_sets = [], []
       for _, var_row in var_pd.iterrows():
-          var_pts = [(var_row[col_x], var_row[col_y]) for col_x, col_y in var_cols if not (pd.isna(var_row[col_x]) or pd.isna(var_row[col_y]))] # (nan, nan) if empty user 
+          ## The simulator writes its coordinates in ITS room axes: x runs along the 10.30 m
+          ## TX-fed wall (0.38..8.50) and y along the 5.10 m one (0.36..4.75) -- the transpose of
+          ## the WiMANS frame every other room uses (x < 5.10, y < 10.30). Storing them as-is put
+          ## the whole source outside the room rectangle (normalized x up to 1.63), so a teacher
+          ## trained on "anywhere" learned a frame rotated by 90 degrees. Emit (y, x) so the room
+          ## lands in the same frame as the real rooms before normalize_xy_meters.
+          var_pts = [(var_row[col_y], var_row[col_x]) for col_x, col_y in var_cols if not (pd.isna(var_row[col_x]) or pd.isna(var_row[col_y]))] # (nan, nan) if empty user 
           var_labels.append(var_row["label"])
           var_sets.append(var_pts)  # may be empty (empty room, count 0)
     else : 

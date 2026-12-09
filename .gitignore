@@ -6,7 +6,6 @@
 #*.png
 *.jpg
 *.out
-*.json
 .idea/
 benchmark/wifi_csi/.idea/
 benchmark/wifi_csi/.ipynb_checkpoints/

@@ -16,6 +16,11 @@ dependencies = [
     "ptflops>=0.7",
 ]
 
+[dependency-groups]
+dev = [
+    "jupyterlab>=4.6.7",
+]
+
 # GPU machines: the default PyPI wheel above is the CUDA 12.6 build, nothing else needed.
 # CPU-only machines: uncomment the two blocks below and re-run `uv lock && uv sync` to drop the
 # ~2.8 GB of bundled nvidia-* runtime wheels.

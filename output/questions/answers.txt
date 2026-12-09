@@ -1,0 +1,55 @@
+manifest: 1 cells attempted, 1 ok  (output/questions/manifest.jsonl)
+
+========================================================================================================
+Q2 - did balancing the empty class help?
+========================================================================================================
+One knob differs per pair (density.balance_empty_class); count rule layout_free with
+the gate off and eval_threshold pinned, so the reported count is the calibrated peak
+count and no threshold tuning can manufacture the delta.
+
+room          bal     validBal  validMAE  testAcc0  testExact  testMAE  runs
+--------------------------------------------------------------------------------------------------------
+empty_room    True   (missing)
+empty_room    False  (missing)
+meeting_room  True   (missing)
+meeting_room  False  (missing)
+classroom     True   (missing)
+classroom     False  (missing)
+
+  validBal is the objective the sampler reweights; acc0 is the true-empty class accuracy.
+  A balanced arm that wins validBal but not testExact improved the validation
+  reweighting, not the counter. Run all 5 repeats; 1-repeat cells cannot settle it.
+
+========================================================================================================
+Q1 - did the empty threshold help?
+========================================================================================================
+Swept on a frozen checkpoint (last repeat's weights). gated% = share of frames the
+gate forces to count 0. A row with gated% = 0 is a no-op, not a negative result.
+
+  (no gate sweep yet: run the q1_gate cells)
+
+========================================================================================================
+Q3/Q4 - did the backbones / the coord head help?
+========================================================================================================
+  (no matrix artifacts yet: run the q3 cells)
+
+========================================================================================================
+Q6 - can the model count, and is mass or peak more useful?
+========================================================================================================
+Constant-count reference (no model, same frames):
+  room               n  k* (exact)   exact   k* (MAE)     MAE
+  empty_room      1881           1  0.3158          2  1.3684
+  meeting_room    1881           1  0.3158          2  1.3684
+  classroom       1881           1  0.3158          2  1.3684
+  POOLED          5643           1  0.3158          2  1.3684
+
+  (no per-frame comparison yet: run q6_dump_* then q6_compare)
+
+========================================================================================================
+Q5 - localization
+========================================================================================================
+lor_all set: (missing: run q5_lor_all_set)
+lor_all density: (missing: run q5_lor_all_density)
+
+H-WILD reports: 0
+

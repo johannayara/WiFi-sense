@@ -16,7 +16,9 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models import *
-from src.data.load_data import load_data_x, load_data_y, encode_data_y, encode_occupancy_y
+from src.data.load_data import (load_data_x, load_data_x_raw, load_data_y, encode_data_y,
+                                encode_occupancy_y)
+from src.data.csi_preprocess import fit_room_stats, preprocess_csi, resolve_preprocess_config
 from src.utils import *
 from configs.preset import preset
 
@@ -41,7 +43,16 @@ def master_splitter(preset, var_task, var_model, var_users, var_env="empty_room"
                             var_wifi_band=preset["data"]["wifi_band"],
                             var_num_users=var_users)
     var_label_list = data_pd_y["label"].to_list()
-    data_train_x = load_data_x(preset["path"]["data_x"], var_label_list)
+    ## load raw and fit the per-room statistic on the TRAINING room only. A test room's own frames
+    ## never enter the statistic: that would leak the held-out room into the input scale, and it is
+    ## also not available at training time. The training room's statistic is applied to every split.
+    data_train_x, var_train_lengths = load_data_x_raw(preset["path"]["data_x"], var_label_list)
+    var_room_stats = None
+    if resolve_preprocess_config()["per_room_zscore"]:
+        var_room_stats = fit_room_stats(data_train_x, var_train_lengths)
+        print(f"per_room_zscore: fitted on the training room {var_env!r} "
+              f"({len(data_train_x)} frames), applied to every split")
+    data_train_x = preprocess_csi(data_train_x, var_train_lengths, var_room_stats=var_room_stats)
     if var_model in ("density_map", "density_map_dem"):
         ## Density-map group counting predicts per-location occupancy, so the label is the room's
         ## occupancy vector rather than a task encoding.
@@ -59,7 +70,7 @@ def master_splitter(preset, var_task, var_model, var_users, var_env="empty_room"
                                 var_wifi_band=preset["data"]["wifi_band"],
                                 var_num_users=var_users)
         var_label_list = data_pd_y["label"].to_list()
-        X_test = load_data_x(preset["path"]["data_x"], var_label_list)
+        X_test = load_data_x(preset["path"]["data_x"], var_label_list, var_room_stats=var_room_stats)
         if var_model in ("density_map", "density_map_dem"):
             y_test = encode_occupancy_y(data_pd_y, e)
         else:

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 #
 from configs.preset import preset
-from src.data.csi_preprocess import preprocess_csi
+from src.data.csi_preprocess import preprocess_csi, RoomStatsAccumulator
 from src.data.phase import csi_dir, prepare_csi
 
 #
@@ -47,33 +47,24 @@ def load_data_y(var_path_data_y,
 
 #
 ##
-def load_data_x(var_path_data_x, 
-                var_label_list,
-                var_preprocess = None):
+def load_data_x_raw(var_path_data_x, var_label_list):
     """
     [description]
-    : load CSI amplitude (*.npy)
-    according to a label list of selected data
-    [parameter]
+    : load CSI amplitude (*.npy) with no preprocessing applied, so a caller can split the rows first
+      and then preprocess each split with a statistic fitted on the training rows only.
     : var_path_data_x: string, directory of CSI amplitude files
     : var_label_list: list, selected labels
-    : var_preprocess: optional dict overriding preset["data"]["preprocess"] (see csi_preprocess); the
-      AMAR_CSI_PREPROCESS env var also overrides. When any op is enabled the returned array is
-      (N, length, feature) with the trailing axes flattened; otherwise it keeps the raw trailing shape.
-    [return]
-    : data_x: numpy array, CSI amplitude
+    : return: (data_x (N, length, ...) float32, var_lengths (N,) int64) -- the pad-masked frame count
+      of every row, which preprocess_csi needs to ignore the front zero-padding
     """
     #
     ##
     var_path_data_x = csi_dir(var_path_data_x)
     var_path_list = [os.path.join(var_path_data_x, var_label + ".npy") for var_label in var_label_list]
     #
-    # Preallocate the output and write each sample in place. Building a Python list of padded
-    # samples first would transiently hold a second full copy of the whole dataset in memory.
     var_length = preset["data"]["length"]
     data_x = None
-    ## the true frame count of every sample, needed to mask the front zero-padding in preprocessing
-    var_lengths = np.zeros(len(var_path_list), dtype = np.int64)
+    var_lengths = np.zeros(len(var_path_list), dtype=np.int64)
     #
     for var_idx, var_path in enumerate(var_path_list):
         #
@@ -91,13 +82,38 @@ def load_data_x(var_path_data_x,
                 f"preset['data']['length']={var_length}"
             )
         #
-        # Same leading zero-padding as np.pad(data_csi, ((var_pad_length, 0), ...))
         data_x[var_idx, var_pad_length:] = data_csi
     #
     if data_x is None:
         data_x = np.zeros((0, var_length), dtype=np.float32)
     #
-    return preprocess_csi(data_x, var_lengths, var_preprocess)
+    return data_x, var_lengths
+
+
+def load_data_x(var_path_data_x, 
+                var_label_list,
+                var_preprocess = None,
+                var_room_stats = None):
+    """
+    [description]
+    : load CSI amplitude (*.npy)
+    according to a label list of selected data
+    [parameter]
+    : var_path_data_x: string, directory of CSI amplitude files
+    : var_label_list: list, selected labels
+    : var_preprocess: optional dict overriding preset["data"]["preprocess"] (see csi_preprocess); the
+      AMAR_CSI_PREPROCESS env var also overrides. When any op is enabled the returned array is
+      (N, length, feature) with the trailing axes flattened; otherwise it keeps the raw trailing shape.
+    : var_room_stats: (mean, std) from fit_room_stats, required when per_room_zscore is on and must be
+      fitted on the training rows only. Use load_data_x_raw when the rows still have to be split.
+    [return]
+    : data_x: numpy array, CSI amplitude
+    """
+    #
+    ##
+    data_x, var_lengths = load_data_x_raw(var_path_data_x, var_label_list)
+    #
+    return preprocess_csi(data_x, var_lengths, var_preprocess, var_room_stats)
 
 
 def harmonize_wimans_antennas(var_amp, var_num_tx=3, var_num_rx=3):
@@ -129,18 +145,15 @@ def harmonize_wimans_antennas(var_amp, var_num_tx=3, var_num_rx=3):
         f"simulated dataset). Resample the antenna axes upstream if the layout is something else.")
 
 
-def load_wimans_room_x(var_data_x, var_label_list, var_length=None, var_preprocess=None):
+def load_wimans_room_x_raw(var_data_x, var_label_list, var_length=None):
     """
     [description]
-    : load one WiMANS room's CSI amplitude with the single-link capture harmonized to the 3 x 3 grid.
-      Real WiMANS is (time, 3 TX, 3 RX, 30) and is returned unchanged; the simulated few-shot source is
-      (time, 1, 1, 30) and is broadcast by harmonize_wimans_antennas as each frame is read.
-    : var_data_x: directory of the room's CSI amplitude files 
+    : load one WiMANS room's CSI amplitude with no preprocessing applied, so a caller can split the
+      rows first and then preprocess each split with a statistic fitted on the training rows only.
+    : var_data_x: directory of the room's CSI amplitude files
     : var_label_list: the room's selected labels (var_data_y)
     : var_length: window length in packets (default preset["data"]["length"])
-    : var_preprocess: optional preprocess override, as load_data_x
-    : return: float32 array as load_data_x returns -- (N, length, ...), the trailing axes flattened when
-      any preprocess op is enabled
+    : return: (var_x (N, length, ...) float32, var_lengths (N,) int64)
     """
     #
     ##
@@ -163,7 +176,61 @@ def load_wimans_room_x(var_data_x, var_label_list, var_length=None, var_preproce
         var_x[var_idx, var_pad_length:] = var_amp
     if var_x is None:
         var_x = np.zeros((0, var_length), dtype=np.float32)
-    return preprocess_csi(var_x, var_lengths, var_preprocess)
+    return var_x, var_lengths
+
+
+def load_wimans_room_x(var_data_x, var_label_list, var_length=None, var_preprocess=None,
+                       var_room_stats=None):
+    """
+    [description]
+    : load one WiMANS room's CSI amplitude with the single-link capture harmonized to the 3 x 3 grid.
+      Real WiMANS is (time, 3 TX, 3 RX, 30) and is returned unchanged; the simulated few-shot source is
+      (time, 1, 1, 30) and is broadcast by harmonize_wimans_antennas as each frame is read.
+    : var_data_x: directory of the room's CSI amplitude files 
+    : var_label_list: the room's selected labels (var_data_y)
+    : var_length: window length in packets (default preset["data"]["length"])
+    : var_preprocess: optional preprocess override, as load_data_x
+    : var_room_stats: (mean, std) from fit_room_stats, required when per_room_zscore is on and must be
+      fitted on the training rows only. Use load_wimans_room_x_raw when the rows still have to be split.
+    : return: float32 array as load_data_x returns -- (N, length, ...), the trailing axes flattened when
+      any preprocess op is enabled
+    """
+    #
+    ##
+    var_x, var_lengths = load_wimans_room_x_raw(var_data_x, var_label_list, var_length)
+    return preprocess_csi(var_x, var_lengths, var_preprocess, var_room_stats)
+
+
+def accumulate_room_stats(var_data_x, var_label_list, var_length=None, var_block=256):
+    """
+    [description]
+    : accumulate the per_room_zscore statistic over a set of labels, reading the captures in blocks so
+      a room that occupies several GB is never held whole. The labels must be TRAINING rows only.
+      Returned as an accumulator (not (mean, std)) so several rooms can be pooled with .merge().
+    : var_data_x: directory of the room's CSI amplitude files
+    : var_label_list: labels to fit on
+    : var_length: window length in packets (default preset["data"]["length"])
+    : var_block: captures read per block; bounds the transient
+    : return: RoomStatsAccumulator
+    """
+    #
+    var_stats = RoomStatsAccumulator()
+    for var_start in range(0, len(var_label_list), var_block):
+        var_x, var_lengths = load_wimans_room_x_raw(
+            var_data_x, var_label_list[var_start:var_start + var_block], var_length)
+        var_stats.update(var_x, var_lengths)
+    return var_stats
+
+
+def fit_room_stats_for_labels(var_data_x, var_label_list, var_length=None, var_block=256):
+    """
+    [description]
+    : fit the per_room_zscore statistic over a set of labels. The labels must be TRAINING rows only:
+      the returned statistic is applied to every split, including the test rows.
+    : return: (mean (feature,) float32, std (feature,) float32)
+    """
+    #
+    return accumulate_room_stats(var_data_x, var_label_list, var_length, var_block).finish()
 
 
 def wimans_sources():

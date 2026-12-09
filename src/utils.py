@@ -454,22 +454,18 @@ def calculate_scores(y_true, y_pred):
         'present_recall': present_recall
     }
 
-def my_train_test_split(X, y_location_n, y_activity_n, test_size=0.2, random_state=103):
-    m = X.shape[0]
+def my_train_test_indices(m, test_size=0.2, random_state=103):
+    """
+    [description]
+    : the train/test index split, computed before any input preprocessing so the per_room_zscore
+      statistic can be fitted on the training rows only. Same indices the array-level split produced.
+    : return: (indices_train, indices_test)
+    """
     rng = np.random.RandomState(random_state)
     random_indices = np.arange(0, m)
     rng.shuffle(random_indices)
     m_train = int(m * (1 - test_size))
-    indices_train = random_indices[0:m_train]
-    indices_test = random_indices[m_train:]
-    X_train = X[indices_train]
-    X_test = X[indices_test]
-    y_train_loc = y_location_n[indices_train]
-    y_test_loc = y_location_n [indices_test]
-    y_train_act = y_activity_n[indices_train]
-    y_test_act = y_activity_n [indices_test]
-
-    return X_train, X_test, y_train_loc, y_test_loc, y_train_act, y_test_act
+    return random_indices[0:m_train], random_indices[m_train:]
 
 def performance_metrics(y_true, y_pred, var_mode="joint_multihead", var_threshold=0.5):
     """

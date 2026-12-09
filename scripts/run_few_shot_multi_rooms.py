@@ -94,6 +94,12 @@ def format_result(var_model, var_task, result, var_few_shot_ratio, var_kd_weight
     lines.append("=" * 80)
     lines.append(f"EXPERIMENT RESULTS - Model: {var_model}, Task: {var_task}")
     lines.append(f"Train env: {var_env} | Few-shot ratio: {var_few_shot_ratio} | KD weight: {var_kd_weight}")
+    ## The sweep cells (scripts/diagnose_lr_batch.py) differ only in these, so they must be in the
+    ## report for a saved run to be attributable to a cell. The teacher's own keys are printed too:
+    ## they are pinned, so a student sweep cannot silently retrain the reference.
+    lines.append(f"Student lr {preset['hwild']['lr']} | batch {preset['hwild']['batch_size']} | "
+                 f"teacher lr {preset['hwild'].get('teacher_lr')} | "
+                 f"teacher batch {preset['hwild'].get('teacher_batch_size')}")
     lines.append("=" * 80)
     lines.append("PER_ENV_RESULTS:")
     for env_name in sorted(result):
@@ -281,7 +287,11 @@ def run():
         "init_from_teacher": not var_args.no_init_from_teacher,
         "repeat": var_repeat,
         "teacher_epochs": (var_args.teacher_epochs if var_args.teacher_epochs is not None
-                           else preset["hwild"]["epoch"]),
+                           else (preset["hwild"].get("teacher_epochs")
+                                 if preset["hwild"].get("teacher_epochs") is not None
+                                 else preset["hwild"]["epoch"])),
+        "teacher_lr": preset["hwild"].get("teacher_lr"),
+        "teacher_batch_size": preset["hwild"].get("teacher_batch_size"),
         "student_epochs": (var_args.student_epochs if var_args.student_epochs is not None
                            else preset["hwild"]["epoch"]),
         "window": preset["hwild"]["window"],

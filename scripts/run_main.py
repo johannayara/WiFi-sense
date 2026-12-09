@@ -10,7 +10,8 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models import *
-from src.data.load_data import load_data_x, load_data_y, encode_data_y, encode_occupancy_y
+from src.data.load_data import load_data_x_raw, load_data_y, encode_data_y, encode_occupancy_y
+from src.data.csi_preprocess import preprocess_index_split
 from src.utils import *
 from configs.preset import preset
 
@@ -34,8 +35,10 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
     #
     var_label_list = data_pd_y["label"].to_list()
     #
-    ## load CSI amplitude
-    X = load_data_x(preset["path"]["data_x"], var_label_list)
+    ## load CSI amplitude raw: the split is an index split, so it is computed before any input
+    ## preprocessing. per_room_zscore is fitted on the training rows only and then applied to both
+    ## splits; fitting it on the whole room would put the test rows into the input scale.
+    X, var_lengths = load_data_x_raw(preset["path"]["data_x"], var_label_list)
 
 
     if var_model in ("density_map", "density_map_dem"):
@@ -68,6 +71,9 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
 
     X_train, X_test = X[var_idx_train], X[var_idx_test]
     y_train, y_test = y[var_idx_train], y[var_idx_test]
+    ## the per-room statistic is fitted on the training rows and applied unchanged to the test rows, so
+    ## no test row enters the input scale
+    X_train, X_test = preprocess_index_split(X, var_lengths, var_idx_train, var_idx_test)
 
     return X_train, X_test, y_train, y_test
 

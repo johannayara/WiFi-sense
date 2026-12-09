@@ -266,6 +266,15 @@ preset = {
         ## scores better on the validation split, which is the strongest lever on the oscillation.
         "grad_clip": 1.0,
         "ema_decay": 0.0,
+        ## Few-shot teacher (run_few_shot_localization, src/models/room_localization.py). The
+        ## teacher is the frozen reference the student distils from, so it must NOT move when a
+        ## student sweep overrides "lr" / "batch_size" / "epoch": leaving it on those keys made every
+        ## lr x batch cell a *teacher* change as well, which is why the sweeps in output/diagnose/
+        ## disagree in sign. These three are the teacher's own values; None means "same as the
+        ## student key". Sweep the teacher with --hp hwild.teacher_lr=... explicitly.
+        "teacher_lr": 1e-3,
+        "teacher_batch_size": 32,
+        "teacher_epochs": None,
     },
 
     ## NTU-Fi HAR cross-dataset activity transfer. The label space is picked by

@@ -13,7 +13,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 from src.models import *
 from src.data.load_data import (load_data_y, encode_data_y, encode_occupancy_y,
-                                load_wimans_room_x, wimans_room_names, wimans_room_source)
+                                load_wimans_room_x, load_wimans_room_x_raw, wimans_room_names,
+                                wimans_room_source, accumulate_room_stats)
+from src.data.csi_preprocess import RoomStatsAccumulator, resolve_preprocess_config
 from src.data.activity_transfer import WIMANS_ACTIVITY_ALIASES
 from src.utils import *
 from src.data.unified_rooms import WIMANS_BOUNDS, load_wimans_room_targets, normalize_xy_meters
@@ -99,17 +101,21 @@ def _room_shape(var_data_x, var_label_list, var_length):
     ##
     if not var_label_list:
         return (0, var_length)
-    var_probe = load_wimans_room_x(var_data_x, var_label_list[:1])
+    ## raw: the probe only needs the trailing shape, and a preprocessing pass here would have to see
+    ## the fitted room statistics, which are not computed yet at this point
+    var_probe, _ = load_wimans_room_x_raw(var_data_x, var_label_list[:1], var_length)
     return (len(var_label_list), var_length) + tuple(var_probe.shape[2:])
 
 
-def _load_room(preset, var_task, var_model, var_users, var_env):
+def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=None):
     """
     [description]
     : build the lazy CSI source and the labels of one room for the given model. The room key is
       resolved through wimans_room_source, so a bare environment name reads the real WiMANS source and
       a "<name><suffix>" key reads the simulated source with the same base room and its own band; the
       CSI itself is read only when the returned source is consumed.
+    : var_room_stats: (mean, std) of the per_room_zscore statistic, fitted by master_splitter on the
+      training rooms only and applied here to every room. A test room's own frames never enter it.
     """
     #
     ##
@@ -126,7 +132,8 @@ def _load_room(preset, var_task, var_model, var_users, var_env):
         raise ValueError(
             f"no frames for room {var_env!r} (base {var_base!r}, band {var_band}, "
             f"occupants {var_users})")
-    var_x = LazyRoomArray(lambda: load_wimans_room_x(var_data_x, var_label_list),
+    var_x = LazyRoomArray(lambda: load_wimans_room_x(var_data_x, var_label_list,
+                                                     var_room_stats=var_room_stats),
                           _room_shape(var_data_x, var_label_list, preset["data"]["length"]))
     if var_model in ("density_map", "density_map_dem"):
         ## Density-map group counting predicts per-location occupancy, so the label is the room's
@@ -181,9 +188,29 @@ def master_splitter(preset, var_task, var_model, var_users, var_train_envs):
     for var_env in var_train_envs:
         if var_env not in var_all_envs:
             raise ValueError(f"training room {var_env!r} is not one of {var_all_envs}")
-    train_sets_by_env = {var_env: _load_room(preset, var_task, var_model, var_users, var_env)
+    ## per_room_zscore is fitted on the TRAINING rooms only, pooled, then applied to every room.
+    ## Pooling the training rooms is what keeps a held-out room's own frames out of the statistic: the
+    ## op then removes the training domain's gain/offset, and the test room's own offset stays in the
+    ## input. That is the honest cross-room setting -- a new room's gain is not known in advance -- and
+    ## fitting it per test room would put that room's frames into its own input preprocessing.
+    var_room_stats = None
+    if resolve_preprocess_config()["per_room_zscore"]:
+        var_stats_acc = RoomStatsAccumulator()
+        for var_env in var_train_envs:
+            var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
+            var_pd = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
+                                 var_num_users=var_users)
+            var_stats_acc.merge(accumulate_room_stats(var_data_x, var_pd["label"].to_list(),
+                                                      preset["data"]["length"]))
+            print(f"per_room_zscore: {len(var_pd)} training frames accumulated from {var_env!r}")
+        var_room_stats = var_stats_acc.finish()
+        print(f"per_room_zscore: fitted on {', '.join(var_train_envs)} only, applied to every room "
+              f"(the held-out rooms' own frames never enter the statistic)")
+    train_sets_by_env = {var_env: _load_room(preset, var_task, var_model, var_users, var_env,
+                                             var_room_stats=var_room_stats)
                          for var_env in var_train_envs}
-    test_sets_by_env = {var_env: _load_room(preset, var_task, var_model, var_users, var_env)
+    test_sets_by_env = {var_env: _load_room(preset, var_task, var_model, var_users, var_env,
+                                            var_room_stats=var_room_stats)
                         for var_env in var_all_envs if var_env not in var_train_envs}
     return train_sets_by_env, test_sets_by_env
 
