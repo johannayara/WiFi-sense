@@ -228,17 +228,20 @@ def _standardize_windows(var_x):
     return ((var_x - var_mu) / var_sd).astype(np.float32)
 
 
-def _load_localizer_room(var_env, var_features):
+def _load_localizer_room(var_env, var_features, var_room_stats=None):
     """
     [description]
     : one WiMANS room as single-target (X, XY) samples for the localizer, in meters from the
       transmitter. load_wimans_room_targets keeps only the single-occupant frames (a one-position
       model cannot consume a multi-user label) and routes a "<name><suffix>" key through
       wimans_room_source, so the real, simulated and "anywhere" sources all load the same way.
+    : var_room_stats: (mean, std) of the per_room_zscore statistic, fitted by load_localizer_rooms on
+      the TRAINING rooms only. A held-out room's own frames never enter it.
     """
     #
     var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
-                                            var_antennas=var_features)
+                                            var_antennas=var_features,
+                                            var_room_stats=var_room_stats)
     if len(var_x) == 0:
         raise ValueError(f"no single-occupant WiMANS frames for room {var_env!r}")
     print(f"  {var_env:12s} X {var_x.shape} XY {var_y.shape} "
@@ -260,9 +263,24 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
     for var_env in list(var_train_envs) + list(var_test_envs):
         if var_env not in var_all_envs:
             raise ValueError(f"room {var_env!r} is not one of {var_all_envs}")
-    train_sets = {var_env: _load_localizer_room(var_env, var_features)
+    ## per_room_zscore is fitted on the TRAINING rooms only, then applied unchanged to every room, so
+    ## a held-out room's own frames never enter its own input scale. Same rule the density path in
+    ## master_splitter follows; without it the knob would silently do nothing on the localizer.
+    var_room_stats = None
+    if resolve_preprocess_config()["per_room_zscore"]:
+        var_stats_acc = RoomStatsAccumulator()
+        for var_env in var_train_envs:
+            var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
+            var_pd = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
+                                 var_num_users=preset["data"]["num_users"])
+            var_stats_acc.merge(accumulate_room_stats(var_data_x, var_pd["label"].to_list(),
+                                                      preset["data"]["length"]))
+            print(f"per_room_zscore: {len(var_pd)} training frames accumulated from {var_env!r}")
+        var_room_stats = var_stats_acc.finish()
+        print(f"per_room_zscore: fitted on {', '.join(var_train_envs)} only, applied to every room")
+    train_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats)
                   for var_env in var_train_envs}
-    test_sets = {var_env: _load_localizer_room(var_env, var_features)
+    test_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats)
                  for var_env in var_test_envs}
     ## one rectangle over every loaded position covers them all; its origin is the transmitter, so
     ## every room predicts in the same metric frame and a normalized offset means the same distance

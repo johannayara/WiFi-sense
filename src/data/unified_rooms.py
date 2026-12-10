@@ -34,6 +34,7 @@ from scipy.signal import resample_poly
 from configs.preset import preset
 from src.data.load_data import (load_data_y, harmonize_wimans_antennas, wimans_room_names,
                                 wimans_room_source)
+from src.data.csi_preprocess import preprocess_csi
 from src.data.phase import csi_dir, prepare_csi
 from src.data.hwild import (HWILD_ROOMS, room_names as hwild_room_names, load_hwild_room,
                             room_span as hwild_room_span)
@@ -118,7 +119,7 @@ def _resample_time(var_x, var_length):
 
 
 def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=None, var_users=None,
-                     var_antennas="avg"):
+                     var_antennas="avg", var_preprocess=None, var_room_stats=None):
     """
     [description]
     : load one WiMANS room as multi-user (CSI, position-set) samples. A sample's label set holds the
@@ -135,6 +136,10 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
       layout, which is what lets one model transfer between the two datasets; "full" keeps the whole
       (time, 3 TX, 3 RX, 30) grid flattened to 270 features, for a WiMANS-only run where the extra
       antenna diversity is signal rather than a compatibility cost.
+    : var_preprocess / var_room_stats: the pad-masked preprocessing of src/data/csi_preprocess.py
+      (static_removal / temporal_zscore / per_room_zscore), applied to the assembled (N, time, F)
+      array exactly as the other loaders apply it. var_room_stats must be fitted on TRAINING rows
+      only when per_room_zscore is on; the caller owns that split, this loader never fits.
     : return: (X (num_samples, length, features) float32, POS (num_samples, MAX_USERS, 2) normalized,
       MASK (num_samples, MAX_USERS) 0/1), features 90 for "avg" / 270 for "full"
     """
@@ -200,6 +205,7 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
         raise ValueError(f"var_antennas must be 'avg' or 'full'; got {var_antennas!r}")
     var_features = WIMANS_FEATURES if var_antennas == "avg" else WIMANS_FEATURES_FULL
     var_x = np.empty((var_num, var_length, var_features), dtype=np.float32)
+    var_lengths = np.zeros(var_num, dtype=np.int64)
     for var_idx, var_label in enumerate(var_labels):
         var_amp = prepare_csi(np.load(os.path.join(var_data_x, var_label + ".npy")).astype(np.float32))
         ## real WiMANS is (time, 3 TX, 3 RX, 30); a single-link capture such as the simulated
@@ -209,13 +215,21 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
             ## average one antenna axis -> (time, 3, 30) -> (time, 90), the layout H-WILD uses
             var_amp = var_amp.mean(axis=2)
         var_amp = var_amp.reshape(var_amp.shape[0], -1)
+        ## the pad-masked preprocess needs the true frame count: _resample_time front-pads shorter
+        ## captures, and a zero-padded tail must not enter a per-sample mean/std
+        var_lengths[var_idx] = min(var_amp.shape[0], var_length)
         var_x[var_idx] = _resample_time(var_amp, var_length)
+    ## the same pad-masked preprocessing the other WiMANS loaders apply (src/data/csi_preprocess.py).
+    ## Applied here rather than in the caller so every consumer of this loader -- the localizer
+    ## runners, the pooled LOR set, the diagnostics -- reads one identical CSI transform.
+    var_x = preprocess_csi(var_x, var_lengths, var_preprocess, var_room_stats)
     #
     return var_x, var_pos, var_mask
 
 
 def load_wimans_room_targets(var_room, var_max_samples=None, var_length=None, var_band=None,
-                             var_users=None, var_antennas="avg"):
+                             var_users=None, var_antennas="avg", var_preprocess=None,
+                             var_room_stats=None):
     """
     [description]
     : load one WiMANS room as single-target (X, XY) samples in the transmitter-anchored metric frame,
@@ -224,12 +238,15 @@ def load_wimans_room_targets(var_room, var_max_samples=None, var_length=None, va
     : The frame is the one preset["layouts"] states: origin at the transmitter, +x right, +y away,
       in meters. That is the same physical frame tx_frame_xy() puts an H-WILD capture in, so a model
       trained on H-WILD can be evaluated on these positions with no per-room re-normalisation.
-    : var_max_samples / var_length / var_band / var_users / var_antennas: as load_wimans_room
+    : var_max_samples / var_length / var_band / var_users / var_antennas / var_preprocess /
+      var_room_stats: as load_wimans_room
     : return: (X (N, length, features) float32, Y (N, 2) float32 meters from the transmitter)
     """
     var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
                                                 var_length=var_length, var_band=var_band,
-                                                var_users=var_users, var_antennas=var_antennas)
+                                                var_users=var_users, var_antennas=var_antennas,
+                                                var_preprocess=var_preprocess,
+                                                var_room_stats=var_room_stats)
     var_single = np.where(var_mask.sum(axis=1).round().astype(int) == 1)[0]
     ## var_pos is normalised into WIMANS_BOUNDS, whose origin is the transmitter, so scaling by the
     ## room extent returns meters measured from the transmitter.

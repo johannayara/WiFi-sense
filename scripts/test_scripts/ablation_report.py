@@ -323,17 +323,15 @@ def build_record(var_path, var_rel):
         var_rec.protocol = "matrix"
         var_rec.test_envs = [var_env]
     elif var_parts[0] == "lor_matrix" and len(var_parts) >= 6:
-        ## two on-disk layouts: with a head token (density/coords) and the older one without it
-        var_rec.model = var_parts[1]
-        var_idx = 2
-        if var_parts[var_idx] in HEADS:
-            var_rec.head = var_parts[var_idx]
-            var_idx += 1
-        if var_parts[var_idx] in BACKBONES:
-            var_rec.backbone = var_parts[var_idx]
-            var_idx += 1
-        if var_idx < len(var_parts) and var_parts[var_idx] in ("batch", "group", "layer"):
-            var_rec.encoder_norm = var_parts[var_idx]
+        ## three on-disk layouts, so match tokens by name instead of by position:
+        ##   <model>/<head>/<backbone>/<encoder>/holdout_<room>   (run_lor_matrix.sh)
+        ##   lor_best_model/<model>/<head>/<backbone>/<encoder>/holdout_<room>   (the best-model rerun)
+        ##   <model>/<backbone>/<encoder>/holdout_<room>   (oldest runs, no head token)
+        var_rec.model = next((var_part for var_part in var_parts[1:] if var_part in DENSITY_MODELS), None)
+        var_rec.head = next((var_part for var_part in var_parts[1:] if var_part in HEADS), None)
+        var_rec.backbone = next((var_part for var_part in var_parts[1:] if var_part in BACKBONES), None)
+        var_rec.encoder_norm = next((var_part for var_part in var_parts[1:]
+                                     if var_part in ("batch", "group", "layer")), None)
         var_hold = next((var_part for var_part in var_parts if var_part.startswith("holdout_")), None)
         var_rec.protocol = "lor_matrix"
         if var_hold:
@@ -487,6 +485,11 @@ def _fmt(var_value, var_digits=4):
     return "-" if var_value is None else f"{var_value:.{var_digits}f}"
 
 
+def _fmts(var_value, var_digits=4):
+    """Signed variant, so a delta's direction is visible in a fixed-width column."""
+    return "-" if var_value is None else f"{var_value:+.{var_digits}f}"
+
+
 def _disp(var_rec):
     """Artifact path for display, tagged with the tree it lives in."""
     var_root = "old_results/output" if var_rec.archived else "output"
@@ -495,6 +498,84 @@ def _disp(var_rec):
 
 def _fold_of(var_rec):
     return var_rec.holdout or (var_rec.test_envs[0] if var_rec.test_envs else None)
+
+
+#
+## Config tuple order used by the attribution section. A "cell" is one config on one fold.
+CONFIG_FIELDS = ("protocol", "model", "head", "backbone", "encoder_norm", "fold")
+## knob -> (index in CONFIG_FIELDS, baseline value the deltas are measured against)
+KNOBS = (("head", 2, "density"), ("backbone", 3, "thatv"), ("encoder_norm", 4, "batch"))
+
+
+def _executions(var_records, var_live_only=False):
+    """{ config + run_time: metrics } with one entry per independent execution.
+
+    A run writes both a .log (the launcher's redirected stdout) and a .txt (save_run_outputs), and
+    older runs exist in both output/ and old_results/output/. Keying anything on the artifact path
+    counts one execution several times, which both shrinks every printed (n) and lets a single run
+    dominate a mean. Keying on the run timestamp instead keeps genuine re-runs (different seeds)
+    apart, which is what the noise floor needs.
+    """
+    var_out = {}
+    for var_rec in var_records:
+        if var_live_only and var_rec.archived:
+            continue
+        var_fold = _fold_of(var_rec) or "?"
+        var_metrics = var_rec.metrics.get(var_fold) or next(iter(var_rec.metrics.values()), {})
+        if var_metrics.get("position_error_m") is None:
+            continue
+        var_key = (var_rec.protocol, var_rec.model or "-", var_rec.head or "-",
+                   var_rec.backbone or "-", var_rec.encoder_norm or "-", var_fold, var_rec.run_time)
+        var_out.setdefault(var_key, var_metrics)
+    return var_out
+
+
+def _config_cells(var_records, var_live_only=False):
+    """config (no run_time) -> [position_error_m of each independent execution]."""
+    var_cells = defaultdict(list)
+    for var_key, var_metrics in _executions(var_records, var_live_only).items():
+        var_cells[var_key[:6]].append(var_metrics["position_error_m"])
+    return var_cells
+
+
+def _noise_floor(var_cells):
+    """(mean, count, p90, max) of the re-execution spread of a single config, in meters."""
+    var_spreads = sorted(max(var_values) - min(var_values)
+                         for var_values in var_cells.values() if len(var_values) > 1)
+    if not var_spreads:
+        return None, 0, None, None
+    var_p90 = var_spreads[int(round(0.9 * (len(var_spreads) - 1)))]
+    return _mean(var_spreads), len(var_spreads), var_p90, var_spreads[-1]
+
+
+def _matched(var_means, var_field_idx, var_baseline, var_fixed_idx):
+    """[(context tuple, level, baseline mean, level mean, delta)] over cells matched on var_fixed_idx.
+
+    Every group holds cells that agree on every fixed field and differ only in var_field, so a delta is
+    the effect of that one knob with the others held constant. A group whose members were measured on
+    different folds would mix the knob with the room, which is why the caller controls var_fixed_idx.
+    """
+    var_groups = defaultdict(lambda: defaultdict(list))
+    for var_key, var_value in var_means.items():
+        var_groups[tuple(var_key[var_idx] for var_idx in var_fixed_idx)][var_key[var_field_idx]].append(var_value)
+    var_pairs = []
+    for var_context, var_levels in var_groups.items():
+        if var_baseline not in var_levels or len(var_levels) < 2:
+            continue
+        var_base = _mean(var_levels[var_baseline])
+        for var_level, var_values in var_levels.items():
+            if var_level == var_baseline:
+                continue
+            var_pairs.append((var_context, var_level, var_base, _mean(var_values),
+                              _mean(var_values) - var_base))
+    return var_pairs
+
+
+def _verified(var_deltas, var_noise):
+    """How many deltas are larger than the re-execution noise, i.e. could not be produced by a reseed."""
+    if var_noise is None:
+        return 0
+    return sum(1 for var_delta in var_deltas if abs(var_delta) > var_noise)
 
 
 def analyze_calibration(var_output_dir, var_records, var_out):
@@ -552,69 +633,125 @@ def analyze_calibration(var_output_dir, var_records, var_out):
 
 
 def analyze_heads(var_records, var_out):
-    """Q3: coords head vs density head, on matched backbone/encoder/fold."""
+    """Q3: coords head vs density head, matched on backbone/encoder/fold, against the noise floor."""
     var_out.append("## Q3 - coords head vs density head\n")
-    var_keyed = defaultdict(lambda: defaultdict(list))
-    for var_rec in var_records:
-        if var_rec.protocol not in ("lor_matrix", "matrix") or var_rec.head not in HEADS:
-            continue
-        var_fold = _fold_of(var_rec) or "?"
-        var_metrics = var_rec.metrics.get(var_fold) or next(iter(var_rec.metrics.values()), {})
-        var_keyed[(var_rec.protocol, var_rec.backbone, var_rec.encoder_norm, var_fold)][var_rec.head].append(var_metrics)
+    ## one entry per execution, live only: an archived run predates the coords-decode and
+    ## gate-consistent fixes, so mixing it with a live one makes the delta meaningless
+    var_cells = _config_cells(var_records, var_live_only=True)
+    var_noise, var_count, var_p90, var_max = _noise_floor(var_cells)
+    ## fold kept in the key so the head delta is never confounded with the held-out room
+    var_means = {var_key: _mean(var_values) for var_key, var_values in var_cells.items()}
+    var_pairs = _matched(var_means, 2, "density", (0, 1, 3, 4, 5))
+    var_out.append(f"  Noise floor (same config re-executed, n seeds): {_fmt(var_noise, 2)} m mean spread"
+                   f" over {var_count} cells (p90 {_fmt(var_p90, 2)}, max {_fmt(var_max, 2)});"
+                   " a delta smaller than this is indistinguishable from a reseed.\n")
     var_out.append(f"{'protocol':11s} {'backbone':14s} {'enc':6s} {'fold':13s} "
-                   f"{'density PosErr':>14s} {'coords PosErr':>13s} {'delta':>8s} {'d/c exact-count':>16s}")
-    var_out.append("-" * 110)
-    for var_key, var_heads in sorted(var_keyed.items()):
-        if "density" not in var_heads or "coords" not in var_heads:
+                   f"{'density PosErr':>13s} {'coords PosErr':>13s} {'delta':>8s}  verdict")
+    var_out.append("-" * 104)
+    for var_context, var_level, var_base, var_value, var_delta in sorted(var_pairs, key=lambda pair: pair[4]):
+        var_protocol, var_model, var_backbone, var_encoder, var_fold = var_context
+        var_verdict = "coords better" if var_delta < 0 else "density better"
+        if var_noise is not None and abs(var_delta) <= var_noise:
+            var_verdict = "within noise"
+        var_out.append(f"{var_protocol:11s} {var_backbone:14s} {var_encoder:6s} {var_fold:13s} "
+                       f"{_fmt(var_base):>13s} {_fmt(var_value):>13s} {_fmts(var_delta):>8s}  {var_verdict}")
+    var_deltas = [var_pair[4] for var_pair in var_pairs]
+    if var_deltas:
+        var_out.append(f"\n  {len(var_deltas)} matched pairs | mean delta {_fmt(_mean(var_deltas), 2)} m "
+                       f"(negative = coords better) | coords better in "
+                       f"{sum(1 for var_delta in var_deltas if var_delta < 0)}/{len(var_deltas)} | "
+                       f"beyond the noise floor in {_verified(var_deltas, var_noise)}/{len(var_deltas)}")
+        var_out.append("  Read this per backbone, not as one number: the coords head has its own history, "
+                       "and its worst runs sit on the 14.142 m full-miss penalty (a dead head predicting "
+                       "the frame origin), which no density-head run can score. See Q7.\n")
+    else:
+        var_out.append("  no config has both heads on the same backbone/encoder/fold\n")
+
+
+def analyze_attribution(var_records, var_out):
+    """Q7: how much has each change actually bought, and is that more than a reseed?"""
+    var_out.append("## Q7 - attribution: is each change distinguishable from noise?\n")
+    var_live_cells = _config_cells(var_records, var_live_only=True)
+    var_all_cells = _config_cells(var_records, var_live_only=False)
+    var_noise, var_count, var_p90, var_max = _noise_floor(var_live_cells)
+    var_out.append(f"  Re-execution noise floor: {_fmt(var_noise, 2)} m mean spread over {var_count} cells "
+                   f"identical in config, epochs and repeats (p90 {_fmt(var_p90, 2)}, max {_fmt(var_max, 2)}).")
+    var_out.append(f"  Live artifacts parsed: {sum(1 for r in var_records if not r.archived)}"
+                   f" -> {len(_executions(var_records, var_live_only=True))} independent executions"
+                   f" -> {len(var_live_cells)} config-fold cells.")
+    var_single = sum(1 for var_values in var_live_cells.values() if len(var_values) == 1)
+    var_out.append(f"  {var_single}/{len(var_live_cells)} cells were executed once, so most deltas below "
+                   "carry no variance estimate of their own; treat the sign, not the last digit.\n")
+    ## fold is averaged out here: a config is scored by its mean over the folds it covers, so the
+    ## reported delta is the knob's effect over the room distribution rather than one lucky fold
+    var_per_fold = {var_key: _mean(var_values) for var_key, var_values in var_all_cells.items()}
+    var_per_config = defaultdict(dict)
+    for var_key, var_value in var_per_fold.items():
+        var_per_config[var_key[:5]][var_key[5]] = var_value
+    var_folds = {var_key: _mean(list(var_values.values())) for var_key, var_values in var_per_config.items()}
+    var_full = {var_key: var_value for var_key, var_value in var_folds.items()
+                if len(var_per_config[var_key]) == len(ROOMS)}
+    var_out.append(f"  Configs measured on all {len(ROOMS)} folds: {len(var_full)}/{len(var_folds)}. "
+                   f"Only those enter the deltas; the rest would mix the knob with the held-out room.\n")
+    for var_name, var_idx, var_baseline in KNOBS:
+        var_pairs = _matched(var_full, var_idx, var_baseline, tuple(i for i in range(5) if i != var_idx))
+        var_out.append(f"  {var_name} vs '{var_baseline}' (3-fold mean Position Error, m):")
+        if not var_pairs:
+            var_out.append("    no matched config -> unknown\n")
             continue
-        var_protocol, var_backbone, var_encoder, var_fold = var_key
-        var_dp = _mean([m.get("position_error_m") for m in var_heads["density"]])
-        var_cp = _mean([m.get("position_error_m") for m in var_heads["coords"]])
-        var_de = _mean([m.get("exact_count") for m in var_heads["density"]])
-        var_ce = _mean([m.get("exact_count") for m in var_heads["coords"]])
-        var_delta = (var_cp - var_dp) if var_dp is not None and var_cp is not None else None
-        var_out.append(f"{var_protocol:11s} {str(var_backbone):14s} {str(var_encoder):6s} {var_fold:13s} "
-                       f"{_fmt(var_dp):>8s}({len(var_heads['density']):>2d}) {_fmt(var_cp):>8s}"
-                       f"({len(var_heads['coords']):>2d}) {_fmt(var_delta):>8s} "
-                       f"{_fmt(var_de,3)+' / '+_fmt(var_ce,3):>16s}")
-    var_out.append("")
-    var_dp_all = [_mean([m.get("position_error_m") for m in var_heads["density"]])
-                  for var_heads in var_keyed.values() if "density" in var_heads]
-    var_cp_all = [_mean([m.get("position_error_m") for m in var_heads["coords"]])
-                  for var_heads in var_keyed.values() if "coords" in var_heads]
-    var_out.append(f"  mean Position Error (m): density {_fmt(_mean(var_dp_all))}   coords {_fmt(_mean(var_cp_all))} "
-                   f"(lower is better; negative delta = coords better)")
-    var_out.append("  Note: in the matrix runs the density head's numbers are identical across encoder_norm "
-                   "batch/group/layer for a given backbone (nn.encoder_norm was a no-op there), so those rows "
-                   "are one measurement repeated, not three independent ones.")
-    var_out.append("  Source: matrix/ and lor_matrix/ runs, now archived under old_results/output/ because they "
-                   "predate the 2026-10-23 coords-decode fix and the 2026-10-18 gate-consistent counts.\n")
+        var_out.append(f"    {'model':13s} {'head':8s} {'backbone':14s} {'enc':6s} {'level':14s} "
+                       f"{var_baseline:>8s} {'level':>8s} {'delta':>8s}  verdict")
+        for var_context, var_level, var_base, var_value, var_delta in sorted(var_pairs, key=lambda pair: pair[4]):
+            var_model, var_head, var_backbone, var_encoder = var_context
+            var_verdict = ("better" if var_delta < 0 else "worse")
+            if var_noise is not None and abs(var_delta) <= var_noise:
+                var_verdict = "within noise"
+            var_out.append(f"    {var_model:13s} {var_head:8s} {var_backbone:14s} {var_encoder:6s} "
+                           f"{var_level:14s} {_fmt(var_base):>8s} {_fmt(var_value):>8s} "
+                           f"{_fmts(var_delta):>8s}  {var_verdict}")
+        var_deltas = [var_pair[4] for var_pair in var_pairs]
+        var_out.append(f"    n={len(var_deltas)} mean {_fmt(_mean(var_deltas), 2)} m "
+                       f"| beyond noise in {_verified(var_deltas, var_noise)}/{len(var_deltas)}\n")
+    ## knobs with no controlled A/B anywhere on disk
+    var_out.append("  Knobs with no controlled A/B in the artifacts, so no effect can be estimated:")
+    var_out.append("    optimizer (SGD) - no launcher passes --hp nn.optimizer=sgd and no report records it")
+    var_out.append("    preprocessing (static_removal / temporal_zscore / per_room_zscore) - diagnose logs only")
+    var_out.append("    mapping (preset['layouts']) - no launcher overrides it, so no A/B")
+    var_out.append("    empty gate / count rule - only sweep artifacts exist, scored on the VALIDATION split\n")
+    var_out.append("  Reading rule: a delta is evidence only if it exceeds the noise floor above AND comes "
+                   "from configs matched on every other knob. Everything else is a reseed or a confound.\n")
 
 
 def analyze_backbones(var_records, var_out):
-    """Q4: which backbone transfers best?"""
+    """Q4: which backbone transfers best? Matched on head/encoder/fold, live artifacts only."""
     var_out.append("## Q4 - backbones\n")
-    var_groups = defaultdict(list)
-    for var_rec in var_records:
-        if var_rec.protocol not in ("lor_matrix", "matrix", "density_map") or not var_rec.backbone:
-            continue
-        var_fold = _fold_of(var_rec) or "?"
-        var_metrics = var_rec.metrics.get(var_fold) or next(iter(var_rec.metrics.values()), {})
-        var_groups[(var_rec.protocol, var_rec.model, var_rec.head or "?", var_rec.backbone)].append(var_metrics)
-    var_out.append(f"{'protocol':11s} {'model':13s} {'head':8s} {'backbone':14s} {'n':>3s} "
-                   f"{'PosErr m':>9s} {'massAcc':>8s} {'exactCnt':>9s} {'countMAE':>9s} {'f1':>7s}")
-    var_out.append("-" * 102)
-    for var_key, var_metrics in sorted(var_groups.items()):
-        var_protocol, var_model, var_head, var_backbone = var_key
-        var_out.append(f"{var_protocol:11s} {str(var_model):13s} {str(var_head):8s} {var_backbone:14s} "
-                       f"{len(var_metrics):>3d} "
-                       f"{_fmt(_mean([m.get('position_error_m') for m in var_metrics])):>9s} "
-                       f"{_fmt(_mean([m.get('mass_accuracy') for m in var_metrics])):>8s} "
-                       f"{_fmt(_mean([m.get('exact_count') for m in var_metrics])):>9s} "
-                       f"{_fmt(_mean([m.get('count_mae') for m in var_metrics])):>9s} "
-                       f"{_fmt(_mean([m.get('f1') for m in var_metrics]), 3):>7s}")
-    var_out.append("  Note: matrix/, lor_matrix/ and output/density_map/ backbone runs are archived (stale); "
-                   "the cross-domain rows (lor_matrix) are the only cross-room backbone evidence.\n")
+    var_cells = _config_cells(var_records, var_live_only=True)
+    var_noise, var_count, _, _ = _noise_floor(var_cells)
+    var_means = {var_key: _mean(var_values) for var_key, var_values in var_cells.items()}
+    ## fold stays fixed so the backbone delta is not the held-out room in disguise
+    var_pairs = _matched(var_means, 3, "thatv", (0, 1, 2, 4, 5))
+    var_out.append(f"  Noise floor {_fmt(var_noise, 2)} m (re-execution spread, {var_count} cells). "
+                   "delta is vs 'thatv' at the same head/encoder/fold.\n")
+    var_out.append(f"{'protocol':11s} {'model':13s} {'head':8s} {'enc':6s} {'fold':13s} {'backbone':14s} "
+                   f"{'thatv':>8s} {'level':>8s} {'delta':>8s}  verdict")
+    var_out.append("-" * 116)
+    for var_context, var_level, var_base, var_value, var_delta in sorted(var_pairs, key=lambda pair: pair[4]):
+        var_protocol, var_model, var_head, var_encoder, var_fold = var_context
+        var_verdict = "better" if var_delta < 0 else "worse"
+        if var_noise is not None and abs(var_delta) <= var_noise:
+            var_verdict = "within noise"
+        var_out.append(f"{var_protocol:11s} {var_model:13s} {var_head:8s} {var_encoder:6s} {var_fold:13s} "
+                       f"{var_level:14s} {_fmt(var_base):>8s} {_fmt(var_value):>8s} {_fmts(var_delta):>8s}  {var_verdict}")
+    var_deltas = [var_pair[4] for var_pair in var_pairs]
+    if var_deltas:
+        var_out.append(f"\n  n={len(var_deltas)} matched pairs | mean {_fmt(_mean(var_deltas), 2)} m "
+                       f"| better than thatv in {sum(1 for var_delta in var_deltas if var_delta < 0)}/{len(var_deltas)}"
+                       f" | beyond noise in {_verified(var_deltas, var_noise)}/{len(var_deltas)}")
+    else:
+        var_out.append("  no matched backbone pairs on live artifacts")
+    var_out.append("  Archived (old_results/) runs are excluded: they predate the coords-decode and "
+                   "gate-consistent fixes. matrix/ is single-room and lor_matrix/ is cross-room, so a row "
+                   "of one protocol is not comparable to a row of the other.\n")
 
 
 def analyze_optimizer(var_records, var_out):
@@ -719,7 +856,7 @@ def main():
     var_args.add_argument("--json", default=None, type=str, help="dump the parsed records as JSON")
     var_args.add_argument("--section", default=None, type=str,
                           choices=("calibration", "heads", "backbones", "optimizer", "preprocessing",
-                                   "mapping", "staleness"),
+                                   "mapping", "attribution", "staleness"),
                           help="print only one section")
     var_args.add_argument("--list-artifacts", action="store_true", help="print one line per parsed artifact")
     var_args = var_args.parse_args()
@@ -736,6 +873,7 @@ def main():
         "optimizer": lambda out: analyze_optimizer(var_records, out),
         "preprocessing": lambda out: analyze_preprocessing(var_records, out),
         "mapping": lambda out: analyze_mapping(var_records, out),
+        "attribution": lambda out: analyze_attribution(var_records, out),
         "staleness": lambda out: analyze_staleness(var_records, out),
     }
     var_out = ["=" * 96,

@@ -97,9 +97,13 @@ def main():
         var_roots.append(os.path.join("old_results", "output"))
     var_records = ar.collect(var_roots)
 
-    var_groups = defaultdict(lambda: defaultdict(dict))   # key -> metric -> {fold: value}
+    ## key -> metric -> fold -> [value per independent execution]. A row's fold value must be the mean
+    ## of the executions on that fold: assigning var_folds[fold] = value keeps whichever artifact came
+    ## last in glob order, so one arbitrary run decides the row (and a .log/.txt pair of the same run
+    ## can silently pick itself). run_time keys the execution so a run stored twice counts once.
+    var_groups = defaultdict(lambda: defaultdict(lambda: defaultdict(dict)))
     var_const = defaultdict(dict)                          # key -> {fold: const baseline m}
-    var_dummy = defaultdict(lambda: defaultdict(dict))
+    var_dummy = defaultdict(lambda: defaultdict(lambda: defaultdict(dict)))
     for var_rec in var_records:
         if var_rec.protocol not in var_protocols:
             continue
@@ -108,9 +112,9 @@ def main():
             continue
         var_key = (var_rec.protocol, var_rec.model, var_rec.head, var_rec.backbone, var_rec.encoder_norm)
         if var_rec.model == "dummy_model":
-            var_dummy[var_key][var_metric][var_fold] = var_value
+            var_dummy[var_key][var_metric][var_fold][var_rec.run_time] = var_value
         else:
-            var_groups[var_key][var_metric][var_fold] = var_value
+            var_groups[var_key][var_metric][var_fold][var_rec.run_time] = var_value
             var_const_val = _const_for(var_rec)
             if var_const_val is not None:
                 var_const[var_key][var_fold] = var_const_val
@@ -118,14 +122,17 @@ def main():
     var_rows = []
     for var_key, var_by_metric in var_groups.items():
         for var_metric, var_folds in var_by_metric.items():
-            var_values = list(var_folds.values())
+            var_fold_means = {var_fold: sum(var_runs.values()) / len(var_runs)
+                              for var_fold, var_runs in var_folds.items()}
+            var_values = list(var_fold_means.values())
             var_mean, var_se = _pooled(var_values)
             var_const_folds = var_const.get(var_key, {})
             var_rows.append({
                 "protocol": var_key[0], "model": var_key[1], "head": var_key[2] or "-",
                 "backbone": var_key[3] or "-", "encoder_norm": var_key[4] or "-",
                 "metric": var_metric, "n": len(var_values), "mean": var_mean, "se": var_se,
-                "folds": dict(sorted(var_folds.items())),
+                "folds": dict(sorted(var_fold_means.items())),
+                "runs": {var_fold: len(var_runs) for var_fold, var_runs in var_folds.items()},
                 "const": (_pooled(list(var_const_folds.values()))[0] if var_const_folds else None),
             })
     ## lower-is-better metrics ascending, higher-is-better descending; then by n, so a config that ran
@@ -140,12 +147,23 @@ def main():
     print(f"{'model':13s} {'head':7s} {'backbone':14s} {'norm':6s} {'metric':16s} {'n':>2s} "
           f"{'mean':>9s} {'se':>8s} {'const m':>8s}  folds")
     print("-" * 100)
+    var_unresolved = 0
     for var_row in var_rows:
-        var_folds = " ".join(f"{var_fold}={var_value:.4f}" for var_fold, var_value in var_row["folds"].items())
+        var_folds = " ".join(f"{var_fold}={var_value:.4f}x{var_row['runs'][var_fold]}"
+                             for var_fold, var_value in var_row["folds"].items())
         var_const = f"{var_row['const']:8.4f}" if var_row["const"] is not None else f"{'-':>8s}"
+        var_config = (var_row["head"], var_row["backbone"], var_row["encoder_norm"])
+        if var_config == ("-", "-", "-"):
+            ## the path carries no head/backbone/norm, so the row pools runs of different configs
+            var_unresolved += 1
         print(f"{str(var_row['model']):13s} {var_row['head']:7s} {var_row['backbone']:14s} "
               f"{var_row['encoder_norm']:6s} {var_row['metric']:16s} {var_row['n']:2d} "
               f"{var_row['mean']:9.4f} {var_row['se']:8.4f} {var_const}  {var_folds}")
+    if var_unresolved:
+        print(f"\n  WARNING: {var_unresolved} row(s) show '- / - / -'. Those artifacts (cross_domain/*) do not "
+              "encode their\n  head/backbone/encoder_norm in the path, so the row averages runs of different "
+              "configs together.\n  It is not a comparable configuration; read the lor_matrix/ rows, which do "
+              "carry the config.")
 
     print("\nTRAINING-PRIOR BASELINE (dummy_model; a real config must beat it)")
     print(f"{'model':13s} {'head':7s} {'backbone':14s} {'norm':6s} {'metric':16s} {'n':>2s} "
@@ -153,9 +171,11 @@ def main():
     print("-" * 100)
     for var_key, var_by_metric in sorted(var_dummy.items()):
         for var_metric, var_folds in var_by_metric.items():
-            var_mean, var_se = _pooled(list(var_folds.values()))
+            ## same nesting as the ranked rows: a fold's value is the mean over its executions
+            var_fold_means = [sum(var_runs.values()) / len(var_runs) for var_runs in var_folds.values()]
+            var_mean, var_se = _pooled(var_fold_means)
             print(f"{str(var_key[1]):13s} {str(var_key[2] or '-'):7s} {str(var_key[3] or '-'):14s} "
-                  f"{str(var_key[4] or '-'):6s} {var_metric:16s} {len(var_folds):2d} "
+                  f"{str(var_key[4] or '-'):6s} {var_metric:16s} {len(var_fold_means):2d} "
                   f"{var_mean:9.4f} {var_se:8.4f}")
 
     if var_args.json:
