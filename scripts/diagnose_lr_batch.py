@@ -33,8 +33,6 @@
                         --test_rooms "classroom, meeting_room_synth, empty_room_synth, classroom_synth" \
                         --support_rooms classroom
 """
-#
-##
 
 import argparse
 import math
@@ -45,8 +43,6 @@ import sys
 import time
 from datetime import datetime
 
-#
-##
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIAG = os.path.join(HERE, "test_scripts", "diagnose_localizer_fit.py")
 CROSS_DOMAIN = os.path.join(HERE, "run_cross_domain.py")
@@ -59,19 +55,19 @@ BEST_RE = re.compile(r"valid:\s*best\s*([0-9.]+) m @ step (\d+)\s*\|\s*last\s*([
 ACC_CENTROID_RE = re.compile(r"centroid\s+\(data separability\): per-location accuracy ([0-9.]+)")
 ACC_MODEL_RE = re.compile(r"\(trained model\): per-location accuracy ([0-9.]+)")
 
-## cross-domain report (src.models.room_localization.format_localization_result)
+# cross-domain report (src.models.room_localization.format_localization_result)
 CD_HEADER_RE = re.compile(r"^([a-z][a-z_0-9]*):$")
 CD_MDE_RE = re.compile(r"Mean Distance Error:\s*([0-9.]+)\s*(?:±\s*([0-9.]+))?")
 CD_CONST_RE = re.compile(r"Constant-baseline:\s*([0-9.]+)")
-## few-shot report (scripts.run_few_shot_multi_rooms.format_result)
+# few-shot report (scripts.run_few_shot_multi_rooms.format_result)
 FS_HEADER_RE = re.compile(r"^([A-Z][A-Z_0-9]*):$")
 FS_STUDENT_RE = re.compile(r"Student MDE:\s*([0-9.]+)\s*(?:±\s*([0-9.]+))?")
 FS_TEACHER_RE = re.compile(r"Teacher \(frozen, no fine-tuning\) MDE:\s*([0-9.]+)")
-## TWO constants are printed, and only one of them is a fair floor for a few-shot run:
-##   Constant(training) -- the mean of the TEACHER's rooms. It moves whenever the teacher's room
-##     set changes, so a verdict against it is a verdict against a moving target.
-##   Constant(support)  -- the mean of the support-10% slice. In a few-shot protocol the support
-##     labels ARE available, so this is the floor the student must beat.
+# TWO constants are printed, and only one of them is a fair floor for a few-shot run:
+#   Constant(training) -- the mean of the TEACHER's rooms. It moves whenever the teacher's room
+#     set changes, so a verdict against it is a verdict against a moving target.
+#   Constant(support)  -- the mean of the support-10% slice. In a few-shot protocol the support
+#     labels ARE available, so this is the floor the student must beat.
 FS_CONST_RE = re.compile(r"Constant\(training\) MDE:\s*([0-9.]+)")
 FS_CONST_SUPPORT_RE = re.compile(r"Constant\(support\) MDE:\s*([0-9.]+)")
 SKIP_HEADERS = {"PER_ENV_RESULTS"}
@@ -82,8 +78,6 @@ def parse_args():
     [description]
     : command line arguments for the sweep
     """
-    #
-    ##
     var_args = argparse.ArgumentParser()
     var_args.add_argument("--protocol", default="diag", choices=("diag", "cross_domain", "few_shot"),
                           help="which protocol the sweep measures (see the module docstring)")
@@ -105,12 +99,12 @@ def parse_args():
                           help="do not force preset['data']['synth_wimans']['enabled']=true for the "
                                "real protocols")
     #
-    ## diag protocol
+    # diag protocol
     var_args.add_argument("--rooms", default="empty_room_synth meeting_room", type=str,
                           help="diag: space-separated rooms (keys of wimans_room_names())")
     var_args.add_argument("--steps", default=4000, type=int, help="diag: gradient steps per cell")
     #
-    ## cross_domain / few_shot protocols
+    # cross_domain / few_shot protocols
     var_args.add_argument("--epochs", default=70, type=int,
                           help="cross_domain: preset['hwild']['epoch']")
     var_args.add_argument("--repeat", default=3, type=int, help="real protocols: repeats per cell")
@@ -127,7 +121,6 @@ def parse_args():
     var_args.add_argument("--student_epochs", default=200, type=int)
     var_args.add_argument("--few_shot_ratio", default=0.1, type=float)
     var_args.add_argument("--kd_weight", default=0.3, type=float)
-    #
     return var_args.parse_args()
 
 
@@ -137,7 +130,6 @@ def sections(var_text, var_header_re):
     : split a printed report into (header, block) pairs at the lines matching var_header_re, so the
       per-room metrics can be read without a second run.
     """
-    #
     var_out, var_name, var_buf = [], None, []
     for var_line in var_text.splitlines():
         var_match = var_header_re.match(var_line.rstrip())
@@ -158,11 +150,10 @@ def run_process(var_cmd):
     : run one cell and return (stdout+stderr, returncode). Prints the tail on a non-zero exit so a
       broken cell is diagnosable from the sweep log.
     """
-    #
     var_proc = subprocess.run(var_cmd, capture_output=True, text=True)
     var_out = var_proc.stdout + var_proc.stderr
     if var_proc.returncode != 0:
-        print("  exit %d, last output:" % var_proc.returncode)
+        print("  exit %d, last output:" % var_proc.returncode)  # noqa: UP031
         print("  " + "\n  ".join(var_out.splitlines()[-15:]))
     return var_out, var_proc.returncode
 
@@ -172,10 +163,9 @@ def run_diag_cell(var_room, var_lr, var_bs, var_backbone, var_steps):
     [description]
     : diag protocol: one room, the same-room diagnostic.
     """
-    #
     var_cmd = [sys.executable, DIAG, "--room", var_room, "--backbone", var_backbone,
                "--steps", str(var_steps), "--lr", str(var_lr), "--batch_size", str(var_bs)]
-    var_out, var_rc = run_process(var_cmd)
+    var_out, _var_rc = run_process(var_cmd)
     var_best = BEST_RE.search(var_out)
     if var_best is None:
         return None
@@ -201,14 +191,13 @@ def run_cross_domain_cell(var_lr, var_bs, var_args, var_hp):
     : cross_domain protocol: train the ResNet1D localizer on --train_envs, score every other room, and
       read the per-room MDE and constant baseline off the printed report.
     """
-    #
     var_cmd = [sys.executable, CROSS_DOMAIN, "--model", "resnet1d", "--task", "location",
                "--train_envs", var_args.train_envs, "--repeat", str(var_args.repeat),
                "--epochs", str(var_args.epochs),
                "--hp", f"hwild.lr={var_lr}", "--hp", f"hwild.batch_size={var_bs}"]
     for var_item in var_hp:
         var_cmd += ["--hp", var_item]
-    var_out, var_rc = run_process(var_cmd)
+    var_out, _var_rc = run_process(var_cmd)
     var_per_room = {}
     for var_name, var_block in sections(var_out, CD_HEADER_RE):
         var_mde = CD_MDE_RE.search(var_block)
@@ -229,7 +218,6 @@ def run_few_shot_cell(var_lr, var_bs, var_args, var_hp):
     : few_shot protocol: teacher on --train_rooms, student on --support_rooms, scored on --test_rooms;
       read the student/teacher MDE and the training-room constant off the printed report.
     """
-    #
     var_cmd = [sys.executable, FEW_SHOT, "--backbone", var_args.backbone,
                "--train_rooms", var_args.train_rooms, "--test_rooms", var_args.test_rooms,
                "--support_rooms", var_args.support_rooms,
@@ -241,7 +229,7 @@ def run_few_shot_cell(var_lr, var_bs, var_args, var_hp):
                "--hp", f"hwild.lr={var_lr}", "--hp", f"hwild.batch_size={var_bs}"]
     for var_item in var_hp:
         var_cmd += ["--hp", var_item]
-    var_out, var_rc = run_process(var_cmd)
+    var_out, _var_rc = run_process(var_cmd)
     var_per_room = {}
     for var_name, var_block in sections(var_out, FS_HEADER_RE):
         var_student = FS_STUDENT_RE.search(var_block)
@@ -266,15 +254,14 @@ def _summarize(var_lr, var_bs, var_per_room, var_key, var_const_key, var_teacher
     [description]
     : the mean metric over the scored rooms plus a per-room record, for a real-protocol cell.
     """
-    #
     var_errors = [var_record[var_key] for var_record in var_per_room.values()]
     var_consts = [var_record[var_const_key] for var_record in var_per_room.values()
                   if var_record.get(var_const_key) is not None]
     var_teachers = [var_record[var_teacher_key] for var_record in var_per_room.values()
                     if var_record.get(var_teacher_key) is not None] if var_teacher_key else []
-    ## Standard error of the cell's mean over rooms: sqrt(sum(SE_i^2)) / n, so two cells can be
-    ## compared instead of taking the minimum of a noise cloud. Only available when the report
-    ## prints a per-room SE (it does for both real protocols).
+    # Standard error of the cell's mean over rooms: sqrt(sum(SE_i^2)) / n, so two cells can be
+    # compared instead of taking the minimum of a noise cloud. Only available when the report
+    # prints a per-room SE (it does for both real protocols).
     var_ses = [var_record["se"] for var_record in var_per_room.values()
                if var_record.get("se") is not None]
     var_se = (math.sqrt(sum(var_value * var_value for var_value in var_ses)) / len(var_per_room)
@@ -293,8 +280,7 @@ def format_diag_table(var_rows):
     [description]
     : aligned table for the diag protocol rows.
     """
-    #
-    var_lines = [f"{'lr':>7} {'batch':>6} {'constant':>9} {'centroid':>9} {'best':>8} "
+    var_lines = [f"{'lr':>7} {'batch':>6} {'constant':>9} {'centroid':>9} {'best':>8} ",
                  f"{'@step':>7} {'last':>8} {'ema':>8} {'accCent':>8} {'accModel':>9}"]
     for var_r in var_rows:
         var_lines.append(f"{var_r['lr']:>7} {var_r['batch']:>6} "
@@ -311,7 +297,6 @@ def format_real_table(var_rows, var_has_teacher):
     : aligned table for a real-protocol cell: the mean metric, the mean constant baseline, and each
       room's MDE.
     """
-    #
     var_rooms = sorted({var_room for var_r in var_rows for var_room in var_r["per_room"]})
     var_title = "student" if var_has_teacher else "MDE"
     var_head = f"{'lr':>7} {'batch':>6} {var_title:>9} {'±se':>6} {'const':>9}"
@@ -337,7 +322,6 @@ def _fmt(var_value, var_spec):
     [description]
     : format a possibly-None float as a fixed-width string.
     """
-    #
     return "-" if var_value is None else format(var_value, var_spec)
 
 
@@ -346,13 +330,12 @@ def room_diagnosis(var_rows, var_baseline_lr, var_baseline_batch):
     [description]
     : the diag-protocol verdict for one room.
     """
-    #
     var_best_row = min(var_rows, key=lambda var_r: var_r["best"])
     var_base_row = next((var_r for var_r in var_rows
                          if var_r["lr"] == str(var_baseline_lr)
                          and var_r["batch"] == var_baseline_batch), None)
-    var_lines = [f"  best config: lr={var_best_row['lr']} batch={var_best_row['batch']} -> "
-                 f"best valid {var_best_row['best']:.3f} m @ step {var_best_row['best_step']}"]
+    var_lines = [(f"  best config: lr={var_best_row['lr']} batch={var_best_row['batch']} -> "
+                 f"best valid {var_best_row['best']:.3f} m @ step {var_best_row['best_step']}")]
     if var_base_row is not None:
         var_gain = var_base_row["best"] - var_best_row["best"]
         var_lines.append(f"  current lr={var_baseline_lr} batch={var_baseline_batch} -> "
@@ -385,20 +368,19 @@ def real_diagnosis(var_rows, var_baseline_lr, var_baseline_batch, var_has_teache
       so Constant(support) is the floor; comparing against Constant(training) makes the verdict move
       whenever the teacher's room set changes, which is not a property of the student.
     """
-    #
     var_best_row = min(var_rows, key=lambda var_r: var_r["mean_error"])
     var_base_row = next((var_r for var_r in var_rows
                          if var_r["lr"] == str(var_baseline_lr)
                          and var_r["batch"] == var_baseline_batch), None)
-    var_lines = [f"  best config: lr={var_best_row['lr']} batch={var_best_row['batch']} -> "
-                 f"mean MDE {var_best_row['mean_error']:.3f} m"]
+    var_lines = [(f"  best config: lr={var_best_row['lr']} batch={var_best_row['batch']} -> "
+                 f"mean MDE {var_best_row['mean_error']:.3f} m")]
     if var_best_row.get("se_error") is not None:
         var_lines.append(f"  cell SE ±{var_best_row['se_error']:.3f} m over "
                          f"{len(var_best_row['per_room'])} rooms "
                          f"(a gap below ~{math.sqrt(2.0) * var_best_row['se_error']:.3f} m is 1 sigma, "
                          f"i.e. not a finding)")
-    ## Gap to the runner-up, in units of the paired-difference SE. Picking min() of k noisy cells is
-    ## biased low by ~1.4 sigma even when every cell is equal, so a lead has to clear that to count.
+    # Gap to the runner-up, in units of the paired-difference SE. Picking min() of k noisy cells is
+    # biased low by ~1.4 sigma even when every cell is equal, so a lead has to clear that to count.
     var_sorted = sorted(var_rows, key=lambda var_r: var_r["mean_error"])
     if len(var_sorted) > 1:
         var_runner_up = var_sorted[1]
@@ -435,7 +417,6 @@ def main():
     [description]
     : run the sweep and write the diagnosis file.
     """
-    #
     var_args = parse_args()
     var_lrs = var_args.lrs.split()
     var_batches = [int(var_b) for var_b in var_args.batches.split()]
@@ -445,26 +426,23 @@ def main():
     var_out = var_args.out or os.path.join(
         "output", "diagnose", f"{var_args.protocol}_{datetime.now().strftime('%Y%m%d_%H%M')}.txt")
     os.makedirs(os.path.dirname(var_out) or ".", exist_ok=True)
-    #
     var_header = ["=" * 78,
-                  "LOCALIZER lr x batch DIAGNOSIS - protocol %s" % var_args.protocol,
-                  "generated %s" % datetime.now().isoformat(timespec="seconds"),
-                  "backbone %s | lr swept: %s | batch swept: %s"
-                  % (var_args.backbone, ", ".join(var_lrs),
+                  f"LOCALIZER lr x batch DIAGNOSIS - protocol {var_args.protocol}",
+                  "generated {}".format(datetime.now().isoformat(timespec="seconds")),
+                  "backbone {} | lr swept: {} | batch swept: {}".format(var_args.backbone, ", ".join(var_lrs),
                      ", ".join(str(var_b) for var_b in var_batches)),
                   "=" * 78]
-    #
     var_all_rows = []
     if var_args.protocol == "diag":
         var_rows_by_room = {var_room: [] for var_room in var_args.rooms.split()}
         for var_room in var_rows_by_room:
             for var_lr in var_lrs:
                 for var_bs in var_batches:
-                    print("[%s] lr=%s batch=%s ..." % (var_room, var_lr, var_bs), flush=True)
+                    print(f"[{var_room}] lr={var_lr} batch={var_bs} ...", flush=True)
                     var_row = run_diag_cell(var_room, var_lr, var_bs, var_args.backbone,
                                             var_args.steps)
                     if var_row is None:
-                        print("[%s] lr=%s batch=%s FAILED" % (var_room, var_lr, var_bs))
+                        print(f"[{var_room}] lr={var_lr} batch={var_bs} FAILED")
                         continue
                     print("[%s] lr=%s batch=%s -> best valid %.3f m @ step %d"
                           % (var_room, var_lr, var_bs, var_row["best"], var_row["best_step"]))
@@ -502,8 +480,7 @@ def main():
                 var_all_rows.append(var_row)
         var_metric_label = ("mean student MDE" if var_is_few_shot else "mean MDE")
         var_lines = var_header + [
-            "", "How to read it: %s is the metric the protocol reports, averaged over the scored"
-            % var_metric_label,
+            "", f"How to read it: {var_metric_label} is the metric the protocol reports, averaged over the scored",
             "rooms; '±se' is the standard error of that mean (a difference below sqrt(2)*se is not a",
             "finding, so read the gap-to-runner-up line, not the ranking).",
             "'const' is Constant(support) for the few-shot protocol (the support labels are legitimately",
@@ -519,7 +496,6 @@ def main():
         else:
             var_lines.append("  no successful cell")
         var_csv_keys = ("lr", "batch", "room", "error", "se", "const_support", "teacher")
-    #
     var_text = "\n".join(var_lines) + "\n"
     with open(var_out, "w") as var_file:
         var_file.write(var_text)
@@ -532,8 +508,8 @@ def main():
                     "" if var_row.get(var_key) is None else str(var_row.get(var_key))
                     for var_key in var_csv_keys) + "\n")
         else:
-            ## real protocols: one CSV row per scored room, so the per-room spread is not lost when
-            ## only the mean is plotted
+            # real protocols: one CSV row per scored room, so the per-room spread is not lost when
+            # only the mean is plotted
             for var_row in var_all_rows:
                 for var_room, var_record in sorted(var_row["per_room"].items()):
                     var_file.write(",".join((
@@ -542,14 +518,12 @@ def main():
                         _fmt(var_record.get("se"), ".4f"),
                         _fmt(var_record.get("const_support", var_record.get("const")), ".4f"),
                         _fmt(var_record.get("teacher"), ".4f"))) + "\n")
-    #
     print("\n" + var_text)
-    print("Diagnosis written to %s" % var_out)
-    print("CSV written to       %s" % var_csv)
+    print(f"Diagnosis written to {var_out}")
+    print(f"CSV written to       {var_csv}")
 
 
 if __name__ == "__main__":
-    #
     var_start = time.time()
     main()
     print("Total time: %s seconds" % (time.time() - var_start))

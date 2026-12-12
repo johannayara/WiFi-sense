@@ -61,7 +61,7 @@ import numpy as np
 import torch
 
 from configs.preset import preset
-from src.models.density_map import (
+from src.utils_density import (
     build_kernels, calibrate_empty_threshold, density_map_maxima, layout_free_calibration,
     resolve_count_decision,
 )

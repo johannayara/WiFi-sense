@@ -1,8 +1,9 @@
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from scipy.optimize import linear_sum_assignment
+from torch import nn
+
 
 class HungarianMatchingLoss(nn.Module):
     def __init__(self, cost_class_weight, aux_loss_weight, label_smoothing, class_imbalance_weight, num_classes = 10):
@@ -39,7 +40,7 @@ class HungarianMatchingLoss(nn.Module):
                 - index_i is the indices of the selected predictions (in order)
                 - index_j is the indices of the corresponding selected targets (in order)
         """
-        bs, num_queries = outputs.shape[:2]
+        bs, _num_queries = outputs.shape[:2]
 
         # Compute classification cost matrix
         out_prob = outputs.softmax(-1)  # [batch_size, num_queries, num_classes]
@@ -109,7 +110,7 @@ class HungarianMatchingLoss(nn.Module):
             pred_i = pred[batch_idx][pred_idx]
             tgt_i = target[batch_idx][tgt_idx]
             loss = self.ce_loss(pred_i, tgt_i.argmax(-1))
-            losses.append(loss.mean()) ### REMOVE MEAN HERE! UNNECESSARY
+            losses.append(loss)
         return torch.stack(losses).mean()
 
     def forward(self, outputs, targets):
@@ -197,11 +198,11 @@ class QuerySeparationLoss(nn.Module):
         var_z = F.normalize(torch.stack(var_anchors), dim=-1)
         var_labels = torch.as_tensor(var_labels, device=var_z.device)
         var_sim = (var_z @ var_z.t()) / self.temperature
-        ## positive pairs are same-activity, different-sample; self-similarity is masked out
+        # positive pairs are same-activity, different-sample; self-similarity is masked out
         var_self = torch.eye(var_z.shape[0], dtype=torch.bool, device=var_z.device)
         var_pos = (var_labels.unsqueeze(0) == var_labels.unsqueeze(1)) & ~var_self
         var_log_prob = var_sim - torch.logsumexp(var_sim, dim=1, keepdim=True)
-        ## a class with a single anchor in the batch has no positive: it contributes 0, not a NaN
+        # a class with a single anchor in the batch has no positive: it contributes 0, not a NaN
         return -((var_pos * var_log_prob).sum(1) / var_pos.sum(1).clamp_min(1)).mean()
 
 
@@ -254,7 +255,7 @@ class SetDistillationLoss(nn.Module):
             col_ind the teacher queries they are matched to. A batch item the teacher predicts no
             object for yields an empty pair, i.e. no distillation for that sample.
         """
-        bs, num_queries = student_final.shape[:2]
+        bs, _num_queries = student_final.shape[:2]
         no_object = (self.no_object_index if self.no_object_index is not None
                      else student_final.shape[-1] - 1)
         student_prob = student_final.softmax(-1)
@@ -271,7 +272,7 @@ class SetDistillationLoss(nn.Module):
             cost_matrix = self.cost_class * cost_matrix.cpu().numpy()
             row_ind, col_ind = linear_sum_assignment(cost_matrix)
             row_ind = torch.as_tensor(row_ind, dtype=torch.int64, device=student_final.device)
-            ## col_ind indexes the filtered columns; map it back to teacher query indices
+            # col_ind indexes the filtered columns; map it back to teacher query indices
             col_ind = torch.as_tensor(real.cpu().numpy()[col_ind], dtype=torch.int64,
                                       device=student_final.device)
             indices.append((row_ind, col_ind))
@@ -290,9 +291,9 @@ class SetDistillationLoss(nn.Module):
             teacher_prob = F.softmax(teacher_layer[batch_idx][teacher_idx] / temperature, dim=-1)
             losses.append(-(teacher_prob * student_log_prob).sum(-1).mean())
         if not losses:
-            ## no sample in the batch had a real teacher query: contribute a differentiable zero so
-            ## the distillation term stays part of the graph (backward on a detached zero would fail
-            ## when the supervised term is the only other contribution)
+            # no sample in the batch had a real teacher query: contribute a differentiable zero so
+            # the distillation term stays part of the graph (backward on a detached zero would fail
+            # when the supervised term is the only other contribution)
             return student_layer.sum() * 0.0
         return torch.stack(losses).mean() * (temperature ** 2)
 
@@ -318,53 +319,6 @@ class SetDistillationLoss(nn.Module):
         aux_loss = torch.stack(aux_losses).mean()
 
         return final_loss + self.aux_loss_weight * aux_loss
-
-
-class JointDistillationLoss(nn.Module):
-    """
-    Distillation between a frozen teacher and a trainable student for MultiSenseX.
-
-    Unlike the AMAR set predictor, MultiSenseX has a fixed head layout: one activity head per
-    location and one multi-label location head. There is no query permutation to resolve, so the
-    soft targets are matched element-wise:
-      - activity: temperature-scaled soft cross-entropy over the 9 classes of each location head
-      - location: temperature-scaled Bernoulli cross-entropy on the 5 sigmoid outputs
-
-    Args:
-        student_outputs / teacher_outputs: (act_logits, loc_pred) where act_logits is
-            (batch, 5, 9) and loc_pred is (batch, 5) sigmoid probabilities.
-    """
-
-    def __init__(self, temperature=1.0, activity_weight=1.0, location_weight=1.0, eps=1e-6):
-        super().__init__()
-        self.temperature = temperature
-        self.activity_weight = activity_weight
-        self.location_weight = location_weight
-        self.eps = eps
-
-    def forward(self, student_outputs, teacher_outputs):
-        student_act, student_loc = student_outputs[0], student_outputs[1]
-        teacher_act = teacher_outputs[0].detach()
-        teacher_loc = teacher_outputs[1].detach()
-
-        temperature = self.temperature
-
-        # Activity: soft cross-entropy over the class dimension of every location head
-        activity_kd = -(
-            F.softmax(teacher_act / temperature, dim=-1)
-            * F.log_softmax(student_act / temperature, dim=-1)
-        ).sum(dim=-1).mean() * (temperature ** 2)
-
-        # Location: Bernoulli soft cross-entropy, temperature applied in logit space
-        student_logit = torch.logit(student_loc.clamp(self.eps, 1.0 - self.eps))
-        teacher_prob = torch.sigmoid(
-            torch.logit(teacher_loc.clamp(self.eps, 1.0 - self.eps)) / temperature
-        )
-        location_kd = F.binary_cross_entropy_with_logits(
-            student_logit / temperature, teacher_prob
-        ) * (temperature ** 2)
-
-        return self.activity_weight * activity_kd + self.location_weight * location_kd
 
 
 class OccupancyDistillationLoss(nn.Module):

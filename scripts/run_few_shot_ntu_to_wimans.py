@@ -60,7 +60,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from configs.preset import preset
 from src.data.activity_transfer import (ACTIVITY_VOCABULARIES, majority_activity,
                                         majority_query_metrics, prepare_transfer_task)
-from src.models import run_few_shot_cross_domain
+from src.models import run_AMAR_WO_RVQ_few_shot
 from src.data.load_data import wimans_room_names
 from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
                        build_parser, apply_hp_overrides)
@@ -198,10 +198,10 @@ def run():
         var_standardize=var_args.standardize,
         var_few_shot_ratio=var_args.few_shot_ratio,
         var_vocabulary=var_args.activities,
-        ## this runner slices the pool with support_idx/valid_idx/query_idx and never touches the
-        ## per-room query tensors, whose copy of 80% of the pool would push the run past the job's
-        ## memory. It also streams the pool itself (var_stream_pool): the union vocabulary at
-        ## --wimans_users 1,2,3 is ~20 GiB of frames, which does not fit a 32 GB job once the
+        ## the runner recomputes the same split internally from the room names and ratio and never
+        ## touches the per-room query tensors, whose copy of 80% of the pool would push the run past
+        ## the job's memory. It also streams the pool itself (var_stream_pool): the union vocabulary
+        ## at --wimans_users 1,2,3 is ~20 GiB of frames, which does not fit a 32 GB job once the
         ## support/validation copies and the source data sit beside it.
         var_with_query=False, var_stream_pool=True)
     var_shared = var_task["var_shared"]
@@ -226,16 +226,20 @@ def run():
     var_save_path = reserve_viz_dir(path="few_shot_ntu_to_wimans/ntu_har")
     var_sep_weight = (preset["nn"]["loss"].get("separation_weight", 0.0)
                       if var_args.separation_weight is None else var_args.separation_weight)
-    var_per_env = run_few_shot_cross_domain(
+    var_real_pool_envs = [var_room for var_room in var_task["pool_by_env"]
+                          if var_room in preset["data"]["environment"]]
+    var_support_envs = (var_real_pool_envs
+                        if len(var_real_pool_envs) != len(var_task["pool_by_env"]) else None)
+    var_per_env = run_AMAR_WO_RVQ_few_shot(
         var_task["train_sets_by_env"], var_task["pool_by_env"],
-        var_task["support_idx"], var_task["valid_idx"], var_task["query_idx"],
         var_few_shot_ratio=var_args.few_shot_ratio, var_kd_weight=var_args.kd_weight,
         var_kd_temperature=var_args.kd_temperature,
         var_teacher_epochs=var_args.teacher_epochs, var_student_epochs=var_args.student_epochs,
         var_init_from_teacher=not var_args.no_init_from_teacher,
         var_compile=not var_args.no_compile, var_repeat=var_args.repeat, var_task="activity",
         var_env="ntu_har", save_path=var_save_path, var_class_names=var_shared,
-        var_separation_weight=var_args.separation_weight)
+        var_separation_weight=var_args.separation_weight,
+        var_support_rooms=var_support_envs)
     for var_room, var_metrics in var_baseline.items():
         if var_room in var_per_env:
             var_per_env[var_room].update(var_metrics)

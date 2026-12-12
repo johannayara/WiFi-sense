@@ -22,8 +22,6 @@
                 The full 270-value grid can be kept instead for a WiMANS-only run. WiMANS samples are
                 resampled from their native length to the shared window length.
 """
-#
-##
 
 import os
 
@@ -32,18 +30,20 @@ import pandas as pd
 from scipy.signal import resample_poly
 
 from configs.preset import preset
-from src.data.load_data import (load_data_y, harmonize_wimans_antennas, wimans_room_names,
-                                wimans_room_source)
 from src.data.csi_preprocess import preprocess_csi
+from src.data.hwild import HWILD_ROOMS, load_hwild_room
+from src.data.hwild import room_names as hwild_room_names
+from src.data.load_data import (
+    harmonize_wimans_antennas,
+    load_data_y,
+    wimans_room_names,
+    wimans_room_source,
+)
 from src.data.phase import csi_dir, prepare_csi
-from src.data.hwild import (HWILD_ROOMS, room_names as hwild_room_names, load_hwild_room,
-                            room_span as hwild_room_span)
 
-#
-##
 WIMANS_ROOMS = ["empty_room", "meeting_room", "classroom"]
-## WiMANS rooms are 510 x 1030 cm layout coordinates are in units of
-## 1000 cm, i.e. 1 unit = 10 m, with the origin at the transmitter.
+# WiMANS rooms are 510 x 1030 cm layout coordinates are in units of
+# 1000 cm, i.e. 1 unit = 10 m, with the origin at the transmitter.
 WIMANS_EXTENT_M = (5.10, 10.30)
 WIMANS_BOUNDS = (0.0, WIMANS_EXTENT_M[0], 0.0, WIMANS_EXTENT_M[1])
 WIMANS_FEATURES = 90  # one antenna axis averaged -> 3 x 30 (the H-WILD layout)
@@ -143,7 +143,6 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
     : return: (X (num_samples, length, features) float32, POS (num_samples, MAX_USERS, 2) normalized,
       MASK (num_samples, MAX_USERS) 0/1), features 90 for "avg" / 270 for "full"
     """
-    #
     var_length = var_length if var_length is not None else preset["hwild"]["window"]
     var_users = var_users if var_users is not None else preset["data"]["num_users"]
     var_base, var_data_x, var_data_y, var_source_band = wimans_room_source(var_room)
@@ -155,19 +154,19 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
       var_pd = load_data_y(var_data_y, [var_base], var_band, var_users)
       var_cols = [(f"user_{var_idx}_x",f"user_{var_idx}_y") for var_idx in USER_RANGE] 
       coord_cols = [c for pair in var_cols for c in pair]
-      ## the simulator already writes metres (x 0.38..8.50, y 0.36..4.75); the * 0.1 here is undone
-      ## by the * 10 below, so it is a no-op kept for continuity with the layout-unit rooms
+      # the simulator already writes metres (x 0.38..8.50, y 0.36..4.75); the * 0.1 here is undone
+      # by the * 10 below, so it is a no-op kept for continuity with the layout-unit rooms
       var_pd[coord_cols] = var_pd[coord_cols].apply(pd.to_numeric, errors="coerce") * 0.1
 
 
       var_labels, var_sets = [], []
       for _, var_row in var_pd.iterrows():
-          ## The simulator writes its coordinates in ITS room axes: x runs along the 10.30 m
-          ## TX-fed wall (0.38..8.50) and y along the 5.10 m one (0.36..4.75) -- the transpose of
-          ## the WiMANS frame every other room uses (x < 5.10, y < 10.30). Storing them as-is put
-          ## the whole source outside the room rectangle (normalized x up to 1.63), so a teacher
-          ## trained on "anywhere" learned a frame rotated by 90 degrees. Emit (y, x) so the room
-          ## lands in the same frame as the real rooms before normalize_xy_meters.
+          # The simulator writes its coordinates in ITS room axes: x runs along the 10.30 m
+          # TX-fed wall (0.38..8.50) and y along the 5.10 m one (0.36..4.75) -- the transpose of
+          # the WiMANS frame every other room uses (x < 5.10, y < 10.30). Storing them as-is put
+          # the whole source outside the room rectangle (normalized x up to 1.63), so a teacher
+          # trained on "anywhere" learned a frame rotated by 90 degrees. Emit (y, x) so the room
+          # lands in the same frame as the real rooms before normalize_xy_meters.
           var_pts = [(var_row[col_y], var_row[col_x]) for col_x, col_y in var_cols if not (pd.isna(var_row[col_x]) or pd.isna(var_row[col_y]))] # (nan, nan) if empty user 
           var_labels.append(var_row["label"])
           var_sets.append(var_pts)  # may be empty (empty room, count 0)
@@ -175,21 +174,19 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
       var_pd = load_data_y(var_data_y, [var_base], var_band, var_users)
       var_layout = preset["layouts"][var_base] # valid for wimans, wimans_sim rooms 
       var_cols = [f"user_{var_idx}_location" for var_idx in USER_RANGE] 
-      #
       var_labels, var_sets = [], []
       for _, var_row in var_pd.iterrows():
           var_pts = [var_layout[var_row[var_col]] for var_col in var_cols if var_row[var_col] in var_layout]
           var_labels.append(var_row["label"])
           var_sets.append(var_pts)  # may be empty (empty room, count 0)
     if var_max_samples is not None and len(var_labels) > var_max_samples:
-        ## WiMANS is ordered single-user first, so a "first N" cut would drop every multi-user
-        ## sample; draw a fixed-seed random subset instead.
+        # WiMANS is ordered single-user first, so a "first N" cut would drop every multi-user
+        # sample; draw a fixed-seed random subset instead.
         var_keep = np.sort(np.random.RandomState(39).choice(len(var_labels), var_max_samples, replace=False))
         var_labels = [var_labels[var_idx] for var_idx in var_keep]
         var_sets = [var_sets[var_idx] for var_idx in var_keep]
     if not var_labels:
         raise ValueError(f"no WiMANS samples for room {var_room!r}")
-    #
     var_num = len(var_labels)
     var_pos = np.zeros((var_num, MAX_USERS, 2), dtype=np.float32)
     var_mask = np.zeros((var_num, MAX_USERS), dtype=np.float32)
@@ -200,7 +197,6 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
         var_pos[var_idx, :len(var_pts)] = var_pts
         var_mask[var_idx, :len(var_pts)] = 1.0
     var_pos = normalize_xy_meters(var_pos * 10.0, WIMANS_BOUNDS)  # layout units -> meters -> frame
-    #
     if var_antennas not in ("avg", "full"):
         raise ValueError(f"var_antennas must be 'avg' or 'full'; got {var_antennas!r}")
     var_features = WIMANS_FEATURES if var_antennas == "avg" else WIMANS_FEATURES_FULL
@@ -208,22 +204,21 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
     var_lengths = np.zeros(var_num, dtype=np.int64)
     for var_idx, var_label in enumerate(var_labels):
         var_amp = prepare_csi(np.load(os.path.join(var_data_x, var_label + ".npy")).astype(np.float32))
-        ## real WiMANS is (time, 3 TX, 3 RX, 30); a single-link capture such as the simulated
-        ## few-shot dataset is (time, 1, 1, 30) and is broadcast to the 3 x 3 grid first
+        # real WiMANS is (time, 3 TX, 3 RX, 30); a single-link capture such as the simulated
+        # few-shot dataset is (time, 1, 1, 30) and is broadcast to the 3 x 3 grid first
         var_amp = harmonize_wimans_antennas(var_amp)
         if var_antennas == "avg":
-            ## average one antenna axis -> (time, 3, 30) -> (time, 90), the layout H-WILD uses
+            # average one antenna axis -> (time, 3, 30) -> (time, 90), the layout H-WILD uses
             var_amp = var_amp.mean(axis=2)
         var_amp = var_amp.reshape(var_amp.shape[0], -1)
-        ## the pad-masked preprocess needs the true frame count: _resample_time front-pads shorter
-        ## captures, and a zero-padded tail must not enter a per-sample mean/std
+        # the pad-masked preprocess needs the true frame count: _resample_time front-pads shorter
+        # captures, and a zero-padded tail must not enter a per-sample mean/std
         var_lengths[var_idx] = min(var_amp.shape[0], var_length)
         var_x[var_idx] = _resample_time(var_amp, var_length)
-    ## the same pad-masked preprocessing the other WiMANS loaders apply (src/data/csi_preprocess.py).
-    ## Applied here rather than in the caller so every consumer of this loader -- the localizer
-    ## runners, the pooled LOR set, the diagnostics -- reads one identical CSI transform.
+    # the same pad-masked preprocessing the other WiMANS loaders apply (src/data/csi_preprocess.py).
+    # Applied here rather than in the caller so every consumer of this loader -- the localizer
+    # runners, the pooled LOR set, the diagnostics -- reads one identical CSI transform.
     var_x = preprocess_csi(var_x, var_lengths, var_preprocess, var_room_stats)
-    #
     return var_x, var_pos, var_mask
 
 
@@ -248,8 +243,8 @@ def load_wimans_room_targets(var_room, var_max_samples=None, var_length=None, va
                                                 var_preprocess=var_preprocess,
                                                 var_room_stats=var_room_stats)
     var_single = np.where(var_mask.sum(axis=1).round().astype(int) == 1)[0]
-    ## var_pos is normalised into WIMANS_BOUNDS, whose origin is the transmitter, so scaling by the
-    ## room extent returns meters measured from the transmitter.
+    # var_pos is normalised into WIMANS_BOUNDS, whose origin is the transmitter, so scaling by the
+    # room extent returns meters measured from the transmitter.
     var_y = var_pos[var_single, 0] * np.asarray(WIMANS_EXTENT_M, dtype=np.float32)
     return var_x[var_single], var_y
 
@@ -278,17 +273,12 @@ def load_unified_room(var_room, var_max_samples=None, var_length=None, **kwargs)
     : var_max_samples: cap on samples/windows per room
     : kwargs: forwarded to the H-WILD loader (e.g. var_root, var_users, var_interference, var_max_files)
     """
-    #
     if var_room in wimans_room_names():
         return load_wimans_room(var_room, var_max_samples=var_max_samples, var_length=var_length)
     return _hwild_room_sets(var_room, var_length=var_length, var_max_samples=var_max_samples, **kwargs)
 
 
-#
-##
 if __name__ == "__main__":
-    #
-    ##
     for var_room in unified_room_names():
         var_x, var_pos, var_mask = load_unified_room(var_room, var_max_samples=50)
         var_counts = var_mask.sum(axis=1)

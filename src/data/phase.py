@@ -16,8 +16,6 @@
                 it ("linear", the default, removes the ramp; "none" keeps the raw wrapped phase). The
                 sanitisation is applied on load, so one extracted phase file serves either setting.
 """
-#
-##
 
 import os
 
@@ -25,8 +23,6 @@ import numpy as np
 
 from configs.preset import preset
 
-#
-##
 CSI_TYPES = ("amplitude", "phase")
 PHASE_SANITIZE_MODES = ("linear", "none", "raw")
 NO_SANITIZE_MODES = ("none", "raw")
@@ -39,7 +35,6 @@ def resolve_csi_type():
     [description]
     : preset["data"]["csi_type"], validated. "amplitude" keeps the historical behaviour.
     """
-    #
     var_type = (preset.get("data", {}).get("csi_type") or "amplitude").lower()
     if var_type not in CSI_TYPES:
         raise ValueError(f"preset['data']['csi_type'] must be one of {CSI_TYPES}; got {var_type!r}")
@@ -52,7 +47,6 @@ def resolve_phase_sanitize():
     : preset["data"]["phase"]["sanitize"], validated. Missing key => "linear"; an explicit None (which
       is what `--hp data.phase.sanitize=none` parses to) => "none". Only consulted in phase mode.
     """
-    #
     var_phase_cfg = preset.get("data", {}).get("phase", {}) or {}
     var_mode = var_phase_cfg["sanitize"] if "sanitize" in var_phase_cfg else "linear"
     if var_mode is None:
@@ -69,7 +63,6 @@ def is_phase():
     [description]
     : True when the run reads phase rather than amplitude.
     """
-    #
     return resolve_csi_type() == "phase"
 
 
@@ -83,7 +76,6 @@ def csi_dir(var_amp_dir):
     : var_amp_dir: string, the source's amplitude directory, e.g. "dataset/wifi_csi/amp"
     : return: string, the directory the loaders should read
     """
-    #
     if resolve_csi_type() != "phase":
         return var_amp_dir
     var_head, var_tail = os.path.split(os.path.normpath(var_amp_dir))
@@ -112,7 +104,6 @@ def sanitize_phase(var_phase, var_mode=None):
     : var_mode: "linear" (or "none"/"raw" to keep the input) | None 
     : return: float32 array, same shape
     """
-    #
     if var_mode is None:
         var_mode = resolve_phase_sanitize()
     var_mode = str(var_mode).lower()
@@ -142,7 +133,6 @@ def prepare_csi(var_x):
     : var_x: array as read from the resolved CSI directory
     : return: float32 array, same shape
     """
-    #
     if resolve_csi_type() != "phase":
         return var_x
     return sanitize_phase(var_x)

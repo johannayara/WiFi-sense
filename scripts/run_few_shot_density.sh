@@ -7,10 +7,10 @@
 #SBATCH --array=0-2
 
 #
-## Few-shot knowledge distillation for the density-map group-counting model: train on one room and
-## test on the other two. One array task per training room. The teacher is trained on the full
-## training room, the student on a few-shot fraction of it with occupancy distillation; each test
-## room's map is rendered with that room's own layout kernels.
+## Few-shot knowledge distillation for the density-map group-counting model: train the teacher on one
+## room, then fine-tune the student on a few-shot fraction of the other rooms' support pool and score
+## the held-out query frames. One array task per teacher room. Each room's map is rendered with that
+## room's own layout kernels.
 #
 set -euo pipefail
 

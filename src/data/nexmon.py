@@ -13,15 +13,13 @@
                 Only the int16 format is decoded here. The packed format needs the acphy unpacker from
                 nexmon's utils/matlab/unpack_float.c and is not implemented.
 """
-#
-##
 
 import struct
 
 import numpy as np
 
 #
-## chip versions whose CSI is interleaved int16 real/imag
+# chip versions whose CSI is interleaved int16 real/imag
 INT16_CHIPS = {0x0065}  # bcm43455c0 (the chip in the current captures)
 
 PCAP_MAGIC_LE = 0xA1B2C3D4
@@ -71,11 +69,11 @@ def _nexmon_header(var_payload):
     : (csi_bytes, meta) or None when the payload is not a nexmon CSI payload.
     """
     if var_payload[:4] == b"\x11\x11\x11\x11":
-        ## older firmware: 4-byte magic, no RSSI/frame-control
+        # older firmware: 4-byte magic, no RSSI/frame-control
         var_off = 4
         var_meta = {}
     elif var_payload[:2] == b"\x11\x11":
-        ## newer firmware: 2-byte magic, then RSSI and frame control
+        # newer firmware: 2-byte magic, then RSSI and frame control
         var_off = 4
         var_meta = {"rssi": struct.unpack("<b", var_payload[2:3])[0],
                     "fc": var_payload[3]}
@@ -83,7 +81,7 @@ def _nexmon_header(var_payload):
         return None
     if len(var_payload) < var_off + 14:
         return None
-    ## Layout after the magic: mac(6), seq(2), core/ss(2), chanspec(2), chip version(2)
+    # Layout after the magic: mac(6), seq(2), core/ss(2), chanspec(2), chip version(2)
     var_meta["mac"] = var_payload[var_off:var_off + 6].hex(":")
     var_seq, var_css, var_chanspec, var_chip = struct.unpack(
         "<HHHH", var_payload[var_off + 6:var_off + 14])
@@ -103,7 +101,6 @@ def read_nexmon_pcap(var_path, var_max_frames=None):
       header fields of the first frame, the number of subcarriers, and the counts of every
       (core, spatial_stream) and chip version seen.
     """
-    #
     var_frames = []
     var_metas = []
     with open(var_path, "rb") as var_file:
@@ -116,7 +113,6 @@ def read_nexmon_pcap(var_path, var_max_frames=None):
                 break
             _, _, var_incl, _ = struct.unpack(var_endian + "IIII", var_rec)
             var_frame = var_file.read(var_incl)
-            #
             var_payload = _udp_payload(var_frame)
             if var_payload is None:
                 continue
@@ -126,10 +122,8 @@ def read_nexmon_pcap(var_path, var_max_frames=None):
             var_csi_bytes, var_meta = var_parsed
             var_metas.append(var_meta)
             var_frames.append(var_csi_bytes)
-    #
     if not var_frames:
         raise ValueError(f"no nexmon CSI packets found in {var_path}")
-    #
     var_chips = {var_meta["chip"] for var_meta in var_metas}
     var_chip = var_metas[0]["chip"]
     if var_chip not in INT16_CHIPS:
@@ -138,14 +132,13 @@ def read_nexmon_pcap(var_path, var_max_frames=None):
             f"sign/mantissa/exponent format (bcm4358/bcm4366c0) is not implemented. Chips seen: "
             + ", ".join(f"0x{var_c:04x}" for var_c in sorted(var_chips)))
     #
-    ## one CSI value is 4 bytes (int16 real + int16 imag)
+    # one CSI value is 4 bytes (int16 real + int16 imag)
     var_num_subcarriers = len(var_frames[0]) // 4
     var_amplitude = np.zeros((len(var_frames), var_num_subcarriers), dtype=np.float32)
     for var_idx, var_csi_bytes in enumerate(var_frames):
         var_iq = np.frombuffer(var_csi_bytes, dtype="<i2", count=2 * var_num_subcarriers)
         var_iq = var_iq.reshape(var_num_subcarriers, 2).astype(np.float32)
         var_amplitude[var_idx] = np.sqrt(var_iq[:, 0] ** 2 + var_iq[:, 1] ** 2)
-    #
     var_css_counts = {}
     for var_meta in var_metas:
         var_key = f"core{var_meta['core']}_ss{var_meta['spatial_stream']}"
@@ -170,19 +163,15 @@ def build_model_input(var_amplitude, var_x_shape, var_scale=None):
     : var_scale: float or None, optional multiplier applied to the amplitude
     : return: numpy array (length, num_features) float32
     """
-    #
     var_length, var_num_features = int(var_x_shape[0]), int(var_x_shape[1])
     var_num_subcarriers = var_amplitude.shape[1]
-    #
     var_source = np.arange(var_num_subcarriers, dtype=np.float64)
     var_target = np.linspace(0, var_num_subcarriers - 1, var_num_features)
     var_resampled = np.empty((var_amplitude.shape[0], var_num_features), dtype=np.float32)
     for var_idx in range(var_amplitude.shape[0]):
         var_resampled[var_idx] = np.interp(var_target, var_source, var_amplitude[var_idx])
-    #
     if var_scale is not None:
         var_resampled = var_resampled * var_scale
-    #
     var_input = np.zeros((var_length, var_num_features), dtype=np.float32)
     var_num_keep = min(var_length, var_resampled.shape[0])
     var_input[var_length - var_num_keep:] = var_resampled[-var_num_keep:]

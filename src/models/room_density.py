@@ -16,8 +16,6 @@
                 arbitrary position sets, which is what lets H-WILD's continuous positions and WiMANS'
                 discrete multi-user locations share one model and one frame.
 """
-#
-##
 
 import copy
 import gc
@@ -27,19 +25,22 @@ import time
 import numpy as np
 import torch
 import torch.nn.functional as F
-from scipy.ndimage import center_of_mass, label as nd_label, maximum as nd_maximum, maximum_filter
+from scipy.ndimage import center_of_mass, maximum_filter
+from scipy.ndimage import label as nd_label
+from scipy.ndimage import maximum as nd_maximum
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
 from torch.utils.data import DataLoader, TensorDataset
 
-from configs.preset import preset
-from src.models.density_map import DensityMapNet, get_cosine_schedule_with_warmup, augment_csi
-from src.utils import (select_device, save_run_outputs, build_run_stem, join_envs, run_timestamp,
-                       visualize_room_grid_performance)
 import wandb
-
-#
-##
+from configs.preset import preset
+from src.models.density_map import DensityMapNet
+from src.train import augment_csi, get_cosine_schedule_with_warmup
+from src.utils import (
+    join_envs,
+    select_device,
+    visualize_room_grid_performance,
+)
 
 
 def render_multi_targets(var_pos, var_mask, var_grid, var_sigma):
@@ -51,7 +52,6 @@ def render_multi_targets(var_pos, var_mask, var_grid, var_sigma):
     : var_mask: tensor (batch, max_users) with 1.0 on valid positions
     : return: tensor (batch, grid, grid)
     """
-    #
     var_axis = (torch.arange(var_grid, dtype=torch.float32, device=var_pos.device) + 0.5) / var_grid
     var_yy, var_xx = torch.meshgrid(var_axis, var_axis, indexing="ij")
     var_cx = var_pos[..., 0].unsqueeze(-1).unsqueeze(-1)
@@ -73,7 +73,6 @@ def extract_peak_sets(var_density, var_threshold_frac, var_abs_floor=0.0, var_ma
     : var_max_peaks: int or None, default preset["nn"]["num_obj_queries"]
     : return: list of (num_peaks, 2) numpy arrays, at most var_max_peaks entries each
     """
-    #
     if var_max_peaks is None:
         var_max_peaks = preset["nn"]["num_obj_queries"]
     var_arr = var_density.detach().cpu().numpy() if torch.is_tensor(var_density) else np.asarray(var_density)
@@ -94,8 +93,8 @@ def extract_peak_sets(var_density, var_threshold_frac, var_abs_floor=0.0, var_ma
         var_values = nd_maximum(var_map, var_labels, range(1, var_num + 1))
         var_order = np.argsort(var_values)[::-1][:var_max_peaks]
         var_h, var_w = var_map.shape
-        ## same cell-centre convention as _peaks_with_values (render_multi_targets places cell i at
-        ## (i+0.5)/N), so a continuous index c decodes to (c + 0.5) / N.
+        # same cell-centre convention as _peaks_with_values (render_multi_targets places cell i at
+        # (i+0.5)/N), so a continuous index c decodes to (c + 0.5) / N.
         var_sets.append(np.array([[(var_coms[j][1] + 0.5) / var_w, (var_coms[j][0] + 0.5) / var_h]
                                   for j in var_order],
                                  dtype=np.float32))
@@ -116,12 +115,10 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
     : return: dict of mean error (m), matched MDE (m), count MAE, exact-count accuracy, precision,
       recall, F1
     """
-    #
     var_num = len(var_pred_sets)
     var_span = np.asarray(var_span, dtype=np.float64)
     if var_span.ndim == 1:
         var_span = np.tile(var_span, (var_num, 1))
-    #
     var_errs, var_matched, var_true_counts, var_pred_counts = [], [], [], []
     var_tp = var_fp = var_fn = 0
     for var_idx in range(var_num):
@@ -133,7 +130,6 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
         var_true_counts.append(var_num_true)
         var_pred_counts.append(var_num_pred)
         var_penalty = 0.5 * float(np.hypot(var_span[var_idx, 0], var_span[var_idx, 1]))
-        #
         if var_num_pred and var_num_true:
             var_cost = cdist(var_pred_m, var_true_m)
             var_rows, var_cols = linear_sum_assignment(var_cost)
@@ -152,13 +148,11 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
             var_fp += var_num_pred
             var_fn += var_num_true
             var_errs.append(var_penalty)
-    #
     var_precision = var_tp / (var_tp + var_fp) if (var_tp + var_fp) > 0 else 0.0
     var_recall = var_tp / (var_tp + var_fn) if (var_tp + var_fn) > 0 else 0.0
     var_f1 = 2 * var_precision * var_recall / (var_precision + var_recall) if (var_precision + var_recall) > 0 else 0.0
     var_true_counts = np.asarray(var_true_counts)
     var_pred_counts = np.asarray(var_pred_counts)
-    #
     return {
         "mean_error_m": float(np.mean(var_errs)),
         "mde_matched_m": float(np.mean(var_matched)) if var_matched else float("nan"),
@@ -209,11 +203,9 @@ def _plot_curves(var_history, var_save_dir, var_tag="training"):
     [description]
     : rewrite the training/validation loss and validation localization-error curves after an epoch.
     """
-    #
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    #
     os.makedirs(str(var_save_dir), exist_ok=True)
     var_fig, var_axes = plt.subplots(1, 2, figsize=(11, 4))
     var_axes[0].plot(var_history["epoch"], var_history["train_loss"], label="train")
@@ -242,22 +234,18 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
     : var_span_bank: tensor (num_rooms, 2) of (x_span, y_span), one row per training room
     : return: (best state dict, history dict)
     """
-    #
     var_train_loader = DataLoader(data_train_set, var_batch_size, shuffle=True, pin_memory=True)
     var_valid_loader = DataLoader(data_valid_set, len(data_valid_set))
     var_peak_threshold = preset["density"]["peak_threshold"]
-    #
     var_scheduler = get_cosine_schedule_with_warmup(
         optimizer,
         num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
         num_training_steps=var_epochs * len(var_train_loader),
         min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
-    #
     var_history = {var_key: [] for var_key in (
         "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed", "learning_rate")}
     var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
     var_ema_error, var_ema_decay = None, 0.3
-    #
     for var_epoch in range(var_epochs):
         var_time = time.time()
         model.train()
@@ -269,7 +257,7 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             _, _, var_logits = model(var_x)
             var_target = render_multi_targets(var_pos, var_mask, var_grid, var_sigma)
             var_loss = F.binary_cross_entropy_with_logits(var_logits, var_target)
-            ## Skip a non-finite batch: one NaN step corrupts every weight and the run cannot recover.
+            # Skip a non-finite batch: one NaN step corrupts every weight and the run cannot recover.
             if torch.isfinite(var_loss):
                 optimizer.zero_grad()
                 var_loss.backward()
@@ -284,7 +272,6 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
                 else:
                     optimizer.zero_grad(set_to_none=True)
         var_train_loss = var_loss_sum / max(1, var_batches)
-        #
         model.eval()
         with torch.no_grad():
             var_valid_batch = next(iter(var_valid_loader))
@@ -301,19 +288,19 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             _true_sets(var_valid_pos, var_valid_mask), var_span)
         var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
                          else var_ema_decay * var_metrics["mean_error_m"] + (1 - var_ema_decay) * var_ema_error)
-        #
         wandb.log({"epoch": var_epoch, "train_loss": var_train_loss, "valid_loss": var_valid_loss,
                    "valid_error_m": var_metrics["mean_error_m"],
                    "valid_error_m_smoothed": var_ema_error,
                    "valid_count_mae": var_metrics["count_mae"],
                    "valid_detection_f1": var_metrics["detection_f1"],
                    "learning_rate": optimizer.param_groups[0]["lr"]})
-        print(f"Epoch {var_epoch}/{var_epochs} - %.2fs" % (time.time() - var_time),
-              "- Loss %.6f" % var_train_loss, "- ValidLoss %.6f" % var_valid_loss,
-              "- ValidErr %.4f m" % var_metrics["mean_error_m"],
-              "- CntMAE %.3f" % var_metrics["count_mae"],
-              "- DetF1 %.3f" % var_metrics["detection_f1"], "- Smooth %.4f m" % var_ema_error)
-        #
+        print(f"Epoch {var_epoch}/{var_epochs} - {time.time() - var_time:.2f}s",
+              f"- Loss {var_train_loss:.6f}", 
+              f"- ValidLoss {var_valid_loss:.6f}",
+              "- ValidErr {:.4f} m".format(var_metrics["mean_error_m"]),
+              "- CntMAE {:.3f}".format(var_metrics["count_mae"]),
+              "- DetF1 {:.3f}".format(var_metrics["detection_f1"]), 
+              f"- Smooth {var_ema_error:.4f} m")
         for var_key, var_value in (("epoch", var_epoch), ("train_loss", var_train_loss),
                                    ("valid_loss", var_valid_loss),
                                    ("valid_error_m", var_metrics["mean_error_m"]),
@@ -322,7 +309,6 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             var_history[var_key].append(var_value)
         if var_save_dir is not None:
             _plot_curves(var_history, var_save_dir, var_tag)
-        #
         if var_ema_error < var_best_score:
             var_best_score, var_best_weight, var_epoch_saved, var_counter = \
                 var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
@@ -331,7 +317,6 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
         if var_counter >= patience:
             print(f"Early stopping triggered at epoch {var_epoch}")
             break
-    #
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
     print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
@@ -343,11 +328,9 @@ def visualize_room_density(var_true_sets, var_pred_sets, var_room, save_dir, var
     [description]
     : scatter every true (green) and predicted (red) position of a test room in meters.
     """
-    #
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    #
     os.makedirs(save_dir, exist_ok=True)
     var_x0, var_x1, var_y0, var_y1 = var_bounds
     var_true = np.concatenate([np.asarray(s) for s in var_true_sets if len(s)]) if any(len(s) for s in var_true_sets) else np.zeros((0, 2))
@@ -356,7 +339,6 @@ def visualize_room_density(var_true_sets, var_pred_sets, var_room, save_dir, var
                            var_y0 + var_true[:, 1] * (var_y1 - var_y0)], axis=1) if len(var_true) else var_true
     var_pred_m = np.stack([var_x0 + var_pred[:, 0] * (var_x1 - var_x0),
                            var_y0 + var_pred[:, 1] * (var_y1 - var_y0)], axis=1) if len(var_pred) else var_pred
-    #
     var_fig, var_ax = plt.subplots(figsize=(6, 6))
     if len(var_true_m):
         var_ax.scatter(var_true_m[:, 0], var_true_m[:, 1], s=10, c="tab:green", alpha=0.5, label="true")
@@ -383,14 +365,12 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
       MASK (N, K))
     : return: dict, room name -> averaged multi-user localization metrics with SE
     """
-    #
     device = select_device()
     print(f"Using device: {device}")
     var_grid = preset["density"]["grid_size"]
     var_sigma = preset["density"]["sigma"]
     var_peak_threshold = preset["density"]["peak_threshold"]
     var_peak_floor = preset["density"]["peak_abs_floor"]
-    #
     var_all_rooms = list(train_sets_by_room) + list(test_sets_by_room)
     var_spans = _resolve_spans(var_all_rooms, var_spans)
     var_bounds = _resolve_bounds(var_all_rooms, var_bounds)
@@ -398,7 +378,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
     var_room_index = {var_room: var_idx for var_idx, var_room in enumerate(var_train_rooms)}
     var_span_bank = torch.tensor([var_spans[var_room] for var_room in var_train_rooms], dtype=torch.float32)
     #
-    ## ------------------------------------------ data prep -------------------------------------------
+    # ------------------------------------------ data prep -------------------------------------------
     var_train_datasets, var_valid_datasets, var_train_pos = [], [], []
     for var_room in var_train_rooms:
         var_x_room, var_pos_room, var_mask_room = train_sets_by_room[var_room]
@@ -409,31 +389,31 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
         var_dataset = TensorDataset(torch.from_numpy(var_x_room), torch.from_numpy(var_pos_room),
                                     torch.from_numpy(var_mask_room), torch.from_numpy(var_idx_room))
         var_perm = np.random.RandomState(39).permutation(len(var_dataset))
-        var_num_valid = max(1, int(round(0.1 * len(var_dataset))))
+        var_num_valid = max(1, round(0.1 * len(var_dataset)))
         var_valid_idx = np.sort(var_perm[:var_num_valid])
         var_train_idx = np.sort(var_perm[var_num_valid:])
         var_train_datasets.append(torch.utils.data.Subset(var_dataset, var_train_idx.tolist()))
         var_valid_datasets.append(torch.utils.data.Subset(var_dataset, var_valid_idx.tolist()))
         var_train_pos.append(var_pos_room[var_mask_room > 0.5])
-    #
     data_train_set = torch.utils.data.ConcatDataset(var_train_datasets)
     data_valid_set = torch.utils.data.ConcatDataset(var_valid_datasets)
     var_x_shape = tuple(var_train_datasets[0].dataset.tensors[0].shape[1:])
-    ## The mean training position, emitted once per sample, is the "no-information" baseline: a model
-    ## that does not beat it has not learned a transferable CSI-to-position mapping.
-    var_train_mean_xy = np.concatenate(var_train_pos).mean(axis=0)
+    # The mean training position is the dummy model's output: a constant predictor the runner scores
+    # like any other model. It is the "no-information" baseline.
+    from src.models.dummy_model import DUMMY
+    var_const_model = DUMMY.from_labels(np.concatenate(var_train_pos)).to(device)
     print(f"Training rooms: {var_train_rooms} ({len(data_train_set)} train / "
           f"{len(data_valid_set)} valid) | Test rooms: {list(test_sets_by_room)}")
-    print(f"Constant-position baseline (mean training position): {var_train_mean_xy.round(3)}")
+    print(f"Constant-position baseline (mean training position): "
+          f"{var_const_model.constant_np().round(3)}")
     #
-    ## --------------------------------------- train & evaluate ---------------------------------------
+    # --------------------------------------- train & evaluate ---------------------------------------
     var_env_rep_metrics, var_env_last_sets = {}, {}
     for var_r in range(var_repeat):
         print("Repeat", var_r)
         wandb.init(project="room_density_localization",
                    name=f"RoomDensity{var_r}_" + "_".join(var_train_rooms), config=preset, reinit=True)
         torch.random.manual_seed(var_r + 39)
-        #
         model = DensityMapNet(var_x_shape, var_layout=None, embedding_dim=100, grid_size=var_grid,
                               sigma=var_sigma).to(device)
         optimizer = torch.optim.Adam(model.parameters(), lr=preset["nn"]["lr"],
@@ -445,7 +425,6 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
             patience=preset["density"].get("patience", 60), var_save_dir=save_path, var_tag=f"train_r{var_r}")
         model.load_state_dict(var_best_weight)
         model.eval()
-        #
         for var_room, (var_x_room, var_pos_room, var_mask_room) in test_sets_by_room.items():
             var_x_room = np.asarray(var_x_room, dtype=np.float32).reshape(
                 len(var_x_room), var_x_room.shape[1], -1)
@@ -459,12 +438,12 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
             var_true_sets = [np.asarray(var_pos_room[i])[np.asarray(var_mask_room[i]) > 0.5]
                              for i in range(len(var_pos_room))]
             var_metrics = set_localization_metrics(var_pred_sets, var_true_sets, var_spans[var_room])
+            var_const_pred = var_const_model(len(var_true_sets)).cpu().numpy()
             var_metrics["const_mean_error_m"] = set_localization_metrics(
-                [np.tile(var_train_mean_xy, (1, 1)) for _ in range(len(var_true_sets))],
+                [var_const_pred[var_i][None, :] for var_i in range(len(var_true_sets))],
                 var_true_sets, var_spans[var_room])["mean_error_m"]
             var_env_rep_metrics.setdefault(var_room, []).append(var_metrics)
             var_env_last_sets[var_room] = (var_true_sets, var_pred_sets)
-            #
             wandb.log({f"test_results_per_env/{var_room}/mean_error_m": var_metrics["mean_error_m"],
                        f"test_results_per_env/{var_room}/count_mae": var_metrics["count_mae"],
                        f"test_results_per_env/{var_room}/detection_f1": var_metrics["detection_f1"]},
@@ -473,7 +452,6 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
                   f"matchedMDE {var_metrics['mde_matched_m']:.4f} m - "
                   f"cntMAE {var_metrics['count_mae']:.3f} - exactCnt {var_metrics['exact_count_acc']:.3f} - "
                   f"detF1 {var_metrics['detection_f1']:.3f} - const {var_metrics['const_mean_error_m']:.4f} m")
-        #
         if var_r != var_repeat - 1:
             del model, optimizer
             if torch.cuda.is_available():
@@ -485,7 +463,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
                        os.path.join(save_path, "model.pth"))
     wandb.finish()
     #
-    ## ---------------------------------------- aggregate ---------------------------------------------
+    # ---------------------------------------- aggregate ---------------------------------------------
     var_metric_names = ("mean_error_m", "mde_matched_m", "count_mae", "exact_count_acc",
                         "detection_precision", "detection_recall", "detection_f1")
     results = {}
@@ -503,7 +481,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
         var_true_sets, var_pred_sets = var_env_last_sets[var_room]
         visualize_room_density(var_true_sets, var_pred_sets, var_room, os.path.join(save_path, var_room),
                                var_bounds[var_room])
-        ## the standard per-location figures, with the room's grid cells as locations
+        # the standard per-location figures, with the room's grid cells as locations
         visualize_room_grid_performance(var_true_sets, var_pred_sets, os.path.join(save_path, var_room),
                                         var_grid=preset["viz"]["grid"])
         print(f"\n[{var_room}] avg over {var_repeat} repeats: "
@@ -512,7 +490,6 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
               f"cntMAE {var_env_result['avg_count_mae']:.3f} | "
               f"detF1 {var_env_result['avg_detection_f1']:.3f} | "
               f"constant-baseline {var_env_result['avg_const_mean_error_m']:.4f} m")
-    #
     return results
 
 
@@ -521,9 +498,8 @@ def format_room_density_result(var_train_rooms, var_test_rooms, results):
     [description]
     : human-readable report of a multi-user leave-one-room-out density run.
     """
-    #
     var_lines = ["=" * 88,
-                 f"MULTI-USER ROOM-AGNOSTIC LOCALIZATION (density) - train {join_envs(var_train_rooms)}, "
+                 f"MULTI-USER ROOM-AGNOSTIC LOCALIZATION (density) - train {join_envs(var_train_rooms)}",
                  f"test {join_envs(var_test_rooms)}",
                  "=" * 88]
     for var_room, var_res in results.items():

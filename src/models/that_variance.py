@@ -43,11 +43,9 @@
                 Select it with `--hp nn.backbone=thatv` (see configs/preset.py). The head width D is
                 whatever the consumer asks for (embedding_dim for density_map, d_embedding for AMAR).
 """
-#
-##
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from src.models.bce_that import Encoder, Gaussian_Position, SamePadConv1d
 
@@ -74,16 +72,12 @@ class THATV(nn.Module):
       localization branches add capacity on top of the baseline rather than replacing it.
     """
 
-    #
-    ##
     def __init__(self,
                  var_x_shape,
                  var_y_shape,
                  var_use_stats=True,
                  var_use_tokens=True,
                  var_use_pool=True):
-        #
-        ##
         super().__init__()
         var_dim_feature = var_x_shape[-1]
         var_dim_time = var_x_shape[-2]
@@ -98,29 +92,29 @@ class THATV(nn.Module):
         self.var_dim_feature = var_dim_feature
         self.var_pooled_time = var_pooled_time
         #
-        ## ablation switches for the three localization features (see module docstring / parse_backbone)
+        # ablation switches for the three localization features (see module docstring / parse_backbone)
         self.var_use_stats = var_use_stats
         self.var_use_tokens = var_use_tokens
         self.var_use_pool = var_use_pool
         #
-        ## ---- temporal statistics branch: raw per-feature mean / std / |first difference| ----
-        ## this is where "CSI variance over time" enters the features
+        # ---- temporal statistics branch: raw per-feature mean / std / |first difference| ----
+        # this is where "CSI variance over time" enters the features
         if var_use_stats:
             self.layer_stats = nn.Sequential(
                 nn.Linear(var_dim_feature * 3, var_dim_feature),
                 nn.LeakyReLU(),
             )
         #
-        ## ---- left stream: time-over-channel (tokens kept) ----
+        # ---- left stream: time-over-channel (tokens kept) ----
         self.layer_left_pooling = nn.AvgPool1d(var_time_pool, var_time_pool)
         self.layer_left_gaussian = Gaussian_Position(var_dim_feature, var_pooled_time, var_num_gaussian)
         self.layer_left_encoder = nn.ModuleList([
             Encoder(var_dim_feature, _pick_heads(var_dim_feature), [1, 3, 5])
             for _ in range(var_left_blocks)])
         self.layer_left_norm = nn.LayerNorm(var_dim_feature, eps=1e-6)
-        ## length-preserving so the two branches keep the same number of tokens (THAT could use plain
-        ## Conv1d because it summed the time axis away; we keep it). Ablating "tokens" restores THAT's
-        ## valid-conv geometry: the time axis shrinks and the two branches no longer align.
+        # length-preserving so the two branches keep the same number of tokens (THAT could use plain
+        # Conv1d because it summed the time axis away; we keep it). Ablating "tokens" restores THAT's
+        # valid-conv geometry: the time axis shrinks and the two branches no longer align.
         if var_use_tokens:
             self.layer_left_cnn_0 = SamePadConv1d(var_dim_feature, 128, 8)
             self.layer_left_cnn_1 = SamePadConv1d(var_dim_feature, 128, 16)
@@ -129,7 +123,7 @@ class THATV(nn.Module):
             self.layer_left_cnn_1 = nn.Conv1d(var_dim_feature, 128, 16)
         self.layer_left_dropout = nn.Dropout(var_dropout)
         #
-        ## ---- right stream: channel-over-time (pooled) ----
+        # ---- right stream: channel-over-time (pooled) ----
         self.layer_right_pooling = nn.AvgPool1d(var_time_pool, var_time_pool)
         self.layer_right_encoder = nn.ModuleList([
             Encoder(var_pooled_time, _pick_heads(var_pooled_time), [1, 2, 3])])
@@ -137,23 +131,19 @@ class THATV(nn.Module):
         self.layer_right_cnn_0 = nn.Conv1d(var_pooled_time, 16, 2)
         self.layer_right_cnn_1 = nn.Conv1d(var_pooled_time, 16, 4)
         self.layer_right_dropout = nn.Dropout(var_dropout)
-        #
         self.layer_leakyrelu = nn.LeakyReLU()
         #
-        ## ---- heads ----
-        ## the single-vector head is THAT's Linear(256 + 32 -> D); the attention-pooled residual is
-        ## added on top and starts at zero
+        # ---- heads ----
+        # the single-vector head is THAT's Linear(256 + 32 -> D); the attention-pooled residual is
+        # added on top and starts at zero
         if var_use_pool or var_use_tokens:
             self.layer_token_proj = nn.Linear(256, var_dim_output)
         if var_use_pool:
             self.layer_pool_score = nn.Linear(var_dim_output, 1)
             self.layer_pool_proj = nn.Linear(256, var_dim_output)
         self.layer_output = nn.Linear(256 + 32, var_dim_output)
-        #
         self.reset_residual_branches()
 
-    #
-    ##
     def reset_residual_branches(self):
         """
         [description]
@@ -172,8 +162,6 @@ class THATV(nn.Module):
             nn.init.zeros_(self.layer_pool_proj.weight)
             nn.init.zeros_(self.layer_pool_proj.bias)
 
-    #
-    ##
     def temporal_statistics(self, var_x):
         """
         [description]
@@ -190,8 +178,6 @@ class THATV(nn.Module):
             var_diff = torch.zeros_like(var_mean)
         return self.layer_stats(torch.cat([var_mean, var_std, var_diff], dim=-1))
 
-    #
-    ##
     def _left_conv(self, var_input):
         """
         [return]
@@ -199,25 +185,21 @@ class THATV(nn.Module):
           the pooled time tokens, before any time aggregation.
         """
         var_stats = self.temporal_statistics(var_input) if self.var_use_stats else None
-        #
         var_left = self.layer_left_pooling(var_input.permute(0, 2, 1)).permute(0, 2, 1)
         var_left = self.layer_left_gaussian(var_left)
         for var_layer in self.layer_left_encoder:
             var_left = var_layer(var_left)
         #
-        ## inject the temporal statistics AFTER the encoder's LayerNorm: added before it, the
-        ## per-token normalisation would strip most of the shift again
+        # inject the temporal statistics AFTER the encoder's LayerNorm: added before it, the
+        # per-token normalisation would strip most of the shift again
         var_left = self.layer_left_norm(var_left)
         if var_stats is not None:
             var_left = var_left + var_stats.unsqueeze(1)
         var_left = var_left.permute(0, 2, 1)
         var_left_0 = self.layer_leakyrelu(self.layer_left_cnn_0(var_left))
         var_left_1 = self.layer_leakyrelu(self.layer_left_cnn_1(var_left))
-        #
         return var_left_0, var_left_1
 
-    #
-    ##
     def _right_pooled(self, var_input):
         """
         [return]
@@ -230,11 +212,8 @@ class THATV(nn.Module):
         var_right_0 = self.layer_leakyrelu(self.layer_right_cnn_0(var_right))
         var_right_1 = self.layer_leakyrelu(self.layer_right_cnn_1(var_right))
         var_right = torch.cat([var_right_0.sum(-1), var_right_1.sum(-1)], dim=-1)
-        #
         return self.layer_right_dropout(var_right)
 
-    #
-    ##
     def forward_sequence(self, var_input):
         """
         [return]
@@ -247,11 +226,8 @@ class THATV(nn.Module):
         var_left_0, var_left_1 = self._left_conv(var_input)
         var_left = torch.cat([var_left_0, var_left_1], dim=1)
         var_left = self.layer_left_dropout(var_left)
-        #
         return self.layer_token_proj(var_left.permute(0, 2, 1))
 
-    #
-    ##
     def forward(self, var_input):
         """
         [return]
@@ -259,36 +235,34 @@ class THATV(nn.Module):
         """
         var_left_0, var_left_1 = self._left_conv(var_input)
         #
-        ## THAT base: sum each left conv over time, concat the right pooled vector, one Linear. The
-        ## sum (not a mean) keeps the total-mass cue the density head reads its count from.
+        # THAT base: sum each left conv over time, concat the right pooled vector, one Linear. The
+        # sum (not a mean) keeps the total-mass cue the density head reads its count from.
         var_left = torch.cat([var_left_0.sum(-1), var_left_1.sum(-1)], dim=-1)
         var_left = self.layer_left_dropout(var_left)
         var_right = self._right_pooled(var_input)
         var_output = self.layer_output(torch.cat([var_left, var_right], dim=-1))
-        #
         if not self.var_use_pool:
             return var_output
         #
-        ## localization residual: softmax-weighted average of the same left tokens. Scores and
-        ## projection are zero-init, so this term is 0 at build time and only learns if it helps.
-        ## Crop to the common length so the two branches form one token tensor: a no-op when the convs
-        ## are length-preserving, and the alignment that the 'notokens' valid convs need otherwise.
+        # localization residual: softmax-weighted average of the same left tokens. Scores and
+        # projection are zero-init, so this term is 0 at build time and only learns if it helps.
+        # Crop to the common length so the two branches form one token tensor: a no-op when the convs
+        # are length-preserving, and the alignment that the 'notokens' valid convs need otherwise.
         var_len = min(var_left_0.shape[-1], var_left_1.shape[-1])
         var_tokens = torch.cat([var_left_0[..., :var_len], var_left_1[..., :var_len]], dim=1)
         var_scores = self.layer_pool_score(self.layer_token_proj(var_tokens.permute(0, 2, 1)))
         var_weights = torch.softmax(var_scores.squeeze(-1), dim=1)
         var_pooled = (var_tokens * var_weights.unsqueeze(1)).sum(dim=-1)
-        #
         return var_output + self.layer_pool_proj(var_pooled)
 
 
 #
-##
-## ------------------------------------------------------------------------------------------ ##
-## ------------------------------ backbone string -> THATV config --------------------------- ##
-## ------------------------------------------------------------------------------------------ ##
 #
-## the three localization features THATV adds on top of THAT, addressed by their ablation names
+# ------------------------------------------------------------------------------------------ #
+# ------------------------------ backbone string -> THATV config --------------------------- #
+# ------------------------------------------------------------------------------------------ #
+#
+# the three localization features THATV adds on top of THAT, addressed by their ablation names
 THATV_FEATURES = ("stats", "tokens", "pool")
 THATV_PREFIX = "thatv-"
 

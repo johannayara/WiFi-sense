@@ -22,33 +22,35 @@
                 (270 features) so its side is untouched relative to the WiMANS baselines, and the
                 NTU-Fi HAR subcarrier axis is resampled to match (see src/data/ntu_har.py).
 """
-#
-##
 
 import os
 
 import numpy as np
 
 from configs.preset import preset
-from src.data.load_data import (load_data_y, harmonize_wimans_antennas, wimans_room_names,
-                                wimans_room_source)
+from src.data.load_data import (
+    harmonize_wimans_antennas,
+    load_data_y,
+    wimans_room_names,
+    wimans_room_source,
+)
+from src.data.ntu_har import NTU_HAR_FEATURES, load_ntu_har, ntu_har_class_names
 from src.data.phase import csi_dir, prepare_csi
-from src.data.ntu_har import (NTU_HAR_FEATURES, load_ntu_har, ntu_har_class_names)
 from src.utils import calculate_scores
 
 #
-##
-## The activity vocabularies a cross-dataset run can be built on (see resolve_vocabulary).
+#
+# The activity vocabularies a cross-dataset run can be built on (see resolve_vocabulary).
 ACTIVITY_VOCABULARIES = ("shared", "walk_nothing", "union")
-## WiMANS labels an occupant standing still as "nothing"; NTU-Fi HAR has no such capture, so the
-## activity only ever appears on the target side.
+# WiMANS labels an occupant standing still as "nothing"; NTU-Fi HAR has no such capture, so the
+# activity only ever appears on the target side.
 WIMANS_IDLE_ACTIVITY = "nothing"
-## Label aliases for activity names a WiMANS-format annotation uses that the preset vocabulary does
-## not name directly. The simulated few-shot dataset
-## (dataset/synth_wimans/fewshot-groups-wimans) labels a sitting occupant "sit"; WiMANS's own
-## vocabulary splits that into "sit_down"/"stand_up" and the simulator's action behind it is "sitting"
-## (never standing), so it maps to sit_down. Without the alias load_wimans_activity's vocabulary check
-## drops every frame holding a "sit" occupant -- 1478 of the simulated set's 2715 frames.
+# Label aliases for activity names a WiMANS-format annotation uses that the preset vocabulary does
+# not name directly. The simulated few-shot dataset
+# (dataset/synth_wimans/fewshot-groups-wimans) labels a sitting occupant "sit"; WiMANS's own
+# vocabulary splits that into "sit_down"/"stand_up" and the simulator's action behind it is "sitting"
+# (never standing), so it maps to sit_down. Without the alias load_wimans_activity's vocabulary check
+# drops every frame holding a "sit" occupant -- 1478 of the simulated set's 2715 frames.
 WIMANS_ACTIVITY_ALIASES = {"sit": "sit_down"}
 
 
@@ -81,8 +83,6 @@ def resolve_vocabulary(var_vocabulary=None, var_ntu_classes=None):
     : return: (var_ntu_kept (sorted NTU-Fi HAR class names the source loads), var_shared (sorted list
       of activity names, the class ordering))
     """
-    #
-    ##
     var_ntu_classes = (list(var_ntu_classes) if var_ntu_classes is not None
                        else ntu_har_class_names())
     var_wimans = wimans_activities()
@@ -117,8 +117,6 @@ def build_activity_set_labels(var_class_indices, var_num_queries, var_num_classe
     : return: (N, num_queries, num_classes) float32; the query order is a per-sample permutation drawn
       from a fixed seed, so a run is reproducible.
     """
-    #
-    ##
     var_rng = np.random.RandomState(var_seed)
     var_no_object = var_num_classes - 1
     var_y = np.zeros((len(var_class_indices), var_num_queries, var_num_classes), dtype=np.float32)
@@ -146,8 +144,6 @@ def standardize_windows(var_x, var_valid_lengths=None, var_in_place=False):
       worth avoiding there; the numbers are identical either way.
     : return: same shape, float32
     """
-    #
-    ##
     var_x = np.asarray(var_x, dtype=np.float32)
     if var_valid_lengths is None:
         var_mu = var_x.mean(axis=(1, 2), keepdims=True)
@@ -157,7 +153,6 @@ def standardize_windows(var_x, var_valid_lengths=None, var_in_place=False):
             var_x /= var_sd
             return var_x
         return ((var_x - var_mu) / var_sd).astype(np.float32)
-    #
     var_out = var_x if var_in_place else var_x.copy()
     for var_i, var_length in enumerate(var_valid_lengths):
         var_start = var_x.shape[1] - int(var_length)
@@ -179,8 +174,6 @@ def harmonize_wimans_features(var_amp, var_features, var_length):
       ones are an error (exactly as load_data_x does).
     : return: (var_length, var_features) float32, plus the number of real packets
     """
-    #
-    ##
     var_amp = harmonize_wimans_antennas(var_amp)
     if var_features == 270:
         var_x = var_amp.reshape(var_amp.shape[0], -1)
@@ -216,24 +209,22 @@ def select_wimans_frames(var_activities, var_room, var_num_users, var_band, var_
     : return: (var_labels, var_class_indices, var_data_x) -- the selected captures, their per-frame
       activity index lists, and the CSI directory they live in
     """
-    #
-    ##
     var_num_users = list(var_num_users) if var_num_users is not None else ["1"]
     var_index = {var_name: var_i for var_i, var_name in enumerate(var_activities)}
     var_cols = [f"user_{var_i}_activity" for var_i in range(1, 7)]
-    ## each room key resolves to its own source: the real rooms read preset["path"], the simulated
-    ## keys read preset["data"]["synth_wimans"], and both use the same base room name
+    # each room key resolves to its own source: the real rooms read preset["path"], the simulated
+    # keys read preset["data"]["synth_wimans"], and both use the same base room name
     var_base, var_data_x, var_data_y, var_source_band = wimans_room_source(var_room)
     var_room_band = list(var_band) if var_band is not None else var_source_band
     var_pd = load_data_y(var_data_y, [var_base], var_room_band, var_num_users)
     var_labels, var_class_indices = [], []
     for _, var_row in var_pd.iterrows():
-        ## every occupant's activity, ignoring the blank cells of absent users
+        # every occupant's activity, ignoring the blank cells of absent users
         var_acts = [WIMANS_ACTIVITY_ALIASES.get(var_row[var_col], var_row[var_col])
                     for var_col in var_cols
                     if isinstance(var_row[var_col], str) and var_row[var_col].strip()]
-        ## a frame is only usable when *all* of its occupants do a shared activity: keeping it while
-        ## dropping an out-of-vocabulary occupant would silently mislabel the frame
+        # a frame is only usable when *all* of its occupants do a shared activity: keeping it while
+        # dropping an out-of-vocabulary occupant would silently mislabel the frame
         if not var_acts or any(var_act not in var_index for var_act in var_acts):
             continue
         var_labels.append(var_row["label"])
@@ -243,8 +234,8 @@ def select_wimans_frames(var_activities, var_room, var_num_users, var_band, var_
             f"no WiMANS frame in {var_room!r} has every occupant within the shared activities "
             f"{var_activities} (band {var_room_band}, occupants {var_num_users})")
     if var_max_samples is not None and len(var_labels) > var_max_samples:
-        ## WiMANS is ordered single-user first, so a "first N" cut would drop whole groups; draw a
-        ## fixed-seed random subset instead.
+        # WiMANS is ordered single-user first, so a "first N" cut would drop whole groups; draw a
+        # fixed-seed random subset instead.
         var_keep = np.sort(np.random.RandomState(39).choice(len(var_labels), var_max_samples,
                                                             replace=False))
         var_labels = [var_labels[var_i] for var_i in var_keep]
@@ -259,8 +250,6 @@ def load_wimans_frames(var_labels, var_data_x, var_length, var_features, var_sta
       float32. The only place WiMANS CSI is read, so the eager pool and the lazy WimansFrameSource get
       the same padding (load_data_x's leading zero padding) and the same window z-score.
     """
-    #
-    ##
     var_x = np.empty((len(var_labels), var_length, var_features), dtype=np.float32)
     var_data_x = csi_dir(var_data_x)
     var_lengths = np.zeros(len(var_labels), dtype=np.int64)
@@ -269,7 +258,7 @@ def load_wimans_frames(var_labels, var_data_x, var_length, var_features, var_sta
         var_x[var_i], var_lengths[var_i] = harmonize_wimans_features(var_amp, var_features,
                                                                     var_length)
     if var_standardize == "window":
-        ## in place: the pool is freshly allocated here and is the largest array in the run
+        # in place: the pool is freshly allocated here and is the largest array in the run
         var_x = standardize_windows(var_x, var_lengths, var_in_place=True)
     elif var_standardize != "none":
         raise ValueError(f"var_standardize must be 'window' or 'none', got {var_standardize!r}")
@@ -290,8 +279,6 @@ class WimansFrameSource:
     : var_data_x: the room's CSI directory
     : var_length / var_features / var_standardize: padding / feature / standardization settings
     """
-    #
-    ##
     def __init__(self, var_labels, var_data_x, var_length, var_features, var_standardize):
         self.labels = list(var_labels)
         self.data_x = var_data_x
@@ -341,8 +328,6 @@ def load_wimans_activity(var_activities, var_rooms=None, var_num_users=None, var
       band, so real 5 GHz rooms and simulated 2.4 GHz rooms can be loaded in the same run
     : return: dict {room: (X (N, length, features) float32, class_indices (list of index lists))}
     """
-    #
-    ##
     var_rooms = (list(var_rooms) if var_rooms is not None
                  else wimans_room_names())
     var_length = var_length or preset["data"]["length"]
@@ -378,32 +363,30 @@ def split_target_pool(var_sizes, var_few_shot_ratio, var_valid_ratio=0.1, var_se
       "the simulated rooms are in the test set, not the training set" means.
     : return: (support_idx, valid_idx, query_idx) global index arrays
     """
-    #
-    ##
     var_num = int(np.sum(var_sizes))
     var_sizes = list(var_sizes)
     var_support_sizes = list(var_support_sizes) if var_support_sizes is not None else list(var_sizes)
-    ## the rows a support/validation frame may be drawn from, ascending
+    # the rows a support/validation frame may be drawn from, ascending
     var_eligible = np.concatenate([np.arange(var_start, var_start + var_size)
                                    for (var_start, _), var_size in zip(_env_slices(var_sizes),
                                                                        var_support_sizes)])
-    var_num_few = max(1, int(round(var_few_shot_ratio * len(var_eligible))))
+    var_num_few = max(1, round(var_few_shot_ratio * len(var_eligible)))
     if var_num_few >= var_num - 1:
         raise ValueError(f"var_few_shot_ratio={var_few_shot_ratio} leaves no query data "
                          f"({var_num_few}/{var_num}). Lower the ratio or provide more frames.")
     var_perm = np.random.RandomState(var_seed).permutation(var_eligible)
     var_support_idx = np.sort(var_perm[:var_num_few])
-    ## The remainder keeps the permutation order while the validation slice is cut off it: sorting it
-    ## first would make "the first valid_ratio of the remainder" mean "the remainder's lowest pool
-    ## indices", and the pool is concatenated room by room in annotation order -- WiMANS groups a
-    ## room's frames by activity -- so the student's validation set would be one room's first
-    ## activities rather than a slice of every room. That would select the checkpoint on one room and
-    ## leave the per-room query counts unequal (378/532/534 instead of ~481 each on the union pool).
+    # The remainder keeps the permutation order while the validation slice is cut off it: sorting it
+    # first would make "the first valid_ratio of the remainder" mean "the remainder's lowest pool
+    # indices", and the pool is concatenated room by room in annotation order -- WiMANS groups a
+    # room's frames by activity -- so the student's validation set would be one room's first
+    # activities rather than a slice of every room. That would select the checkpoint on one room and
+    # leave the per-room query counts unequal (378/532/534 instead of ~481 each on the union pool).
     var_rest_idx = var_perm[var_num_few:]
-    var_num_valid = max(1, int(round(var_valid_ratio * len(var_rest_idx))))
+    var_num_valid = max(1, round(var_valid_ratio * len(var_rest_idx)))
     var_valid_idx = np.sort(var_rest_idx[:var_num_valid])
-    ## the query set is every pool row that is neither support nor validation, so it holds the whole
-    ## of every source, the ones the student was fine-tuned on excepted
+    # the query set is every pool row that is neither support nor validation, so it holds the whole
+    # of every source, the ones the student was fine-tuned on excepted
     var_taken = np.zeros(var_num, dtype=bool)
     var_taken[var_support_idx] = True
     var_taken[var_valid_idx] = True
@@ -427,8 +410,6 @@ def majority_activity(var_class_indices):
     [description]
     : the most frequent shared activity index over a set of per-sample index lists (-1 if empty).
     """
-    #
-    ##
     var_counts = {}
     for var_sample in var_class_indices:
         for var_class in var_sample:
@@ -448,8 +429,6 @@ def majority_query_metrics(var_majority, var_query_class_indices, var_num_classe
       a run that only matches this baseline has learned nothing.
     : return: dict of the same metric names calculate_scores produces
     """
-    #
-    ##
     var_true = np.zeros((len(var_query_class_indices), var_num_classes - 1), dtype=np.float32)
     for var_i, var_sample in enumerate(var_query_class_indices):
         for var_class in var_sample:
@@ -501,8 +480,6 @@ def prepare_transfer_task(var_ntu_root=None, var_ntu_splits=None,
         query_by_env               {room: (X, y)} the held-out query frames, {} unless var_with_query
         query_class_indices_by_env per-query shared activity indices
     """
-    #
-    ##
     var_ntu_kept, var_shared = resolve_vocabulary(
         var_vocabulary, var_ntu_classes=ntu_har_class_names(var_ntu_root, var_ntu_splits))
     var_vocabulary = var_vocabulary or "shared"
@@ -510,7 +487,7 @@ def prepare_transfer_task(var_ntu_root=None, var_ntu_splits=None,
     var_num_queries = preset["nn"]["num_obj_queries"]
     var_features = var_features or preset.get("ntu_har", {}).get("features", NTU_HAR_FEATURES)
     #
-    ## --------------------------------------- NTU-Fi HAR -------------------------------------------
+    # --------------------------------------- NTU-Fi HAR -------------------------------------------
     var_ntu_x, var_ntu_local_y, var_ntu_classes = load_ntu_har(
         var_root=var_ntu_root, var_splits=var_ntu_splits, var_classes=var_ntu_kept,
         var_features=var_features, var_max_files=var_max_ntu_files)
@@ -518,15 +495,15 @@ def prepare_transfer_task(var_ntu_root=None, var_ntu_splits=None,
         var_ntu_x = standardize_windows(var_ntu_x, var_in_place=True)
     elif var_standardize != "none":
         raise ValueError(f"var_standardize must be 'window' or 'none', got {var_standardize!r}")
-    ## a class keeps its own name, so the local NTU-Fi HAR index maps straight into the shared ordering
+    # a class keeps its own name, so the local NTU-Fi HAR index maps straight into the shared ordering
     var_ntu_class_indices = [[var_shared.index(var_ntu_classes[int(var_local)])]
                              for var_local in var_ntu_local_y]
     var_ntu_y = build_activity_set_labels(var_ntu_class_indices, var_num_queries, var_num_classes)
     print(f"[NTU-Fi HAR] {var_ntu_x.shape} | classes {var_ntu_classes}")
     #
-    ## ----------------------------------------- WiMANS --------------------------------------------
-    ## var_stream_pool resolves only the frame selection (annotation) per room and defers the CSI to
-    ## WimansFrameSource; otherwise every room is materialized up front.
+    # ----------------------------------------- WiMANS --------------------------------------------
+    # var_stream_pool resolves only the frame selection (annotation) per room and defers the CSI to
+    # WimansFrameSource; otherwise every room is materialized up front.
     var_pool_by_env, var_class_indices_by_env = {}, {}
     if var_stream_pool:
         var_length = var_length or preset["data"]["length"]
@@ -553,11 +530,11 @@ def prepare_transfer_task(var_ntu_root=None, var_ntu_splits=None,
             var_pool_by_env[var_room] = (
                 var_wimans[var_room][0],
                 build_activity_set_labels(var_wimans[var_room][1], var_num_queries, var_num_classes))
-    ## the set labels are one row per pool frame, so their length is the room's frame count
+    # the set labels are one row per pool frame, so their length is the room's frame count
     var_sizes = [len(var_pool_by_env[var_room][1]) for var_room in var_room_names]
-    ## The support and validation frames come from the real WiMANS rooms only. A second source (the
-    ## simulated set, enabled through preset["data"]["synth_wimans"]) contributes query frames but
-    ## must not be fine-tuned on or select the checkpoint, which is what "in the test set" means.
+    # The support and validation frames come from the real WiMANS rooms only. A second source (the
+    # simulated set, enabled through preset["data"]["synth_wimans"]) contributes query frames but
+    # must not be fine-tuned on or select the checkpoint, which is what "in the test set" means.
     var_real_envs = set(preset["data"]["environment"])
     var_support_sizes = [var_size for var_room, var_size in zip(var_room_names, var_sizes)
                          if var_room in var_real_envs]
@@ -567,8 +544,8 @@ def prepare_transfer_task(var_ntu_root=None, var_ntu_splits=None,
                                                                      var_seed=var_seed,
                                                                      var_support_sizes=var_support_sizes)
     #
-    ## the query frames per room, so the pure-split runner can be scored on the same frames the
-    ## few-shot runner holds out; the per-query activity labels are cheap and always built
+    # the query frames per room, so the pure-split runner can be scored on the same frames the
+    # few-shot runner holds out; the per-query activity labels are cheap and always built
     var_query_by_env, var_query_class_indices_by_env = {}, {}
     for var_room, (var_start, var_size) in zip(var_room_names, _env_slices(var_sizes)):
         var_mask = (var_query_idx >= var_start) & (var_query_idx < var_start + var_size)
@@ -579,10 +556,9 @@ def prepare_transfer_task(var_ntu_root=None, var_ntu_splits=None,
         var_query_class_indices_by_env[var_room] = [var_class_indices_by_env[var_room][int(var_i)]
                                                     for var_i in var_sel]
     if not var_with_pool:
-        ## the pool's only other use is run_cross_domain's concatenation, which the pure-split runner
-        ## does off the query frames; releasing it here keeps the two views from being resident at once
+        # the pool's only other use is run_cross_domain's concatenation, which the pure-split runner
+        # does off the query frames; releasing it here keeps the two views from being resident at once
         var_pool_by_env = {}
-    #
     print(f"\nShared activities ({len(var_shared)}): {var_shared} | no-object class "
           f"{var_num_classes - 1} | num_classes {var_num_classes} | vocabulary {var_vocabulary}")
     print(f"WiMANS pool {int(np.sum(var_sizes))} frames {dict(zip(var_room_names, var_sizes))} -> "

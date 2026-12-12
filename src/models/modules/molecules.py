@@ -1,13 +1,15 @@
 import math
-from torch import nn
+
 import torch
-from src.models.modules.elements import DepthwiseSeparableConv, AtrousConvBlock
-from configs.preset import preset
 import torch.nn.functional as F
+from torch import nn
+
+from src.models.modules.elements import AtrousConvBlock, DepthwiseSeparableConv
+
 
 class VectorQuantizer(nn.Module):
     def __init__(self, num_embeddings, embedding_dim, commitment_cost):
-        super(VectorQuantizer, self).__init__()
+        super().__init__()
         self.embedding_dim = embedding_dim
         self.num_embeddings = num_embeddings
         self.commitment_cost = commitment_cost
@@ -60,7 +62,7 @@ class ResidualVectorQuantizer(nn.Module):
     """
     def __init__(self, num_layers, num_embeddings, embedding_dim, commitment_cost, 
                  quantization_dropout=0.2):
-        super(ResidualVectorQuantizer, self).__init__()
+        super().__init__()
         self.num_layers = num_layers
         self.embedding_dim = embedding_dim
         self.num_embeddings = num_embeddings
@@ -117,9 +119,7 @@ class ResidualVectorQuantizer(nn.Module):
             quantized: Detached quantized features (sum of active layers)
             all_indices: List of indices from each active quantization layer
             all_quantized_layers: List of quantized outputs from each active layer
-        """
-        batch_size, seq_len, _ = inputs.shape
-        
+        """        
         # Determine number of active layers (with quantization dropout during training)
         num_active_layers = self._get_num_active_layers()
         
@@ -199,7 +199,7 @@ class ResidualVectorQuantizer(nn.Module):
 
 class Backbone(nn.Module):
     def __init__(self, input_channels=270, output_channels=16):
-        super(Backbone, self).__init__()
+        super().__init__()
         pca_output_dim = 180
         c_initial = 64  # Channels after initial convolution
         c_hierarchical_out = 64  # Channels after hierarchical dilated blocks
@@ -267,7 +267,7 @@ class Backbone(nn.Module):
 
 class FixedPositionalEncoding(nn.Module):
     def __init__(self, d_model, max_len=5000):
-        super(FixedPositionalEncoding, self).__init__()
+        super().__init__()
         pe = torch.zeros(max_len, d_model)
         position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
         div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
@@ -298,7 +298,7 @@ class Transformer_Encoder(torch.nn.Module):
     """
 
     def __init__(self, d_model, nhead, num_layers, max_total_tokens):
-        super(Transformer_Encoder, self).__init__()
+        super().__init__()
 
         self.d_model = d_model
 
@@ -492,7 +492,7 @@ class Encoder(torch.nn.Module):
     """
 
     def __init__(self, var_dim_feature, var_num_head=10):
-        super(Encoder, self).__init__()
+        super().__init__()
 
         # First layer norm (pre-norm for attention)
         self.layer_norm_0 = torch.nn.LayerNorm(var_dim_feature, eps=1e-6)

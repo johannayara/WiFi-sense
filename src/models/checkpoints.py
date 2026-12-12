@@ -23,8 +23,6 @@
                     ctor            dict of the remaining constructor kwargs, enough to rebuild the
                                     module exactly
 """
-#
-##
 
 import os
 
@@ -37,8 +35,8 @@ CHECKPOINT_FORMAT = "amar.cross_domain.checkpoint"
 
 
 #
-## ---------------------------------------------------------------------------------------------- ##
-## --------------------------------------- saving ----------------------------------------------- ##
+# ---------------------------------------------------------------------------------------------- #
+# --------------------------------------- saving ----------------------------------------------- #
 #
 def _base(var_model_name, var_model, var_x_shape, var_train_envs, var_ctor):
     """
@@ -115,7 +113,7 @@ def save_dummy_checkpoint(var_model, var_x_shape, var_y_shape, var_train_envs, v
                           var_tag="model"):
     """
     [description]
-    : save the dummy prior baseline (a single linear map).
+    : save the dummy prior baseline (a constant count vector; the state dict carries the buffer).
     """
     return _write(_base("dummy_model", var_model, var_x_shape, var_train_envs,
                         {"y_shape": [int(var_y_shape)]}),
@@ -123,8 +121,8 @@ def save_dummy_checkpoint(var_model, var_x_shape, var_y_shape, var_train_envs, v
 
 
 #
-## ---------------------------------------------------------------------------------------------- ##
-## --------------------------------------- loading ---------------------------------------------- ##
+# ---------------------------------------------------------------------------------------------- #
+# --------------------------------------- loading ---------------------------------------------- #
 #
 def _load_coord(var_checkpoint, var_device):
     from src.models.set_localization import SetLocalizer
@@ -178,7 +176,7 @@ def load_cross_domain_model(var_path, var_device=None):
     var_checkpoint = torch.load(var_path, map_location=var_device)
     var_name = checkpoint_model_name(var_checkpoint)
     if var_name in ("density_map", "density_map_dem"):
-        from src.models.density_map import load_density_checkpoint
+        from src.utils_density import load_density_checkpoint
         return load_density_checkpoint(var_path, var_device)
     if var_name == "density_map_coords":
         return _load_coord(var_checkpoint, var_device), var_checkpoint

@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from configs.preset import preset
 from src.data.activity_transfer import (ACTIVITY_VOCABULARIES, majority_activity,
                                         majority_query_metrics, prepare_transfer_task)
-from src.models import run_cross_domain
+from src.models import run_AMAR_WO_RVQ_cross_domain
 from src.data.load_data import wimans_room_names
 from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
                        build_parser, apply_hp_overrides)
@@ -101,7 +101,7 @@ def format_result(var_result, var_shared, var_majority_name):
                  "=" * 80]
     for var_room, var_env_result in var_result["per_env"].items():
         var_lines.append(f"\n{var_room}:")
-        ## run_cross_domain aggregates the perfect-prediction rate under "PPP", while the baseline
+        ## run_AMAR_WO_RVQ_cross_domain aggregates the perfect-prediction rate under "PPP", while the baseline
         ## goes through calculate_scores(), which names it "perfect_prediction_percentage"
         var_lines.append("  Model     " + " | ".join(
             f"{var_label} {var_env_result[f'avg_{var_name}']:.4f} ± "
@@ -170,7 +170,7 @@ def run():
     #
     ## --------------------------------------- run the model ----------------------------------------
     var_save_path = reserve_viz_dir(path="ntu_to_wimans/ntu_har")
-    var_per_env = run_cross_domain(var_task["train_sets_by_env"], var_task["query_by_env"],
+    var_per_env = run_AMAR_WO_RVQ_cross_domain(var_task["train_sets_by_env"], var_task["query_by_env"],
                                    var_repeat=var_args.repeat, var_task="activity",
                                    var_env=["ntu_har"], save_path=var_save_path,
                                    var_class_names=var_shared)

@@ -19,34 +19,35 @@
                 into: every query must commit to a position, so a query cannot hedge by lighting up
                 all of a room's locations at once.
 """
-#
-##
 
-import copy
 import gc
 import os
-import time
 
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from scipy.optimize import linear_sum_assignment
+from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
+import wandb
 from configs.preset import preset
 from src.models.bce_that import THAT
 from src.models.modules.molecules import Backbone
+from src.models.room_density import (
+    _resolve_bounds,
+    _resolve_spans,
+    _true_sets,
+    set_localization_metrics,
+    visualize_room_density,
+)
 from src.models.that_variance import build_thatv, parse_backbone
-from src.models.density_map import get_cosine_schedule_with_warmup, augment_csi
-from src.models.room_density import (set_localization_metrics, visualize_room_density, _resolve_spans,
-                                     _resolve_bounds, _true_sets)
-from src.utils import (select_device, save_run_outputs, build_run_stem, join_envs, run_timestamp,
-                       visualize_room_grid_performance)
-import wandb
-
-#
-##
+from src.train import train_set_localizer
+from src.utils import (
+    join_envs,
+    select_device,
+    visualize_room_grid_performance,
+)
 
 
 class SetLocalizer(nn.Module):
@@ -56,19 +57,16 @@ class SetLocalizer(nn.Module):
       (x, y) position and an objectness logit; the number of queries that assert an object is the
       predicted count.
     """
-    #
-    ##
     def __init__(self, var_x_shape, embedding_dim=100, num_queries=6, d_model=100, nhead=4,
                  num_decoder_layers=2, dim_feedforward=256, dropout=0.1):
-        #
         super().__init__()
-        ## nn.backbone selects the encoder, the same contract as DensityMapNet and AMAR_WO_RVQ:
-        ## "default" -> THAT, "thatv*" -> THATV, "cnn" -> the AMAR CNN Backbone. The coordinate head
-        ## uses only the single-vector forward(), so the "tokens" feature is unused here (but harmless:
-        ## forward() never calls forward_sequence). The CNN backbone emits a token sequence (B, N, D)
-        ## instead of one vector, so forward() sums it over time to reach the (B, D) memory_proj
-        ## expects; the sum matches DensityMapNet's aggregation of the same encoder. Note that the CNN
-        ## backbone hardcodes BatchNorm1d, so nn.encoder_norm has no effect when it is selected.
+        # nn.backbone selects the encoder, the same contract as DensityMapNet and AMAR_WO_RVQ:
+        # "default" -> THAT, "thatv*" -> THATV, "cnn" -> the AMAR CNN Backbone. The coordinate head
+        # uses only the single-vector forward(), so the "tokens" feature is unused here (but harmless:
+        # forward() never calls forward_sequence). The CNN backbone emits a token sequence (B, N, D)
+        # instead of one vector, so forward() sums it over time to reach the (B, D) memory_proj
+        # expects; the sum matches DensityMapNet's aggregation of the same encoder. Note that the CNN
+        # backbone hardcodes BatchNorm1d, so nn.encoder_norm has no effect when it is selected.
         var_backbone = preset["nn"].get("backbone", "default")
         var_is_thatv, _ = parse_backbone(var_backbone)
         if var_backbone == "cnn":
@@ -88,8 +86,6 @@ class SetLocalizer(nn.Module):
         self.obj_head = nn.Linear(d_model, 1)
         self.num_queries = num_queries
 
-    #
-    ##
     def forward(self, x):
         """
         [return]
@@ -98,7 +94,7 @@ class SetLocalizer(nn.Module):
         """
         var_feat = self.backbone(x)
         if self.var_pool_backbone:
-            ## CNN backbone: (B, N, D) token sequence -> (B, D) by summing over time
+            # CNN backbone: (B, N, D) token sequence -> (B, D) by summing over time
             var_feat = var_feat.sum(dim=1)
         var_memory = self.memory_proj(var_feat).unsqueeze(1)
         var_queries = self.query_embed.unsqueeze(0).expand(x.size(0), -1, -1)
@@ -120,9 +116,9 @@ def hungarian_set_loss(var_xy, var_obj, var_pos, var_mask, var_xy_weight=5.0):
     : return: scalar loss
     """
     #
-    ## A diverging batch can make the predictions non-finite; sanitize so the Hungarian assignment
-    ## never sees NaN/Inf (scipy raises on an invalid cost matrix) and the returned loss stays finite.
-    ## The trainer additionally refuses to step on a non-finite loss, so this is only a safety net.
+    # A diverging batch can make the predictions non-finite; sanitize so the Hungarian assignment
+    # never sees NaN/Inf (scipy raises on an invalid cost matrix) and the returned loss stays finite.
+    # The trainer additionally refuses to step on a non-finite loss, so this is only a safety net.
     var_xy = torch.nan_to_num(var_xy, nan=0.5, posinf=1.0, neginf=0.0)
     var_obj = torch.nan_to_num(var_obj, nan=0.0, posinf=20.0, neginf=-20.0)
     var_batch, var_queries = var_xy.shape[0], var_xy.shape[1]
@@ -150,21 +146,19 @@ def select_sets(var_xy, var_obj, var_threshold):
     : var_xy: (N, num_queries, 2), var_obj: (N, num_queries) logits
     : return: list of (num_selected, 2) numpy arrays
     """
-    #
     var_xy = var_xy.detach().cpu().numpy() if torch.is_tensor(var_xy) else np.asarray(var_xy)
     var_prob = (torch.sigmoid(var_obj).detach().cpu().numpy() if torch.is_tensor(var_obj)
                 else 1.0 / (1.0 + np.exp(-np.asarray(var_obj))))
     return [var_xy[var_idx][var_prob[var_idx] > var_threshold] for var_idx in range(len(var_xy))]
 
 
-def calibrate_objectness_threshold(var_xy, var_obj, var_true_sets, var_span, var_grid=np.linspace(0.1, 0.9, 17)):
+def _calibrate_objectness_threshold(var_xy, var_obj, var_true_sets, var_span, var_grid=np.linspace(0.1, 0.9, 17)):
     """
     [description]
     : pick the objectness threshold that minimises the count MAE on a validation split, so the count
       decision is calibrated rather than fixed.
     : return: (best_threshold, best_count_mae)
     """
-    #
     var_best_threshold, var_best_mae = float(var_grid[0]), np.inf
     for var_threshold in var_grid:
         var_sets = select_sets(var_xy, var_obj, float(var_threshold))
@@ -179,11 +173,9 @@ def _plot_curves(var_history, var_save_dir, var_tag="training"):
     [description]
     : rewrite the training/validation loss and validation localization-error curves after an epoch.
     """
-    #
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    #
     os.makedirs(str(var_save_dir), exist_ok=True)
     var_fig, var_axes = plt.subplots(1, 2, figsize=(11, 4))
     var_axes[0].plot(var_history["epoch"], var_history["train_loss"], label="train")
@@ -200,106 +192,6 @@ def _plot_curves(var_history, var_save_dir, var_tag="training"):
     return var_path
 
 
-def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs,
-                        device, var_span_bank, patience=60, var_save_dir=None, var_tag="training"):
-    """
-    [description]
-    : train the set localizer. The objective is the Hungarian set loss; model selection tracks the
-      EMA-smoothed validation set error in meters at a fixed objectness threshold of 0.5.
-    : data_train_set / data_valid_set: TensorDataset of (CSI window, positions, mask, room index)
-    : return: (best state dict, history dict)
-    """
-    #
-    var_train_loader = DataLoader(data_train_set, var_batch_size, shuffle=True, pin_memory=True)
-    var_valid_loader = DataLoader(data_valid_set, len(data_valid_set))
-    #
-    var_scheduler = get_cosine_schedule_with_warmup(
-        optimizer,
-        num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
-        num_training_steps=var_epochs * len(var_train_loader),
-        min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
-    #
-    var_history = {var_key: [] for var_key in (
-        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed", "learning_rate")}
-    var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
-    var_ema_error, var_ema_decay = None, 0.3
-    #
-    for var_epoch in range(var_epochs):
-        var_time = time.time()
-        model.train()
-        var_loss_sum, var_batches = 0.0, 0
-        for var_batch in var_train_loader:
-            var_x = augment_csi(var_batch[0].to(device))
-            var_pos, var_mask = var_batch[1].to(device), var_batch[2].to(device)
-            var_xy, var_obj = model(var_x)
-            var_loss = hungarian_set_loss(var_xy, var_obj, var_pos, var_mask)
-            ## Never apply a non-finite loss or gradient: one NaN step corrupts every weight and the
-            ## run cannot recover. Skip the batch instead.
-            if torch.isfinite(var_loss):
-                optimizer.zero_grad()
-                var_loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                var_grad_ok = all(torch.isfinite(var_param.grad).all()
-                                  for var_param in model.parameters() if var_param.grad is not None)
-                if var_grad_ok:
-                    optimizer.step()
-                    var_scheduler.step()
-                    var_loss_sum += float(var_loss.detach())
-                    var_batches += 1
-                else:
-                    optimizer.zero_grad(set_to_none=True)
-        var_train_loss = var_loss_sum / max(1, var_batches)
-        #
-        model.eval()
-        with torch.no_grad():
-            var_valid_batch = next(iter(var_valid_loader))
-            var_valid_xy, var_valid_obj = model(var_valid_batch[0].to(device))
-            var_valid_loss = float(hungarian_set_loss(
-                var_valid_xy, var_valid_obj, var_valid_batch[1].to(device),
-                var_valid_batch[2].to(device)).detach())
-        var_span = var_span_bank[var_valid_batch[3]].numpy()
-        var_metrics = set_localization_metrics(
-            select_sets(var_valid_xy, var_valid_obj, 0.5),
-            _true_sets(var_valid_batch[1], var_valid_batch[2]), var_span)
-        var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
-                         else var_ema_decay * var_metrics["mean_error_m"] + (1 - var_ema_decay) * var_ema_error)
-        #
-        wandb.log({"epoch": var_epoch, "train_loss": var_train_loss, "valid_loss": var_valid_loss,
-                   "valid_error_m": var_metrics["mean_error_m"],
-                   "valid_error_m_smoothed": var_ema_error,
-                   "valid_count_mae": var_metrics["count_mae"],
-                   "valid_detection_f1": var_metrics["detection_f1"],
-                   "learning_rate": optimizer.param_groups[0]["lr"]})
-        print(f"Epoch {var_epoch}/{var_epochs} - %.2fs" % (time.time() - var_time),
-              "- Loss %.6f" % var_train_loss, "- ValidLoss %.6f" % var_valid_loss,
-              "- ValidErr %.4f m" % var_metrics["mean_error_m"],
-              "- CntMAE %.3f" % var_metrics["count_mae"],
-              "- DetF1 %.3f" % var_metrics["detection_f1"], "- Smooth %.4f m" % var_ema_error)
-        #
-        for var_key, var_value in (("epoch", var_epoch), ("train_loss", var_train_loss),
-                                   ("valid_loss", var_valid_loss),
-                                   ("valid_error_m", var_metrics["mean_error_m"]),
-                                   ("valid_error_m_smoothed", var_ema_error),
-                                   ("learning_rate", optimizer.param_groups[0]["lr"])):
-            var_history[var_key].append(var_value)
-        if var_save_dir is not None:
-            _plot_curves(var_history, var_save_dir, var_tag)
-        #
-        if var_ema_error < var_best_score:
-            var_best_score, var_best_weight, var_epoch_saved, var_counter = \
-                var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
-        else:
-            var_counter += 1
-        if var_counter >= patience:
-            print(f"Early stopping triggered at epoch {var_epoch}")
-            break
-    #
-    if var_best_weight is None:
-        var_best_weight = copy.deepcopy(model.state_dict())
-    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
-    return var_best_weight, var_history
-
-
 def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_repeat=3,
                                       save_path="./visualizations/set_localization",
                                       var_spans=None, var_bounds=None):
@@ -312,7 +204,6 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
     : train_sets_by_room / test_sets_by_room: dict room -> (X, POS (N, K, 2), MASK (N, K))
     : return: dict, room name -> averaged multi-user localization metrics with SE
     """
-    #
     device = select_device()
     print(f"Using device: {device}")
     var_all_rooms = list(train_sets_by_room) + list(test_sets_by_room)
@@ -322,7 +213,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
     var_room_index = {var_room: var_idx for var_idx, var_room in enumerate(var_train_rooms)}
     var_span_bank = torch.tensor([var_spans[var_room] for var_room in var_train_rooms], dtype=torch.float32)
     #
-    ## ------------------------------------------ data prep -------------------------------------------
+    # ------------------------------------------ data prep -------------------------------------------
     var_train_datasets, var_valid_datasets, var_train_pos = [], [], []
     for var_room in var_train_rooms:
         var_x_room, var_pos_room, var_mask_room = train_sets_by_room[var_room]
@@ -339,22 +230,21 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
         var_train_datasets.append(torch.utils.data.Subset(var_dataset, var_train_idx.tolist()))
         var_valid_datasets.append(torch.utils.data.Subset(var_dataset, var_valid_idx.tolist()))
         var_train_pos.append(var_pos_room[var_mask_room > 0.5])
-    #
     data_train_set = torch.utils.data.ConcatDataset(var_train_datasets)
     data_valid_set = torch.utils.data.ConcatDataset(var_valid_datasets)
     var_x_shape = tuple(var_train_datasets[0].dataset.tensors[0].shape[1:])
-    var_train_mean_xy = np.concatenate(var_train_pos).mean(axis=0)
+    from src.models.dummy_model import DUMMY
+    var_const_model = DUMMY.from_labels(np.concatenate(var_train_pos)).to(device)
     print(f"Training rooms: {var_train_rooms} ({len(data_train_set)} train / "
           f"{len(data_valid_set)} valid) | Test rooms: {list(test_sets_by_room)}")
     #
-    ## --------------------------------------- train & evaluate ---------------------------------------
+    # --------------------------------------- train & evaluate ---------------------------------------
     var_env_rep_metrics, var_env_last_sets = {}, {}
     for var_r in range(var_repeat):
         print("Repeat", var_r)
         wandb.init(project="set_localization", name=f"SetLoc{var_r}_" + "_".join(var_train_rooms),
                    config=preset, reinit=True)
         torch.random.manual_seed(var_r + 39)
-        #
         model = SetLocalizer(var_x_shape, num_queries=preset["nn"]["num_obj_queries"]).to(device)
         optimizer = torch.optim.Adam(model.parameters(), lr=preset["nn"]["lr"],
                                      weight_decay=preset["nn"]["weight_decay"])
@@ -366,15 +256,14 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
         model.load_state_dict(var_best_weight)
         model.eval()
         #
-        ## calibrate the objectness threshold on the training rooms' validation split
+        # calibrate the objectness threshold on the training rooms' validation split
         with torch.no_grad():
             var_valid_batch = next(iter(DataLoader(data_valid_set, len(data_valid_set))))
             var_valid_xy, var_valid_obj = model(var_valid_batch[0].to(device))
-        var_threshold, _ = calibrate_objectness_threshold(
+        var_threshold, _ = _calibrate_objectness_threshold(
             var_valid_xy, var_valid_obj, _true_sets(var_valid_batch[1], var_valid_batch[2]),
             var_span_bank[var_valid_batch[3]].numpy())
         print(f"  calibrated objectness threshold: {var_threshold:.2f}")
-        #
         for var_room, (var_x_room, var_pos_room, var_mask_room) in test_sets_by_room.items():
             var_x_room = np.asarray(var_x_room, dtype=np.float32).reshape(
                 len(var_x_room), var_x_room.shape[1], -1)
@@ -390,13 +279,13 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
             var_true_sets = [np.asarray(var_pos_room[i])[np.asarray(var_mask_room[i]) > 0.5]
                              for i in range(len(var_pos_room))]
             var_metrics = set_localization_metrics(var_pred_sets, var_true_sets, var_spans[var_room])
+            var_const_pred = var_const_model(len(var_true_sets)).cpu().numpy()
             var_metrics["const_mean_error_m"] = set_localization_metrics(
-                [np.tile(var_train_mean_xy, (1, 1)) for _ in range(len(var_true_sets))],
+                [var_const_pred[var_i][None, :] for var_i in range(len(var_true_sets))],
                 var_true_sets, var_spans[var_room])["mean_error_m"]
             var_metrics["objectness_threshold"] = var_threshold
             var_env_rep_metrics.setdefault(var_room, []).append(var_metrics)
             var_env_last_sets[var_room] = (var_true_sets, var_pred_sets)
-            #
             wandb.log({f"test_results_per_env/{var_room}/mean_error_m": var_metrics["mean_error_m"],
                        f"test_results_per_env/{var_room}/count_mae": var_metrics["count_mae"],
                        f"test_results_per_env/{var_room}/detection_f1": var_metrics["detection_f1"]},
@@ -405,7 +294,6 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
                   f"matchedMDE {var_metrics['mde_matched_m']:.4f} m - "
                   f"cntMAE {var_metrics['count_mae']:.3f} - exactCnt {var_metrics['exact_count_acc']:.3f} - "
                   f"detF1 {var_metrics['detection_f1']:.3f} - const {var_metrics['const_mean_error_m']:.4f} m")
-        #
         if var_r != var_repeat - 1:
             del model, optimizer
             if torch.cuda.is_available():
@@ -417,7 +305,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
                        os.path.join(save_path, "model.pth"))
     wandb.finish()
     #
-    ## ---------------------------------------- aggregate ---------------------------------------------
+    # ---------------------------------------- aggregate ---------------------------------------------
     var_metric_names = ("mean_error_m", "mde_matched_m", "count_mae", "exact_count_acc",
                         "detection_precision", "detection_recall", "detection_f1")
     results = {}
@@ -437,7 +325,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
         var_true_sets, var_pred_sets = var_env_last_sets[var_room]
         visualize_room_density(var_true_sets, var_pred_sets, var_room, os.path.join(save_path, var_room),
                                var_bounds[var_room])
-        ## the standard per-location figures, with the room's grid cells as locations
+        # the standard per-location figures, with the room's grid cells as locations
         visualize_room_grid_performance(var_true_sets, var_pred_sets, os.path.join(save_path, var_room),
                                         var_grid=preset["viz"]["grid"])
         print(f"\n[{var_room}] avg over {var_repeat} repeats: "
@@ -446,7 +334,6 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
               f"cntMAE {var_env_result['avg_count_mae']:.3f} | "
               f"detF1 {var_env_result['avg_detection_f1']:.3f} | "
               f"constant-baseline {var_env_result['avg_const_mean_error_m']:.4f} m")
-    #
     return results
 
 
@@ -455,9 +342,8 @@ def format_set_result(var_train_rooms, var_test_rooms, results):
     [description]
     : human-readable report of a multi-user leave-one-room-out set-prediction run.
     """
-    #
     var_lines = ["=" * 88,
-                 f"MULTI-USER ROOM-AGNOSTIC LOCALIZATION (set prediction) - train "
+                 "MULTI-USER ROOM-AGNOSTIC LOCALIZATION (set prediction) - train ",
                  f"{join_envs(var_train_rooms)}, test {join_envs(var_test_rooms)}",
                  "=" * 88]
     for var_room, var_res in results.items():

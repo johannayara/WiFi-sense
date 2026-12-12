@@ -20,8 +20,6 @@
                 the subcarrier axis is resampled to features // 3; that is what lets one model consume
                 both datasets. The joint task itself lives in src/data/activity_transfer.py.
 """
-#
-##
 
 import glob
 import os
@@ -32,8 +30,6 @@ from scipy.signal import resample_poly
 
 from configs.preset import preset
 
-#
-##
 NTU_HAR_ANTENNAS = 3
 NTU_HAR_SUBCARRIERS = 114
 NTU_HAR_PACKETS = 2000
@@ -69,8 +65,6 @@ def ntu_har_class_names(var_root=None, var_splits=None):
       reproducible across machines.
     : return: sorted list of class names
     """
-    #
-    ##
     var_root = var_root or ntu_har_root()
     var_splits = var_splits or ntu_har_splits()
     var_names = set()
@@ -97,12 +91,10 @@ def load_ntu_har_array(var_path):
     : var_path: path of a .mat file
     : return: (3, 114, packets) float32
     """
-    #
-    ##
     try:
         var_mat = loadmat(var_path)
     except NotImplementedError:
-        ## MATLAB v7.3 is HDF5, and the array comes back transposed (MATLAB is column-major).
+        # MATLAB v7.3 is HDF5, and the array comes back transposed (MATLAB is column-major).
         import h5py
         with h5py.File(var_path, "r") as var_file:
             if "CSIamp" not in var_file:
@@ -113,12 +105,11 @@ def load_ntu_har_array(var_path):
             raise KeyError(f"{var_path} has no 'CSIamp' variable "
                            f"(keys: {sorted(k for k in var_mat if not k.startswith('__'))})")
         var_x = np.asarray(var_mat["CSIamp"])
-    #
     var_x = np.asarray(var_x, dtype=np.float32)
     var_shape = tuple(int(var_size) for var_size in var_x.shape)
     var_flat = NTU_HAR_ANTENNAS * NTU_HAR_SUBCARRIERS
     if var_x.ndim == 3:
-        ## the packet axis is whichever of the three is neither the antenna nor the subcarrier axis
+        # the packet axis is whichever of the three is neither the antenna nor the subcarrier axis
         if (var_shape.count(NTU_HAR_ANTENNAS) != 1
                 or var_shape.count(NTU_HAR_SUBCARRIERS) != 1):
             raise ValueError(
@@ -129,7 +120,7 @@ def load_ntu_har_array(var_path):
         var_axis_t = ({0, 1, 2} - {var_axis_a, var_axis_s}).pop()
         var_x = np.transpose(var_x, (var_axis_a, var_axis_s, var_axis_t))
     elif var_x.ndim == 2 and var_flat in var_shape:
-        ## flattened antenna x subcarrier plane: unflatten it, packets on the other axis
+        # flattened antenna x subcarrier plane: unflatten it, packets on the other axis
         if var_shape[0] == var_flat:
             var_x = var_x.reshape(NTU_HAR_ANTENNAS, NTU_HAR_SUBCARRIERS, var_shape[1])
         else:
@@ -150,12 +141,10 @@ def read_ntu_har_sample(var_path):
     : var_path: path of a .mat file
     : return: (3, 114, 500) float32 amplitude
     """
-    #
-    ##
     var_x = load_ntu_har_array(var_path)
     var_x = (var_x - NTU_HAR_MEAN) / NTU_HAR_STD
-    ## the raw release holds 2000 packets, decimated 2000 -> 500; a copy that is already decimated is
-    ## taken as it is, so it is not decimated twice
+    # the raw release holds 2000 packets, decimated 2000 -> 500; a copy that is already decimated is
+    # taken as it is, so it is not decimated twice
     var_packets = var_x.shape[-1]
     if var_packets == NTU_HAR_PACKETS:
         var_x = var_x[:, :, ::NTU_HAR_DECIMATION]
@@ -175,8 +164,6 @@ def harmonize_ntu_features(var_x, var_features):
       resamples.
     : return: (time, features) float32
     """
-    #
-    ##
     var_out_subcarriers = var_features // var_x.shape[0]
     if var_features % var_x.shape[0]:
         raise ValueError(f"var_features={var_features} is not a multiple of "
@@ -198,8 +185,6 @@ def load_ntu_har(var_root=None, var_splits=None, var_classes=None, var_features=
     : return: (X (N, 500, features) float32, y (N,) int64 indices into the returned class list,
       var_class_names (list))
     """
-    #
-    ##
     var_root = var_root or ntu_har_root()
     var_splits = var_splits or ntu_har_splits()
     var_features = var_features or preset.get("ntu_har", {}).get("features", NTU_HAR_FEATURES)
@@ -209,7 +194,6 @@ def load_ntu_har(var_root=None, var_splits=None, var_classes=None, var_features=
         if var_missing:
             raise ValueError(f"NTU-Fi HAR has no class(es) {var_missing}; available {var_class_names}")
         var_class_names = [var_name for var_name in var_class_names if var_name in set(var_classes)]
-    #
     var_paths, var_labels = [], []
     for var_idx, var_class in enumerate(var_class_names):
         var_files = []
@@ -223,9 +207,7 @@ def load_ntu_har(var_root=None, var_splits=None, var_classes=None, var_features=
                                     f"{var_root} (splits: {var_split_list})")
         var_paths.extend(var_files)
         var_labels.extend([var_idx] * len(var_files))
-    #
     var_x = np.empty((len(var_paths), NTU_HAR_LENGTH, var_features), dtype=np.float32)
     for var_i, var_path in enumerate(var_paths):
         var_x[var_i] = harmonize_ntu_features(read_ntu_har_sample(var_path), var_features)
-    #
     return var_x, np.asarray(var_labels, dtype=np.int64), var_class_names

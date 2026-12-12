@@ -1,16 +1,14 @@
+import math
 import os
 import shutil
-import math
+
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from torch import nn
-from torch.utils.data import DataLoader, TensorDataset
-from torch.optim.lr_scheduler import LambdaLR
 from sklearn.manifold import TSNE
-import matplotlib.pyplot as plt
-from load_data import load_data_x, load_data_y, encode_activity
-from configs.preset import preset
+from torch.optim.lr_scheduler import LambdaLR
 
+from configs.preset import preset
 
 
 def generate_tsne_visualizations(model, dataloader_train, device, epoch):
@@ -154,9 +152,7 @@ def compute_representation_svd_stats(model, dataloader, device, max_samples=1000
     samples_processed = 0
     with torch.no_grad():
         for batch in dataloader:
-            if isinstance(batch, list):
-                data_batch_x = batch[0]
-            elif isinstance(batch, tuple):
+            if isinstance(batch, (list, tuple)):
                 data_batch_x = batch[0]
             else:
                 data_batch_x = batch
@@ -177,7 +173,7 @@ def compute_representation_svd_stats(model, dataloader, device, max_samples=1000
     representations = np.concatenate(representations, axis=0)
 
     # Compute SVD
-    U, s, Vt = np.linalg.svd(representations, full_matrices=False)
+    _U, s, _Vt = np.linalg.svd(representations, full_matrices=False)
 
     # Compute simplified statistics focused on collapse detection
     total_variance = np.sum(s ** 2)

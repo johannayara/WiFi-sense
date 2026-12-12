@@ -200,7 +200,7 @@ def run_dump(var_args):
       training room (RandomState(39)), the same calibration functions, the same pinned knobs.
     """
     import torch
-    from src.models.density_map import (build_kernels, density_map_maxima, layout_free_calibration,
+    from src.utils_density import (build_kernels, density_map_maxima, layout_free_calibration,
                                         layout_free_counts, predict_counts_staged,
                                         resolve_count_decision, sample_location_occupancy)
     from src.utils import select_device

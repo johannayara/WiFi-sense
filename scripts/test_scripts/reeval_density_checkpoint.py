@@ -55,7 +55,7 @@ import numpy as np
 import torch
 
 from configs.preset import preset
-from src.models.density_map import (
+from src.utils_density import (
     _peaks_with_values, build_kernels, calibrate_empty_threshold, density_map_maxima,
     evaluate_count_rule, layout_free_calibration, normalized_to_meters, occupancy_to_positions,
     position_error_metrics, resolve_count_decision, sample_location_occupancy,

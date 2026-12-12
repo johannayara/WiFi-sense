@@ -40,7 +40,7 @@ import torch
 
 from configs.preset import preset
 from src.data.load_data import load_data_x, load_data_y, encode_occupancy_y
-from src.models.density_map import density_map_maxima, calibrate_empty_threshold
+from src.utils_density import density_map_maxima, calibrate_empty_threshold
 from src.models.checkpoints import load_cross_domain_model, checkpoint_model_name
 from src.utils import select_device
 
@@ -91,7 +91,7 @@ def load_model(var_checkpoint_path, var_device, var_backbone=None, var_encoder_n
     ## are already applied by load_density_checkpoint); for the other architectures the ctor recorded
     ## in the checkpoint fixes them, so an override would not rebuild a matching module.
     if var_name in ("density_map", "density_map_dem") and (var_backbone or var_encoder_norm):
-        from src.models.density_map import load_density_checkpoint
+        from src.utils_density import load_density_checkpoint
         var_model, var_checkpoint = load_density_checkpoint(
             var_checkpoint_path, var_device, var_backbone=var_backbone, var_encoder_norm=var_encoder_norm)
     return var_model, var_checkpoint, var_name

@@ -1,11 +1,13 @@
 
-from torch import nn
-import torch
 import math
+
+import torch
+from torch import nn
+
 
 class DepthwiseSeparableConv(nn.Module):
     def __init__(self, in_channels, out_channels, kernel_size, padding, stride=1):
-        super(DepthwiseSeparableConv, self).__init__()
+        super().__init__()
         self.depthwise = nn.Conv1d(
             in_channels, in_channels, kernel_size, padding=padding, groups=in_channels, stride=stride
         )
@@ -24,7 +26,7 @@ class DepthwiseSeparableConv(nn.Module):
 # Dilated Convolution Block
 class AtrousConvBlock(nn.Module):
     def __init__(self, in_channels, out_channels, dilation_rate):
-        super(AtrousConvBlock, self).__init__()
+        super().__init__()
         self.conv = nn.Conv1d(
             in_channels, out_channels, kernel_size=3, padding=dilation_rate, dilation=dilation_rate
         )

@@ -2,25 +2,25 @@
 [file]          train.py
 [description]   function to train WiFi-based models
 """
-#
-##
+import copy
+import math
 import time
+from copy import deepcopy
+
+import numpy as np
 import torch
 import torch._dynamo
+import torch.nn.functional as F
 from torch import device
 from torch.nn import Module
 from torch.optim import Optimizer
-from torch.utils.data import TensorDataset, DataLoader
-from copy import deepcopy
-from sklearn.metrics import accuracy_score
-import wandb
-from src.utils import *
 from torch.optim.lr_scheduler import LambdaLR
-import math
-from configs.preset import preset
+from torch.utils.data import DataLoader, TensorDataset
 
-#
-##
+import wandb
+from configs.preset import preset
+from src.utils import *
+
 torch.set_float32_matmul_precision("high")
 torch._dynamo.config.cache_size_limit = 65536
 def get_cosine_schedule_with_warmup(optimizer, num_warmup_steps, num_training_steps, min_lr_ratio=0.1):
@@ -31,8 +31,6 @@ def get_cosine_schedule_with_warmup(optimizer, num_warmup_steps, num_training_st
         return max(min_lr_ratio, 0.5 * (1.0 + math.cos(math.pi * progress)))
 
     return LambdaLR(optimizer, lr_lambda)
-#
-##
 def train(model: Module,
           optimizer: Optimizer,
           loss: Module,
@@ -89,11 +87,9 @@ def train(model: Module,
     data_train_loader = DataLoader(data_train_set, var_batch_size, shuffle=True, pin_memory=True, generator=g)
     data_valid_loader = DataLoader(data_valid_set, len(data_valid_set))
 
-    var_best_f1_score = 0
 
     var_best_select_score = -1.0 if var_select_metric == "micro_f1" else 0.0
     var_best_weight = deepcopy(model.state_dict())
-    counter = 0  # Counter for patience
 
     if var_mode == "multi_head":
         scheduler = get_cosine_schedule_with_warmup(
@@ -116,7 +112,6 @@ def train(model: Module,
     for var_epoch in range(var_epochs):
         var_time_e0 = time.time()
         model.train()
-        total_batches = len(data_train_loader)
 
        
         if var_epoch == 50: #scheduler for better convergence
@@ -280,7 +275,6 @@ def train(model: Module,
         if (var_epoch > 0 and var_select_score > var_best_select_score):
             var_best_select_score = var_select_score
 
-            var_best_f1_score = dict_error_valid['f1_score']
             var_best_weight = deepcopy(model.state_dict())
             var_epoch_saved = var_epoch
 
@@ -288,3 +282,571 @@ def train(model: Module,
           f"best {var_select_metric} {var_best_select_score:.4f}")
     return var_best_weight
 
+def train_density(model,
+                  optimizer,
+                  data_train_set: TensorDataset,
+                  data_valid_set: TensorDataset,
+                  var_batch_size: int,
+                  var_epochs: int,
+                  device,
+                  patience: int = 150,
+                  teacher=None,
+                  kd_loss=None,
+                  kd_weight: float = 0.0,
+                  var_kernel_bank=None,
+                  var_save_dir=None,
+                  var_tag="training",
+                  var_loss_mode="bce"):
+    """
+    [description]
+    : train the density-map model. The objective is the binary cross-entropy between the predicted
+      density map and the Gaussian target rendered from the occupancy labels ("bce"), or, under
+      var_loss_mode="dem", the smooth-L1 (Huber) direct error between the raw predicted map and the
+      same target; the count and the per-location occupancy are read back off the map either way.
+      The occupancy threshold is calibrated on the
+      validation split each epoch, so model selection tracks the exact-count accuracy that is
+      actually reported. The per-epoch validation metric is noisy on a small split, so it is smoothed
+      (EMA) before selecting the checkpoint. When preset["density"]["balance_empty_class"] is set,
+      the training batches are drawn with class-balanced weights so the under-represented empty-room
+      frames are seen as often as every other count class. When a frozen teacher and a kd_loss are
+      given, the teacher's density logits are distilled into the student with weight kd_weight
+      (few-shot knowledge distillation).
+    : data_train_set / data_valid_set: TensorDataset of (CSI, occupancy) with occupancy (num_locations,)
+      holding 0/1 entries. The density target is rendered from the occupancy with the model's kernels.
+      When the set mixes several rooms it yields a third element, the room index, and var_kernel_bank
+      must be given so each sample is rendered and read out with its own room's kernels.
+    : var_kernel_bank: optional tensor (num_rooms, num_locations, grid, grid) of unit-mass kernels,
+      one entry per room index carried by the datasets.
+    : teacher: optional frozen DensityMapNet whose density logits supervise the student.
+    : kd_loss: optional distillation criterion taking (student_outputs, teacher_outputs).
+    : kd_weight: weight of the distillation term.
+    : var_save_dir: optional directory where the per-epoch curves (PNG + CSV) are rewritten after
+      every epoch; skipped when None, so the history is still kept in memory for the return value.
+    : var_tag: filename prefix of the curve files, e.g. "train_r0".
+    : var_loss_mode: "bce" (default) applies BCEWithLogits to the raw head output; "dem" regresses the
+      raw density map with smooth L1. Under "dem" the model must be built with var_output_mode="raw",
+      and the KD term (if any) is a smooth-L1 match of the two density maps instead of the Bernoulli
+      distillation of OccupancyDistillationLoss.
+    """
+    # local import: the density utilities import nothing from this module, but keeping them out of
+    # the module header lets src.train stay importable without pulling in the density stack.
+    from src.utils_density import (
+        _ema_update,
+        _finite_or_nan,
+        count_class_sampling_weights,
+        count_metrics,
+        density_map_maxima,
+        layout_free_calibration,
+        layout_free_counts,
+        plot_training_curves,
+        predict_counts_staged,
+        render_density_targets,
+        resolve_count_decision,
+        sample_location_occupancy,
+    )
+    if preset["density"].get("balance_empty_class", False):
+        var_sample_weights = count_class_sampling_weights(data_train_set)
+        var_sampler = torch.utils.data.WeightedRandomSampler(
+            torch.as_tensor(var_sample_weights, dtype=torch.double),
+            num_samples=len(data_train_set), replacement=True)
+        var_train_loader = torch.utils.data.DataLoader(
+            data_train_set, var_batch_size, sampler=var_sampler, pin_memory=True)
+    else:
+        var_train_loader = torch.utils.data.DataLoader(
+            data_train_set, var_batch_size, shuffle=True, pin_memory=True)
+    var_valid_loader = torch.utils.data.DataLoader(data_valid_set, len(data_valid_set))
+    var_use_distillation = teacher is not None and kd_loss is not None and kd_weight > 0.0
+    var_kd_value = 0.0
+    # the count rule the checkpoint is selected under, kept in sync with the rule the runners report
+    var_count_rule = preset["density"].get("count_rule", "layout_free")
+    var_best_score = -np.inf
+    var_best_mae = np.inf
+    var_best_weight = None
+    var_epoch_saved = 0
+    var_counter = 0
+    # EMA-smoothed series (0.3 => ~3-epoch memory): the raw per-epoch values are noisy on a small
+    # validation split, so every logged curve also gets a smoothed counterpart
+    var_ema_accuracy = None
+    var_ema_mae = None
+    var_ema_balanced = None
+    var_ema_occ_acc = None
+    var_ema_occ_f1 = None
+    var_ema_threshold = None
+    var_ema_empty_threshold = None
+    var_ema_peak_threshold = None
+    var_ema_decay = 0.3
+    #
+    # per-epoch history, rewritten to var_save_dir after every epoch so the run can be watched live
+    var_history = {var_key: [] for var_key in (
+        "epoch", "train_loss", "valid_loss", "train_kd", "valid_kd",
+        "valid_accuracy", "valid_accuracy_smoothed",
+        "valid_balanced_accuracy", "valid_balanced_accuracy_smoothed",
+        "valid_mae", "valid_mae_smoothed",
+        "valid_occupancy_accuracy", "valid_occupancy_accuracy_smoothed",
+        "valid_occupancy_f1", "valid_occupancy_f1_smoothed",
+        "valid_occupancy_threshold", "valid_occupancy_threshold_smoothed",
+        "valid_empty_threshold", "valid_empty_threshold_smoothed",
+        "valid_peak_threshold", "valid_peak_threshold_smoothed", "learning_rate")}
+    var_scheduler = get_cosine_schedule_with_warmup(
+        optimizer,
+        num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
+        num_training_steps=var_epochs * len(var_train_loader),
+        min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"],
+    )
+
+    for var_epoch in range(var_epochs):
+        var_time_e0 = time.time()
+        model.train()
+        # accumulate the epoch-mean losses: the last batch alone is far too noisy to read
+        var_train_loss_sum = 0.0
+        var_train_kd_sum = 0.0
+        var_train_batches = 0
+        for var_batch in var_train_loader:
+            var_x, var_occupancy = var_batch[0], var_batch[1]
+            var_x = augment_csi(var_x.to(device))
+            var_occupancy = var_occupancy.to(device)
+            #
+            # each sample is rendered with its own room's kernels when the batch mixes rooms
+            if len(var_batch) > 2:
+                var_kernels = var_kernel_bank[var_batch[2].to(var_kernel_bank.device)]
+            else:
+                var_kernels = model.kernels
+            var_density, _, var_density_map = model(var_x)
+            var_density_target = render_density_targets(var_occupancy, var_kernels)
+            if var_loss_mode == "dem":
+                # direct error minimization: regress the raw map with a robust (Huber) loss
+                var_loss = F.smooth_l1_loss(var_density, var_density_target)
+            else:
+                var_loss = F.binary_cross_entropy_with_logits(var_density_map, var_density_target)
+            #
+            # few-shot distillation: the frozen teacher supervises the student's density map
+            var_kd_value = 0.0
+            if var_use_distillation:
+                with torch.no_grad():
+                    var_teacher_density, _, var_teacher_map = teacher(var_x)
+                if var_loss_mode == "dem":
+                    var_kd = F.smooth_l1_loss(var_density, var_teacher_density)
+                else:
+                    var_kd = kd_loss(var_density_map, var_teacher_map)
+                var_kd_value = float(var_kd.detach())
+                var_loss = var_loss + kd_weight * var_kd
+            var_train_loss_sum += float(var_loss.detach())
+            var_train_kd_sum += var_kd_value
+            var_train_batches += 1
+            optimizer.zero_grad()
+            var_loss.backward()
+            optimizer.step()
+            var_scheduler.step()
+        var_train_loss_mean = var_train_loss_sum / max(1, var_train_batches)
+        var_train_kd_mean = var_train_kd_sum / max(1, var_train_batches)
+        model.eval()
+        with torch.no_grad():
+            var_valid_batch = next(iter(var_valid_loader))
+            var_valid_x, var_valid_y = var_valid_batch[0], var_valid_batch[1]
+            var_valid_density, _, var_valid_map = model(var_valid_x.to(device))
+            var_valid_kd_value = 0.0
+            if var_use_distillation:
+                var_valid_teacher_density, _, var_valid_teacher_map = teacher(var_valid_x.to(device))
+                if var_loss_mode == "dem":
+                    var_valid_kd_value = float(
+                        F.smooth_l1_loss(var_valid_density, var_valid_teacher_density).detach())
+                else:
+                    var_valid_kd_value = float(kd_loss(var_valid_map, var_valid_teacher_map).detach())
+            if len(var_valid_batch) > 2:
+                var_valid_kernels = var_kernel_bank[var_valid_batch[2].to(var_kernel_bank.device)]
+            else:
+                var_valid_kernels = model.kernels
+            var_valid_occupancy = sample_location_occupancy(
+                var_valid_density, var_valid_kernels).cpu().numpy()
+            var_valid_map_max = density_map_maxima(var_valid_density)
+            # validation loss on the same fixed batch, so a clean decreasing curve exists
+            var_valid_target = render_density_targets(var_valid_y.to(device), var_valid_kernels)
+            if var_loss_mode == "dem":
+                var_valid_loss = float(F.smooth_l1_loss(var_valid_density, var_valid_target).detach())
+            else:
+                var_valid_loss = float(
+                    F.binary_cross_entropy_with_logits(var_valid_map, var_valid_target).detach())
+            var_valid_y = var_valid_y.numpy()
+        var_true_count = var_valid_y.sum(axis=1).round()
+        var_empty_threshold, var_threshold = resolve_count_decision(
+            var_valid_occupancy, var_true_count, var_valid_map_max)
+        # Count rule. Under "layout_free" the count is the number of predicted locations: the map
+        # peaks above a validation-calibrated absolute threshold, so the checkpoint is selected on
+        # the same locate-then-count rule the report scores. Under "template" it stays the
+        # per-location occupancy readout (the earlier protocol).
+        if var_count_rule == "layout_free":
+            var_valid_density_np = var_valid_density.cpu().numpy()
+            var_peak_threshold, var_mass = layout_free_calibration(
+                var_valid_density_np, var_true_count)
+            var_pred_count = layout_free_counts(
+                var_valid_density_np, var_peak_threshold, var_mass, var_empty_threshold)[0]
+        else:
+            var_peak_threshold = None
+            var_pred_count = predict_counts_staged(
+                var_valid_occupancy, var_valid_map_max, var_threshold, var_empty_threshold)
+        var_metrics = count_metrics(
+            var_true_count, var_pred_count, var_valid_y, var_valid_occupancy, var_threshold)
+        #
+        # smooth every logged series before comparing epochs; the checkpoint is selected on the
+        # smoothed balanced accuracy so the rare empty class counts as much as the crowded ones
+        var_empty_threshold_log = _finite_or_nan(var_empty_threshold)
+        var_ema_accuracy = _ema_update(var_ema_accuracy, var_metrics["accuracy"], var_ema_decay)
+        var_ema_balanced = _ema_update(var_ema_balanced, var_metrics["balanced_accuracy"], var_ema_decay)
+        var_ema_mae = _ema_update(var_ema_mae, var_metrics["mae"], var_ema_decay)
+        var_ema_occ_acc = _ema_update(var_ema_occ_acc, var_metrics["occupancy_accuracy"], var_ema_decay)
+        var_ema_occ_f1 = _ema_update(var_ema_occ_f1, var_metrics["occupancy_f1"], var_ema_decay)
+        var_ema_threshold = _ema_update(var_ema_threshold, var_threshold, var_ema_decay)
+        var_ema_empty_threshold = _ema_update(var_ema_empty_threshold, var_empty_threshold_log, var_ema_decay)
+        var_peak_threshold_log = _finite_or_nan(var_peak_threshold)
+        var_ema_peak_threshold = _ema_update(var_ema_peak_threshold, var_peak_threshold_log, var_ema_decay)
+        wandb.log({
+            "epoch": var_epoch,
+            "train_loss": var_train_loss_mean,
+            "valid_loss": var_valid_loss,
+            "train_kd": var_train_kd_mean,
+            "valid_kd": var_valid_kd_value,
+            "valid_accuracy": var_metrics["accuracy"],
+            "valid_balanced_accuracy": var_metrics["balanced_accuracy"],
+            "valid_mae": var_metrics["mae"],
+            "valid_occupancy_accuracy": var_metrics["occupancy_accuracy"],
+            "valid_occupancy_f1": var_metrics["occupancy_f1"],
+            "valid_occupancy_threshold": var_threshold,
+            "valid_empty_threshold": var_empty_threshold_log,
+            "valid_peak_threshold": var_peak_threshold_log,
+            "valid_accuracy_smoothed": var_ema_accuracy,
+            "valid_balanced_accuracy_smoothed": var_ema_balanced,
+            "valid_mae_smoothed": var_ema_mae,
+            "valid_occupancy_accuracy_smoothed": var_ema_occ_acc,
+            "valid_occupancy_f1_smoothed": var_ema_occ_f1,
+            "valid_occupancy_threshold_smoothed": var_ema_threshold,
+            "valid_empty_threshold_smoothed": var_ema_empty_threshold,
+            "valid_peak_threshold_smoothed": var_ema_peak_threshold,
+            "learning_rate": optimizer.param_groups[0]["lr"],
+        })
+        print(f"Epoch {var_epoch}/{var_epochs} - %.3fs" % (time.time() - var_time_e0),
+              f"- Loss {var_train_loss_mean:.6f}",
+              f"- ValidLoss {var_valid_loss:.6f}",
+              "- Valid Acc {:.4f}".format(var_metrics["accuracy"]),
+              "- Valid Bal {:.4f}".format(var_metrics["balanced_accuracy"]),
+              "- Valid MAE {:.4f}".format(var_metrics["mae"]),
+              f"- Thr {var_threshold:.2f}",
+              f"- EmptyThr {var_empty_threshold_log:.3f}",
+              f"- PeakThr {var_peak_threshold_log:.4f}")
+        #
+        # append the epoch to the history and rewrite the curves, so the run can be watched live
+        var_history["epoch"].append(var_epoch)
+        var_history["train_loss"].append(var_train_loss_mean)
+        var_history["valid_loss"].append(var_valid_loss)
+        var_history["train_kd"].append(var_train_kd_mean)
+        var_history["valid_kd"].append(var_valid_kd_value)
+        var_history["valid_accuracy"].append(var_metrics["accuracy"])
+        var_history["valid_accuracy_smoothed"].append(var_ema_accuracy)
+        var_history["valid_balanced_accuracy"].append(var_metrics["balanced_accuracy"])
+        var_history["valid_balanced_accuracy_smoothed"].append(var_ema_balanced)
+        var_history["valid_mae"].append(var_metrics["mae"])
+        var_history["valid_mae_smoothed"].append(var_ema_mae)
+        var_history["valid_occupancy_accuracy"].append(var_metrics["occupancy_accuracy"])
+        var_history["valid_occupancy_accuracy_smoothed"].append(var_ema_occ_acc)
+        var_history["valid_occupancy_f1"].append(var_metrics["occupancy_f1"])
+        var_history["valid_occupancy_f1_smoothed"].append(var_ema_occ_f1)
+        var_history["valid_occupancy_threshold"].append(var_threshold)
+        var_history["valid_occupancy_threshold_smoothed"].append(var_ema_threshold)
+        var_history["valid_empty_threshold"].append(var_empty_threshold_log)
+        var_history["valid_empty_threshold_smoothed"].append(var_ema_empty_threshold)
+        var_history["valid_peak_threshold"].append(var_peak_threshold_log)
+        var_history["valid_peak_threshold_smoothed"].append(var_ema_peak_threshold)
+        var_history["learning_rate"].append(optimizer.param_groups[0]["lr"])
+        plot_training_curves(var_history, var_save_dir, var_tag)
+        if (var_ema_balanced > var_best_score
+                or (var_ema_balanced == var_best_score and var_ema_mae < var_best_mae)):
+            var_best_score = var_ema_balanced
+            var_best_mae = var_ema_mae
+            var_best_weight = copy.deepcopy(model.state_dict())
+            var_epoch_saved = var_epoch
+            var_counter = 0
+        else:
+            var_counter += 1
+        if var_counter >= patience:
+            print(f"Early stopping triggered at epoch {var_epoch}")
+            break
+    if var_best_weight is None:
+        var_best_weight = copy.deepcopy(model.state_dict())
+    print(f"Epoch that the model was saved {var_epoch_saved}")
+    print(f"Best smoothed balanced count accuracy: {var_best_score:.6f}, smoothed count MAE: {var_best_mae:.6f}")
+    return var_best_weight
+
+
+
+def augment_csi(var_x):
+    """
+    [description]
+    : on-the-fly CSI augmentation shared by the WiMANS density trainer and the H-WILD localization
+      trainer. The encoder's LayerNorm removes a constant input scale, so the previous +0.1 noise was
+      negligible against amplitudes around 60 and the gain was largely cancelled. Scale the noise to
+      the signal and add a small temporal shift; keep the gain and channel dropout.
+    : var_x: tensor (batch, time, features)
+    : return: tensor, same shape
+    """
+    var_x = var_x + torch.randn_like(var_x) * (0.05 * var_x.detach().std())
+    var_scale = torch.rand(var_x.size(0), 1, device=var_x.device) * 0.2 + 0.9
+    var_x = var_x * var_scale.unsqueeze(-1)
+    var_shift = int(torch.randint(-var_x.size(1) // 20, var_x.size(1) // 20 + 1, (1,)).item())
+    if var_shift != 0:
+        var_x = torch.roll(var_x, var_shift, dims=1)
+        if var_shift > 0:
+            var_x[:, :var_shift] = 0
+        else:
+            var_x[:, var_shift:] = 0
+    var_x = var_x * torch.bernoulli(torch.ones_like(var_x) * 0.96)
+    return var_x
+
+
+
+
+
+
+def build_optimizer(var_parameters, var_preset):
+    """
+    [description]
+    : build the training optimizer for the density-map model from preset["nn"]["optimizer"], so Adam
+      and SGD can be compared from the config alone (e.g. --hp nn.optimizer=sgd). Both share the
+      preset learning rate and weight decay; SGD additionally honours preset["nn"]["momentum"]
+      (default 0.0, i.e. plain SGD).
+    : var_parameters: iterable of parameters handed to the optimizer
+    : var_preset: the preset dict
+    : return: torch.optim.Optimizer
+    """
+    var_nn = var_preset["nn"]
+    var_name = str(var_nn.get("optimizer", "adam")).lower()
+    if var_name == "adam":
+        return torch.optim.Adam(var_parameters,
+                                lr=var_nn["lr"],
+                                weight_decay=var_nn["weight_decay"])
+    if var_name == "sgd":
+        return torch.optim.SGD(var_parameters,
+                               lr=var_nn["lr"],
+                               weight_decay=var_nn["weight_decay"],
+                               momentum=var_nn.get("momentum", 0.0))
+    raise ValueError(f"unknown nn.optimizer {var_name!r}; expected 'adam' or 'sgd'")
+
+
+
+
+
+
+
+def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs, device,
+                patience=150, var_save_dir=None, var_tag="coord"):
+    """
+    [description]
+    : train the coordinate head with the Hungarian set loss (shared with SetLocalizer). The count uses
+      the same two-stage decision as the density head: an empty gate on the maximum objectness
+      probability, then the number of queries whose objectness clears the stage-2 threshold. Both
+      thresholds are resolved on the validation split each epoch (or pinned by
+      preset["density"]["eval_threshold"] / ["empty_threshold"]), smoothed with an EMA, and the epoch's
+      metric is computed with the smoothed values so a threshold re-fit on a small validation batch
+      cannot make model selection track its jitter. The checkpoint is selected on the EMA-smoothed
+      balanced count accuracy, so model selection tracks the reported locate-then-count rule.
+    : data_train_set / data_valid_set: TensorDataset of (CSI, positions (K,2) normalized, mask (K,))
+    : return: best state dict
+    """
+    from src.models.set_localization import hungarian_set_loss
+    from src.utils_density import (
+        _ema_update,
+        _finite_or_nan,
+        _plot_coord_curves,
+        coord_metrics,
+        resolve_coord_count_decision,
+        set_count_sampling_weights,
+    )
+    # Class balance, draw every count class equally often, without discarding data. To fix the empty-class imbalance.
+    if preset["density"].get("balance_empty_class", False):
+        var_sample_weights = set_count_sampling_weights(data_train_set)
+        var_sampler = torch.utils.data.WeightedRandomSampler(
+            torch.as_tensor(var_sample_weights, dtype=torch.double),
+            num_samples=len(data_train_set), replacement=True)
+        var_train_loader = torch.utils.data.DataLoader(
+            data_train_set, var_batch_size, sampler=var_sampler, pin_memory=True)
+    else:
+        var_train_loader = torch.utils.data.DataLoader(
+            data_train_set, var_batch_size, shuffle=True, pin_memory=True)
+    var_valid_loader = torch.utils.data.DataLoader(data_valid_set, len(data_valid_set))
+    var_scheduler = get_cosine_schedule_with_warmup(
+        optimizer,
+        num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
+        num_training_steps=var_epochs * len(var_train_loader),
+        min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
+    var_best_score, var_best_mae, var_best_weight, var_counter = -np.inf, np.inf, None, 0
+    var_ema_bal, var_ema_mae, var_ema_decay = None, None, 0.3
+    var_ema_threshold, var_ema_empty_threshold = None, None
+    var_history = {var_key: [] for var_key in ("epoch", "train_loss", "valid_bal", "valid_bal_smoothed",
+                                               "valid_mae", "valid_mae_smoothed", "valid_error_m",
+                                               "valid_threshold", "valid_threshold_smoothed",
+                                               "valid_empty_threshold", "valid_empty_threshold_smoothed")}
+    for var_epoch in range(var_epochs):
+        model.train()
+        var_loss_sum, var_batches = 0.0, 0
+        for var_batch in var_train_loader:
+            var_x, var_pos, var_mask = var_batch[0].to(device), var_batch[1].to(device), var_batch[2].to(device)
+            var_xy, var_obj = model(augment_csi(var_x))
+            var_loss = hungarian_set_loss(var_xy, var_obj, var_pos, var_mask)
+            optimizer.zero_grad()
+            var_loss.backward()
+            optimizer.step()
+            var_scheduler.step()
+            var_loss_sum += float(var_loss.detach())
+            var_batches += 1
+        var_train_loss = var_loss_sum / max(1, var_batches)
+        model.eval()
+        with torch.no_grad():
+            var_batch = next(iter(var_valid_loader))
+            var_xy, var_obj = model(var_batch[0].to(device))
+        var_true_count = var_batch[2].sum(axis=1).round().numpy()
+        var_empty_threshold, var_threshold = resolve_coord_count_decision(
+            var_obj.cpu().numpy(), var_true_count)
+        # Smooth both thresholds: a threshold re-fit on a small validation batch every epoch jitters,
+        # and the metric that selects the checkpoint must not chase that jitter. The epoch's metric is
+        # computed with the smoothed values; the raw ones are still logged. _ema_update ignores the
+        # degenerate +-inf empty-gate values (no empty or no occupied frame in the split).
+        var_ema_threshold = _ema_update(var_ema_threshold, var_threshold, var_ema_decay)
+        var_ema_empty_threshold = _ema_update(
+            var_ema_empty_threshold, _finite_or_nan(var_empty_threshold), var_ema_decay)
+        var_metrics = coord_metrics(var_xy.cpu().numpy(), var_obj.cpu().numpy(),
+                                    var_batch[1].numpy(), var_batch[2].numpy(),
+                                    var_ema_threshold, var_ema_empty_threshold)
+        var_ema_bal = _ema_update(var_ema_bal, var_metrics["balanced_accuracy"], var_ema_decay)
+        var_ema_mae = _ema_update(var_ema_mae, var_metrics["mae"], var_ema_decay)
+        var_empty_threshold_log = _finite_or_nan(var_empty_threshold)
+        wandb.log({"epoch": var_epoch, "train_loss": var_train_loss,
+                   "valid_balanced_accuracy": var_metrics["balanced_accuracy"],
+                   "valid_balanced_accuracy_smoothed": var_ema_bal,
+                   "valid_mae": var_metrics["mae"], "valid_mae_smoothed": var_ema_mae,
+                   "valid_position_error_m": var_metrics["position_error_m"],
+                   "valid_objectness_threshold": var_threshold,
+                   "valid_objectness_threshold_smoothed": var_ema_threshold,
+                   "valid_empty_threshold": var_empty_threshold_log,
+                   "valid_empty_threshold_smoothed": var_ema_empty_threshold,
+                   "learning_rate": optimizer.param_groups[0]["lr"]})
+        print(f"Epoch {var_epoch}/{var_epochs} - Loss %.4f - Valid Bal %.4f - Valid MAE %.4f - "
+              "PosErr %.3f m - Thr %.2f (smooth %.2f) - EmptyThr %.3f (smooth %.3f)"
+              % (var_train_loss, var_metrics["balanced_accuracy"], var_metrics["mae"],
+                 var_metrics["position_error_m"], var_threshold, var_ema_threshold,
+                 var_empty_threshold_log, var_ema_empty_threshold))
+        var_history["epoch"].append(var_epoch)
+        var_history["train_loss"].append(var_train_loss)
+        var_history["valid_bal"].append(var_metrics["balanced_accuracy"])
+        var_history["valid_bal_smoothed"].append(var_ema_bal)
+        var_history["valid_mae"].append(var_metrics["mae"])
+        var_history["valid_mae_smoothed"].append(var_ema_mae)
+        var_history["valid_error_m"].append(var_metrics["position_error_m"])
+        var_history["valid_threshold"].append(var_threshold)
+        var_history["valid_threshold_smoothed"].append(var_ema_threshold)
+        var_history["valid_empty_threshold"].append(var_empty_threshold_log)
+        var_history["valid_empty_threshold_smoothed"].append(var_ema_empty_threshold)
+        _plot_coord_curves(var_history, var_save_dir, var_tag)
+        if (var_ema_bal > var_best_score
+                or (var_ema_bal == var_best_score and var_ema_mae < var_best_mae)):
+            var_best_score, var_best_mae = var_ema_bal, var_ema_mae
+            var_best_weight = copy.deepcopy(model.state_dict())
+            var_counter = 0
+        else:
+            var_counter += 1
+        if var_counter >= patience:
+            print(f"Early stopping triggered at epoch {var_epoch}")
+            break
+    if var_best_weight is None:
+        var_best_weight = copy.deepcopy(model.state_dict())
+    print(f"Best smoothed balanced count accuracy: {var_best_score:.6f}, smoothed count MAE: {var_best_mae:.6f}")
+    return var_best_weight
+
+def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs,
+                        device, var_span_bank, patience=60, var_save_dir=None, var_tag="training"):
+    """
+    [description]
+    : train the set localizer. The objective is the Hungarian set loss; model selection tracks the
+      EMA-smoothed validation set error in meters at a fixed objectness threshold of 0.5.
+    : data_train_set / data_valid_set: TensorDataset of (CSI window, positions, mask, room index)
+    : return: (best state dict, history dict)
+    """
+    var_train_loader = DataLoader(data_train_set, var_batch_size, shuffle=True, pin_memory=True)
+    var_valid_loader = DataLoader(data_valid_set, len(data_valid_set))
+    var_scheduler = get_cosine_schedule_with_warmup(
+        optimizer,
+        num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
+        num_training_steps=var_epochs * len(var_train_loader),
+        min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
+    var_history = {var_key: [] for var_key in (
+        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed", "learning_rate")}
+    var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
+    var_ema_error, var_ema_decay = None, 0.3
+    for var_epoch in range(var_epochs):
+        var_time = time.time()
+        model.train()
+        var_loss_sum, var_batches = 0.0, 0
+        for var_batch in var_train_loader:
+            var_x = augment_csi(var_batch[0].to(device))
+            var_pos, var_mask = var_batch[1].to(device), var_batch[2].to(device)
+            var_xy, var_obj = model(var_x)
+            var_loss = hungarian_set_loss(var_xy, var_obj, var_pos, var_mask)
+            # Never apply a non-finite loss or gradient: one NaN step corrupts every weight and the
+            # run cannot recover. Skip the batch instead.
+            if torch.isfinite(var_loss):
+                optimizer.zero_grad()
+                var_loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                var_grad_ok = all(torch.isfinite(var_param.grad).all()
+                                  for var_param in model.parameters() if var_param.grad is not None)
+                if var_grad_ok:
+                    optimizer.step()
+                    var_scheduler.step()
+                    var_loss_sum += float(var_loss.detach())
+                    var_batches += 1
+                else:
+                    optimizer.zero_grad(set_to_none=True)
+        var_train_loss = var_loss_sum / max(1, var_batches)
+        model.eval()
+        with torch.no_grad():
+            var_valid_batch = next(iter(var_valid_loader))
+            var_valid_xy, var_valid_obj = model(var_valid_batch[0].to(device))
+            var_valid_loss = float(hungarian_set_loss(
+                var_valid_xy, var_valid_obj, var_valid_batch[1].to(device),
+                var_valid_batch[2].to(device)).detach())
+        var_span = var_span_bank[var_valid_batch[3]].numpy()
+        var_metrics = set_localization_metrics(
+            select_sets(var_valid_xy, var_valid_obj, 0.5),
+            _true_sets(var_valid_batch[1], var_valid_batch[2]), var_span)
+        var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
+                         else var_ema_decay * var_metrics["mean_error_m"] + (1 - var_ema_decay) * var_ema_error)
+        wandb.log({"epoch": var_epoch, "train_loss": var_train_loss, "valid_loss": var_valid_loss,
+                   "valid_error_m": var_metrics["mean_error_m"],
+                   "valid_error_m_smoothed": var_ema_error,
+                   "valid_count_mae": var_metrics["count_mae"],
+                   "valid_detection_f1": var_metrics["detection_f1"],
+                   "learning_rate": optimizer.param_groups[0]["lr"]})
+        print(f"Epoch {var_epoch}/{var_epochs} - {time.time() - var_time:.2f}s",
+              f"- Loss {var_train_loss:.6f}", 
+              f"- ValidLoss {var_valid_loss:.6f}",
+              "- ValidErr {:.4f} m".format(var_metrics["mean_error_m"]),
+              "- CntMAE {:.3f}".format(var_metrics["count_mae"]),
+              "- DetF1 {:.3f}".format(var_metrics["detection_f1"]), 
+              f"- Smooth {var_ema_error:.4f} m")
+        for var_key, var_value in (("epoch", var_epoch), ("train_loss", var_train_loss),
+                                   ("valid_loss", var_valid_loss),
+                                   ("valid_error_m", var_metrics["mean_error_m"]),
+                                   ("valid_error_m_smoothed", var_ema_error),
+                                   ("learning_rate", optimizer.param_groups[0]["lr"])):
+            var_history[var_key].append(var_value)
+        if var_save_dir is not None:
+            _plot_curves(var_history, var_save_dir, var_tag)
+        if var_ema_error < var_best_score:
+            var_best_score, var_best_weight, var_epoch_saved, var_counter = \
+                var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
+        else:
+            var_counter += 1
+        if var_counter >= patience:
+            print(f"Early stopping triggered at epoch {var_epoch}")
+            break
+    if var_best_weight is None:
+        var_best_weight = copy.deepcopy(model.state_dict())
+    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
+    return var_best_weight, var_history

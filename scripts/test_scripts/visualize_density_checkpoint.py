@@ -32,7 +32,7 @@ import torch
 
 from configs.preset import preset
 from src.data.load_data import load_data_x, load_data_y, encode_occupancy_y
-from src.models.density_map import (
+from src.utils_density import (
     load_density_checkpoint, build_kernels, peak_normalized_kernels, render_density_targets,
     sample_location_occupancy, density_map_maxima, resolve_count_decision, visualize_density_map,
 )

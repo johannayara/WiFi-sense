@@ -29,8 +29,6 @@
                 through the input scale. The loaders keep the raw array reachable (load_data_x_raw /
                 load_wimans_room_x_raw) so a caller can split first and fit on the training groups.
 """
-#
-##
 import os
 
 import numpy as np
@@ -38,10 +36,10 @@ import numpy as np
 from configs.preset import preset
 
 #
-##
-## The std floor keeps a near-static subcarrier from amplifying its own noise into a large feature.
+#
+# The std floor keeps a near-static subcarrier from amplifying its own noise into a large feature.
 _EPS = 1e-6
-## Rows per accumulation block: bounds the transient (block, time, feature) temporaries.
+# Rows per accumulation block: bounds the transient (block, time, feature) temporaries.
 _CHUNK = 64
 
 
@@ -53,12 +51,9 @@ def resolve_preprocess_config(var_config=None):
     : var_config: optional dict, per-call override (takes precedence over the preset)
     : return: dict with the boolean keys static_removal, temporal_zscore, per_room_zscore
     """
-    #
-    ##
     var_resolved = dict(preset.get("data", {}).get("preprocess", {}))
     if var_config:
         var_resolved.update(var_config)
-    #
     var_env = os.environ.get("AMAR_CSI_PREPROCESS")
     if var_env is not None:
         var_tokens = {var_token.strip().lower() for var_token in var_env.split(",") if var_token.strip()}
@@ -68,7 +63,6 @@ def resolve_preprocess_config(var_config=None):
             var_resolved.update(static_removal="static" in var_tokens,
                                 temporal_zscore="temporal" in var_tokens,
                                 per_room_zscore="zscore" in var_tokens)
-    #
     return {var_key: bool(var_resolved.get(var_key, False))
             for var_key in ("static_removal", "temporal_zscore", "per_room_zscore")}
 
@@ -81,7 +75,6 @@ def pad_mask(var_lengths, var_total_length):
     : var_total_length: padded length preset["data"]["length"]
     : return: bool array (N, var_total_length)
     """
-    #
     var_lengths = np.asarray(var_lengths, dtype=np.int64)
     var_mask = np.zeros((len(var_lengths), var_total_length), dtype=bool)
     for var_idx, var_length in enumerate(var_lengths):
@@ -100,13 +93,11 @@ def _masked_mean_std(var_x, var_mask):
     : var_mask: bool array (N, time)
     : return: (mean (N, feature) float64, std (N, feature) float64)
     """
-    #
-    var_num, var_time, var_feat = var_x.shape
+    var_num, _var_time, var_feat = var_x.shape
     var_mask_float = var_mask.astype(np.float32)
     var_counts = np.maximum(var_mask_float.sum(axis=1), 1.0)
     var_mean = np.empty((var_num, var_feat), dtype=np.float64)
     var_std = np.empty((var_num, var_feat), dtype=np.float64)
-    #
     for var_start in range(0, var_num, _CHUNK):
         var_stop = min(var_start + _CHUNK, var_num)
         var_x_block = var_x[var_start:var_stop]
@@ -116,7 +107,6 @@ def _masked_mean_std(var_x, var_mask):
         var_center = var_x_block - var_mean[var_start:var_stop][:, None, :]
         var_std[var_start:var_stop] = np.sqrt(
             np.maximum((var_center * var_center * var_mask_block).sum(axis=1) / var_count_block, 0.0))
-    #
     return var_mean, var_std
 
 
@@ -132,8 +122,6 @@ class RoomStatsAccumulator:
     """
 
     def __init__(self):
-        #
-        ##
         self._counts = None
         self._sum = None
         self._sum_ex2 = None
@@ -145,8 +133,6 @@ class RoomStatsAccumulator:
         : var_x: float32 array (rows, time, ...) as the loaders return it
         : var_lengths: array (rows,) of the original frame counts
         """
-        #
-        ##
         if len(var_x) == 0:
             return
         var_time = var_x.shape[1]
@@ -154,8 +140,8 @@ class RoomStatsAccumulator:
         var_mask = pad_mask(var_lengths, var_time)
         var_mean, var_std = _masked_mean_std(var_flat, var_mask)
         var_counts = np.maximum(var_mask.sum(axis=1).astype(np.float64), 1.0)
-        ## E[x^2] from the per-row std and mean keeps arbitrary-length blocks additive without
-        ## keeping any row resident: only three (feature,) vectors are carried across updates
+        # E[x^2] from the per-row std and mean keeps arbitrary-length blocks additive without
+        # keeping any row resident: only three (feature,) vectors are carried across updates
         var_sum = (var_mean * var_counts[:, None]).sum(axis=0)
         var_sum_ex2 = ((var_std ** 2 + var_mean ** 2) * var_counts[:, None]).sum(axis=0)
         if self._counts is None:
@@ -174,8 +160,6 @@ class RoomStatsAccumulator:
         [description]
         : the room statistic as float32 (mean, std) vectors, one entry per feature.
         """
-        #
-        ##
         if self._counts is None:
             raise ValueError("no rows were added to the room statistics; fitting an empty set would "
                              "leave the input unscaled")
@@ -192,8 +176,6 @@ class RoomStatsAccumulator:
         : var_other: RoomStatsAccumulator, or any of its attributes as (counts, sum, sum_ex2)
         : return: self, for chaining
         """
-        #
-        ##
         if not isinstance(var_other, RoomStatsAccumulator):
             raise TypeError(f"merge expects a RoomStatsAccumulator; got {type(var_other).__name__}")
         if var_other._counts is None:
@@ -224,7 +206,6 @@ def fit_room_stats(var_x, var_lengths):
     : var_lengths: array (rows,) of the original frame counts
     : return: (mean (feature,) float32, std (feature,) float32)
     """
-    #
     var_stats = RoomStatsAccumulator()
     var_stats.update(var_x, var_lengths)
     return var_stats.finish()
@@ -237,7 +218,6 @@ def _flatten_by_feature(var_x, var_lengths, var_feature_count):
       statistic. A mismatch is raised rather than broadcast, because a statistic of the wrong width
       would silently scale a subset of the features.
     """
-    #
     var_time = var_x.shape[1]
     var_flat = np.ascontiguousarray(var_x.reshape(len(var_x), var_time, -1), dtype=np.float32)
     if var_flat.shape[2] != var_feature_count:
@@ -259,7 +239,6 @@ def preprocess_index_split(var_x, var_lengths, var_train_idx, var_test_idx, var_
     : var_config: optional preprocess override, as preprocess_csi
     : return: (X_train, X_test), preprocessed
     """
-    #
     var_cfg = resolve_preprocess_config(var_config)
     var_room_stats = None
     if var_cfg["per_room_zscore"]:
@@ -285,16 +264,13 @@ def preprocess_csi(var_x, var_lengths, var_config=None, var_room_stats=None):
       callers split after loading and such a fit would include the validation/test rows.
     : return: float32 array, preprocessed
     """
-    #
     var_cfg = resolve_preprocess_config(var_config)
     if not any(var_cfg.values()) or var_x.size == 0:
         return var_x
-    #
     var_mask = pad_mask(var_lengths, var_x.shape[1])
-    var_mask_float = var_mask.astype(np.float32)
     var_flat = var_x.reshape(len(var_x), var_x.shape[1], -1)
     #
-    ## -------------------------------------- per-room z-score -------------------------------------- ##
+    # -------------------------------------- per-room z-score -------------------------------------- #
     #
     if var_cfg["per_room_zscore"]:
         if var_room_stats is None:
@@ -312,10 +288,9 @@ def preprocess_csi(var_x, var_lengths, var_config=None, var_room_stats=None):
             var_flat[var_start:var_stop] = np.where(var_block_mask, var_centered, 0.0)
     else:
         var_flat = np.ascontiguousarray(var_flat, dtype=np.float32)
-    #
     var_num = len(var_flat)
     #
-    ## --------------------------- per-sample static removal / z-score ------------------------------ ##
+    # --------------------------- per-sample static removal / z-score ------------------------------ #
     #
     if var_cfg["temporal_zscore"] or var_cfg["static_removal"]:
         var_mean, var_std = _masked_mean_std(var_flat, var_mask)
@@ -327,5 +302,4 @@ def preprocess_csi(var_x, var_lengths, var_config=None, var_room_stats=None):
             if var_scale is not None:
                 var_centered = var_centered / var_scale[var_start:var_stop][:, None, :]
             var_flat[var_start:var_stop] = np.where(var_block_mask, var_centered, 0.0)
-    #
     return var_flat

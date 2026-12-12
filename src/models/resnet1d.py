@@ -14,13 +14,8 @@
                   - global average pool -> linear head
               
 """
-#
-##
 
-import torch.nn as nn
-
-#
-##
+from torch import nn
 
 
 class BasicBlock1D(nn.Module):
@@ -31,10 +26,7 @@ class BasicBlock1D(nn.Module):
     : var_in_channels / var_out_channels: the shortcut is a 1-tap convolution that maps the input to
       var_out_channels, which is what makes the element-wise addition legal.
     """
-    #
-    ##
     def __init__(self, var_in_channels, var_out_channels, var_kernel_size=3):
-        #
         super().__init__()
         var_pad = var_kernel_size // 2
         self.layer_conv_1 = nn.Conv1d(var_in_channels, var_out_channels, var_kernel_size,
@@ -47,10 +39,7 @@ class BasicBlock1D(nn.Module):
         self.layer_shortcut_norm = nn.BatchNorm1d(var_out_channels)
         self.layer_act = nn.ReLU(inplace=True)
 
-    #
-    ##
     def forward(self, var_input):
-        #
         var_main = self.layer_act(self.layer_norm_1(self.layer_conv_1(var_input)))
         var_main = self.layer_norm_2(self.layer_conv_2(var_main))
         var_skip = self.layer_shortcut_norm(self.layer_shortcut(var_input))
@@ -67,11 +56,8 @@ class ResNet1D(nn.Module):
     : var_channels / var_stem_channels / var_stem_kernel: the paper's 128 channels and 7-tap stem
     : var_embedding_dim: width of the pooled feature the head consumes
     """
-    #
-    ##
     def __init__(self, var_num_features, var_num_blocks=(1, 1, 1, 1), var_channels=128,
                  var_stem_channels=128, var_stem_kernel=7, var_embedding_dim=128):
-        #
         super().__init__()
         var_stem_pad = var_stem_kernel // 2
         self.layer_stem = nn.Conv1d(var_num_features, var_stem_channels, var_stem_kernel,
@@ -79,7 +65,6 @@ class ResNet1D(nn.Module):
         self.layer_stem_norm = nn.BatchNorm1d(var_stem_channels)
         self.layer_pool = nn.MaxPool1d(2)
         self.layer_act = nn.ReLU(inplace=True)
-        #
         var_blocks, var_in = [], var_stem_channels
         for var_count in var_num_blocks:
             for _ in range(var_count):
@@ -90,10 +75,7 @@ class ResNet1D(nn.Module):
         self.layer_proj = (nn.Linear(var_in, var_embedding_dim) if var_in != var_embedding_dim
                            else nn.Identity())
 
-    #
-    ##
     def forward(self, var_input):
-        #
         var_x = var_input.transpose(1, 2)                       # (batch, features, time)
         var_x = self.layer_act(self.layer_stem_norm(self.layer_stem(var_x)))
         var_x = self.layer_pool(var_x)
@@ -112,11 +94,8 @@ class ResNet1DLocalizer(nn.Module):
       --backbone name to this class. Its own head is paired with the ResNet1D backbone.
     : var_x_shape: (time, features) of one CSI window
     """
-    #
-    ##
     def __init__(self, var_x_shape, var_num_blocks=(1, 1, 1, 1), var_channels=128,
                  var_embedding_dim=128, var_hidden_dim=128, var_dropout=0.2):
-        #
         super().__init__()
         self.backbone = ResNet1D(var_num_features=var_x_shape[-1], var_num_blocks=var_num_blocks,
                                  var_channels=var_channels, var_embedding_dim=var_embedding_dim)
@@ -126,8 +105,5 @@ class ResNet1DLocalizer(nn.Module):
             nn.Dropout(var_dropout),
             nn.Linear(var_hidden_dim, 2))
 
-    #
-    ##
     def forward(self, var_input):
-        #
         return self.head(self.backbone(var_input))

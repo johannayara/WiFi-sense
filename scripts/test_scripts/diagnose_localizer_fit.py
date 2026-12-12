@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
 
 from configs.preset import preset
 from src.data.unified_rooms import load_wimans_room_targets, wimans_room_names
-from src.models.density_map import get_cosine_schedule_with_warmup
+from src.train import get_cosine_schedule_with_warmup
 from src.models.room_localization import localizer_class
 from src.utils import select_device
 

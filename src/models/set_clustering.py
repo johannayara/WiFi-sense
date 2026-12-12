@@ -27,8 +27,6 @@
                 This runs on a model that is already in memory (the few-shot runner calls it on its
                 frozen teacher and its fine-tuned student); it is not a checkpoint loader.
 """
-#
-##
 
 import os
 
@@ -39,20 +37,17 @@ from scipy.optimize import linear_sum_assignment
 from sklearn.cluster import KMeans
 from sklearn.manifold import TSNE
 
-#
-##
-
-## Cap on the points the t-SNE sees: it is O(n^2) in memory and the figure cannot show more anyway.
+# Cap on the points the t-SNE sees: it is O(n^2) in memory and the figure cannot show more anyway.
 MAX_TSNE_POINTS = 600
-## Cap on the per-cluster attention panels.
+# Cap on the per-cluster attention panels.
 MAX_ATTENTION_PANELS = 6
-## Cap on the number of embedding clusters, whatever the activity count.
+# Cap on the number of embedding clusters, whatever the activity count.
 MAX_CLUSTERS = 10
-## The attention profile is resampled onto this many relative positions, so the profiles of two models
-## whose backbones emit a different number of memory tokens (NTU-Fi HAR 500 packets vs WiMANS 3000)
-## are on one x-axis.
+# The attention profile is resampled onto this many relative positions, so the profiles of two models
+# whose backbones emit a different number of memory tokens (NTU-Fi HAR 500 packets vs WiMANS 3000)
+# are on one x-axis.
 NUM_ATTENTION_BINS = 64
-## Frames probed to measure how much of a window is leading zero padding.
+# Frames probed to measure how much of a window is leading zero padding.
 NUM_PADDING_PROBES = 32
 
 
@@ -66,8 +61,6 @@ def match_samples_to_slots(var_logits, var_y):
     : return: (var_slot (N,) int64 model-slot index per sample, -1 = no occupant matched,
       var_activity (N,) int64 index into the activity names of the matched target, -1 = none)
     """
-    #
-    ##
     var_num_classes = var_logits.shape[-1]
     var_no_object = var_num_classes - 1
     var_log_prob = torch.log_softmax(torch.from_numpy(var_logits), dim=-1).numpy()
@@ -75,14 +68,14 @@ def match_samples_to_slots(var_logits, var_y):
     var_slot = np.full(len(var_logits), -1, dtype=np.int64)
     var_activity = np.full(len(var_logits), -1, dtype=np.int64)
     for var_i in range(len(var_logits)):
-        ## cost[i, j] = -log P(model slot i predicts the class of target slot j)
+        # cost[i, j] = -log P(model slot i predicts the class of target slot j)
         var_cost = -var_log_prob[var_i][:, var_target_class[var_i]]
         var_rows, var_cols = linear_sum_assignment(var_cost)
         var_real = [(int(var_r), int(var_c)) for var_r, var_c in zip(var_rows, var_cols)
                     if var_target_class[var_i, var_c] != var_no_object]
         if var_real:
-            ## a single-occupant frame has one real target and so one group; a multi-occupant frame is
-            ## grouped by the slot its first real target was matched to
+            # a single-occupant frame has one real target and so one group; a multi-occupant frame is
+            # grouped by the slot its first real target was matched to
             var_slot[var_i], var_activity[var_i] = var_real[0][0], var_target_class[var_i, var_real[0][1]]
     return var_slot, var_activity
 
@@ -96,16 +89,14 @@ def forward_with_evidence(var_model, var_x, var_index=None, var_batch_size=32, v
     : var_x: (N, time, features) float32 the model consumes; var_index selects rows of it
     : return: (var_logits (n, Q, C), var_embed (n, Q, d_model), var_attn (n, nhead, Q, num_tokens))
     """
-    #
-    ##
     var_device = var_device or next(var_model.parameters()).device
     var_ids = np.arange(len(var_x)) if var_index is None else np.asarray(var_index)
     var_logits, var_embed, var_attn = [], [], []
     var_model.eval()
     with torch.no_grad():
         for var_start in range(0, len(var_ids), var_batch_size):
-            ## index the pool per batch rather than copying the selected frames up front: the union
-            ## pool is several GB and its query slice is 80% of it
+            # index the pool per batch rather than copying the selected frames up front: the union
+            # pool is several GB and its query slice is 80% of it
             var_batch = var_x[var_ids[var_start:var_start + var_batch_size]]
             var_xb = torch.from_numpy(np.ascontiguousarray(var_batch)).to(var_device)
             if var_model.var_sequence_backbone:
@@ -128,8 +119,6 @@ def matched_slot_points(var_model, var_x, var_y, var_index=None, var_batch_size=
       collect them across environments and colour one t-SNE by room / split / occupancy as well.
     : return: (points (n, d), activity (n,), slot (n,), matched (n,)) for the matched samples only
     """
-    #
-    ##
     var_ids = np.arange(len(var_x)) if var_index is None else np.asarray(var_index)
     var_logits, var_embed, _ = forward_with_evidence(
         var_model, var_x, var_index=var_ids, var_batch_size=var_batch_size, var_device=var_device)
@@ -146,8 +135,6 @@ def resample_attention(var_attn, var_num_bins=NUM_ATTENTION_BINS):
     : (nhead, num_tokens) attention of one query -> (nhead, var_num_bins), interpolated onto relative
       positions 0..1 and renormalized, so profiles from backbones with different token counts compare.
     """
-    #
-    ##
     var_src = np.linspace(0.0, 1.0, var_attn.shape[-1])
     var_dst = np.linspace(0.0, 1.0, var_num_bins)
     var_out = np.stack([np.interp(var_dst, var_src, var_row) for var_row in var_attn])
@@ -160,8 +147,6 @@ def per_sample_padding_fraction(var_x, var_ids):
     : how much of each window is leading zero padding.
     : return: (len(var_ids),) float array in [0, 1)
     """
-    #
-    ##
     var_ids = np.asarray(var_ids)
     if len(var_ids) == 0:
         return np.zeros(0, dtype=np.float32)
@@ -178,8 +163,6 @@ def leading_padding_fraction(var_x, var_ids, var_max_probe=NUM_PADDING_PROBES):
       per_sample_padding_fraction).
     : return: float in [0, 1)
     """
-    #
-    ##
     var_fracs = per_sample_padding_fraction(var_x, np.asarray(var_ids)[:var_max_probe])
     return float(var_fracs.mean()) if len(var_fracs) else 0.0
 
@@ -193,8 +176,6 @@ def cluster_embeddings(var_points, var_num_clusters, var_seed=39):
       separates the activities.
     : return: (var_labels (n,), var_num_clusters actually used)
     """
-    #
-    ##
     var_k = int(max(1, min(var_num_clusters, len(var_points))))
     if var_k == 1:
         return np.zeros(len(var_points), dtype=np.int64), 1
@@ -221,8 +202,6 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
     : var_num_clusters: KMeans k (default: the number of activities present, capped at MAX_CLUSTERS)
     : return: dict, the slot and cluster summaries for the run record
     """
-    #
-    ##
     var_ids = np.arange(len(var_x)) if var_index is None else np.asarray(var_index)
     var_logits, var_embed, var_attn = forward_with_evidence(
         var_model, var_x, var_index=var_ids, var_batch_size=var_batch_size, var_device=var_device)
@@ -236,14 +215,14 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
         var_counts = np.bincount(var_activity[var_members], minlength=len(var_class_names))
         var_pred = np.bincount(var_predicted[var_members, var_s], minlength=var_no_object + 1)
         var_summary["slots"][str(var_s)] = {
-            "samples": int(len(var_members)),
+            "samples": len(var_members),
             "top_activity": var_class_names[int(var_counts.argmax())],
             "purity": float(var_counts.max() / max(1, var_counts.sum())),
             "predicted_class": (var_class_names[int(var_pred.argmax())]
                                 if var_pred.argmax() < var_no_object else "no-object"),
         }
     #
-    ## ---------------------- the grouping the representation itself forms --------------------------
+    # ---------------------- the grouping the representation itself forms --------------------------
     var_matched = np.where(var_slot >= 0)[0]
     var_points = (var_embed[var_matched, var_slot[var_matched]] if len(var_matched) else
                   np.zeros((0, var_embed.shape[-1]), dtype=np.float32))
@@ -255,14 +234,14 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
         var_members = var_acts_matched[var_labels == var_c]
         var_counts = np.bincount(var_members, minlength=len(var_class_names))
         var_summary["clusters"][str(var_c)] = {
-            "samples": int(len(var_members)),
+            "samples": len(var_members),
             "top_activity": var_class_names[int(var_counts.argmax())],
             "purity": float(var_counts.max() / max(1, var_counts.sum())),
             "activities": {var_class_names[var_a]: int(var_n) for var_a, var_n in
                            enumerate(var_counts) if var_n},
         }
     #
-    ## --------------------------------------- figure ----------------------------------------------
+    # --------------------------------------- figure ----------------------------------------------
     var_attn_clusters = list(range(var_k))[:MAX_ATTENTION_PANELS]
     var_num_panels = 4 + len(var_attn_clusters)
     var_ncols = 3
@@ -272,7 +251,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
     var_cells = [var_grid[var_r, var_c] for var_r in range(var_nrows) for var_c in range(var_ncols)]
     var_padding = leading_padding_fraction(var_x, var_ids)
     #
-    ## ---- panels 1/2: the samples in the embedding of the slot they were matched to ----------------
+    # ---- panels 1/2: the samples in the embedding of the slot they were matched to ----------------
     var_ax_activity, var_ax_cluster = fig.add_subplot(var_cells[0]), fig.add_subplot(var_cells[1])
     if len(var_matched) >= 10:
         var_rng = np.random.RandomState(var_seed)
@@ -281,7 +260,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
         var_perplexity = max(5.0, min(30.0, (len(var_show) - 1) / 3.0))
         var_tsne = TSNE(n_components=2, perplexity=var_perplexity, random_state=var_seed, init="pca",
                         learning_rate="auto", n_jobs=-1).fit_transform(var_points[var_show])
-        ## panel 1: coloured by the activity the frame actually holds, so the visual groups can be read
+        # panel 1: coloured by the activity the frame actually holds, so the visual groups can be read
         var_cmap_act = plt.get_cmap("tab20", max(len(var_present), 1))
         for var_i, var_a in enumerate(var_present):
             var_mask = var_acts_matched[var_show] == var_a
@@ -290,7 +269,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
                                     label=f"{var_class_names[var_a]} (n={int(var_mask.sum())})")
         var_ax_activity.legend(fontsize=7, loc="best", ncol=2, markerscale=1.3)
         var_ax_activity.set_title(f"{var_model_name}: query embeddings, coloured by true activity")
-        ## panel 2: the same points by embedding cluster, each cluster named by the activity it holds
+        # panel 2: the same points by embedding cluster, each cluster named by the activity it holds
         var_cmap_cl = plt.get_cmap("tab10", max(var_k, 1))
         for var_c in range(var_k):
             var_mask = var_labels[var_show] == var_c
@@ -302,7 +281,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
                                     (float(var_tsne[var_mask, 0].mean()),
                                      float(var_tsne[var_mask, 1].mean())),
                                     fontsize=8, weight="bold", ha="center", va="center",
-                                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="0.6", alpha=0.8))
+                                    bbox={"boxstyle": "round,pad=0.25", "fc": "white", "ec": "0.6", "alpha": 0.8})
         var_ax_cluster.set_title("same points, KMeans over the Hungarian-matched slot embeddings "
                                  "(labelled with what it holds)")
     else:
@@ -310,7 +289,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
             var_ax.text(0.5, 0.5, f"too few matched samples ({len(var_matched)})", ha="center",
                         va="center")
     #
-    ## ---- panel 3: which activity each cluster holds ---------------------------------------------
+    # ---- panel 3: which activity each cluster holds ---------------------------------------------
     var_ax_cl_map = fig.add_subplot(var_cells[2])
     var_cl_table = np.zeros((max(var_k, 1), len(var_class_names)))
     for var_c in range(var_k):
@@ -330,7 +309,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
                                    va="center", fontsize=6)
     var_ax_cl_map.set_title("KMeans clusters (of matched-slot embeddings) vs true activity (counts)")
     #
-    ## ---- panel 4: which activity the head's slots hold -------------------------------------------
+    # ---- panel 4: which activity the head's slots hold -------------------------------------------
     var_ax_map = fig.add_subplot(var_cells[3])
     var_table = np.zeros((max(len(var_used), 1), len(var_class_names)))
     for var_i, var_s in enumerate(var_used):
@@ -348,7 +327,7 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
     var_ax_map.set_title(f"the head's slots vs true activity "
                          f"({len(var_used)} slot(s) used for {len(var_present)} activities)")
     #
-    ## ---- remaining panels: what each cluster's attention heads read ------------------------------
+    # ---- remaining panels: what each cluster's attention heads read ------------------------------
     var_axis_x = np.linspace(0, 1, NUM_ATTENTION_BINS)
     for var_i, var_c in enumerate(var_attn_clusters):
         var_ax = fig.add_subplot(var_cells[4 + var_i])
@@ -379,10 +358,9 @@ def visualize_query_clustering(var_model, var_x, var_y, var_class_names, save_pa
     os.makedirs(save_path, exist_ok=True)
     fig.savefig(os.path.join(save_path, f"clustering_{var_model_name}.png"), dpi=140)
     plt.close(fig)
-    #
     var_summary["slots_used"] = var_used
     var_summary["num_clusters"] = int(var_k)
-    var_summary["matched_samples"] = int(len(var_matched))
+    var_summary["matched_samples"] = len(var_matched)
     var_summary["unmatched_samples"] = int(len(var_slot) - len(var_matched))
     var_summary["leading_padding_fraction"] = var_padding
     return var_summary
@@ -398,8 +376,6 @@ def _knn_purity(var_points, var_labels, var_k=10):
       judged without knowing the label frequencies.
     : return: (purity, chance)
     """
-    #
-    ##
     var_x = np.asarray(var_points, dtype=np.float64)
     var_labels = np.asarray(var_labels)
     var_n = len(var_x)
@@ -431,11 +407,9 @@ def visualize_query_tsne_metadata(var_points, var_activity, var_class_names, var
       continuous colour scale, every other field as categories
     : return: dict {field: {"knn_purity", "chance", "n_categories"}}
     """
-    #
-    ##
     var_points = np.asarray(var_points, dtype=np.float32)
     var_activity = np.asarray(var_activity)
-    var_summary = {"matched_samples": int(len(var_points))}
+    var_summary = {"matched_samples": len(var_points)}
     if len(var_points) < 10:
         var_summary["skipped"] = "fewer than 10 matched samples"
         return var_summary
@@ -449,7 +423,7 @@ def visualize_query_tsne_metadata(var_points, var_activity, var_class_names, var
     var_perplexity = max(5.0, min(30.0, (len(var_show) - 1) / 3.0))
     var_tsne = TSNE(n_components=2, perplexity=var_perplexity, random_state=var_seed, init="pca",
                     learning_rate="auto", n_jobs=-1).fit_transform(var_points[var_show])
-    ## activity first, then every metadata field the caller passed
+    # activity first, then every metadata field the caller passed
     var_fields = [("activity", var_activity)]
     var_fields += [(var_name, np.asarray(var_values)) for var_name, var_values in var_meta.items()]
     var_ncols = 3
@@ -462,7 +436,7 @@ def visualize_query_tsne_metadata(var_points, var_activity, var_class_names, var
         var_shown = var_values[var_show]
         var_purity, var_chance = _knn_purity(var_points[var_show], var_shown)
         var_summary[var_name] = {"knn_purity": var_purity, "chance": var_chance,
-                                 "n_categories": int(len(np.unique(var_values)))}
+                                 "n_categories": len(np.unique(var_values))}
         if var_name == "padding":
             var_sc = var_ax.scatter(var_tsne[:, 0], var_tsne[:, 1], c=var_shown.astype(np.float64),
                                     s=22, alpha=0.85, cmap="viridis")
@@ -486,7 +460,7 @@ def visualize_query_tsne_metadata(var_points, var_activity, var_class_names, var
                          f"kNN purity {var_purity:.2f} vs chance {var_chance:.2f}", fontsize=9)
         var_ax.set_xlabel("t-SNE 1")
         var_ax.set_ylabel("t-SNE 2")
-    ## summary panel: the numbers, so the figure stands alone
+    # summary panel: the numbers, so the figure stands alone
     var_ax_txt = fig.add_subplot(var_cells[len(var_fields)])
     var_ax_txt.axis("off")
     var_lines = [f"{var_model_name}: {len(var_points)} matched samples, "

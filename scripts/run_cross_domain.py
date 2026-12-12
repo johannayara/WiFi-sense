@@ -5,29 +5,40 @@
 #
 ##
 
-import random 
-from sklearn.model_selection import train_test_split
-import sys
 import os
+import random
+import sys
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from src.models import *
-from src.data.load_data import (load_data_y, encode_data_y, encode_occupancy_y,
-                                load_wimans_room_x, load_wimans_room_x_raw, wimans_room_names,
-                                wimans_room_source, accumulate_room_stats)
-from src.data.csi_preprocess import RoomStatsAccumulator, resolve_preprocess_config
-from src.data.activity_transfer import WIMANS_ACTIVITY_ALIASES
-from src.utils import *
-from src.data.unified_rooms import WIMANS_BOUNDS, load_wimans_room_targets, normalize_xy_meters
-from src.models.room_localization import (run_localization_cross_domain,
-                                          format_localization_result, localizer_class)
-from configs.preset import preset
-
-
 import time
-import json
-from datetime import datetime
 from pathlib import Path
+
+from configs.preset import preset
+from src.data.activity_transfer import WIMANS_ACTIVITY_ALIASES
+from src.data.csi_preprocess import RoomStatsAccumulator, resolve_preprocess_config
+from src.data.load_data import (
+    accumulate_room_stats,
+    encode_data_y,
+    encode_occupancy_y,
+    load_data_y,
+    load_wimans_room_x,
+    load_wimans_room_x_raw,
+    wimans_room_names,
+    wimans_room_source,
+)
+from src.data.unified_rooms import (
+    WIMANS_BOUNDS,
+    load_wimans_room_targets,
+    normalize_xy_meters,
+)
+from src.models import *
+from src.models.room_localization import (
+    format_localization_result,
+    localizer_class,
+    run_localization_cross_domain,
+)
+from src.utils import *
 
 #
 ## Models the cross-domain runner sends down the single-target (x, y) localizer path instead of the
@@ -41,7 +52,6 @@ def _model_room_names(var_model):
     [description]
     : the room keys a run should score on. "anywhere" is a localizer-only source, so it is kept only for the localizer path 
     """
-    #
     var_names = wimans_room_names()
     if var_model in LOCALIZER_MODELS:
         return var_names
@@ -222,7 +232,6 @@ def _standardize_windows(var_x):
       level so only the window's frequency-selective shape is left. Identical to the transform the
       few-shot runner applies, so the two protocols see the same input.
     """
-    #
     var_mu = var_x.mean(axis=(1, 2), keepdims=True)
     var_sd = var_x.std(axis=(1, 2), keepdims=True) + 1e-6
     return ((var_x - var_mu) / var_sd).astype(np.float32)
@@ -238,7 +247,6 @@ def _load_localizer_room(var_env, var_features, var_room_stats=None):
     : var_room_stats: (mean, std) of the per_room_zscore statistic, fitted by load_localizer_rooms on
       the TRAINING rooms only. A held-out room's own frames never enter it.
     """
-    #
     var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
                                             var_antennas=var_features,
                                             var_room_stats=var_room_stats)
@@ -258,7 +266,6 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
       the same rooms and backbone is directly comparable to that runner's few-shot teacher/student.
     : return: (train_sets, test_sets, var_rect, var_spans, var_bounds)
     """
-    #
     var_all_envs = wimans_room_names()
     for var_env in list(var_train_envs) + list(var_test_envs):
         if var_env not in var_all_envs:
@@ -318,7 +325,6 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
       same rooms, same --backbone, same loading and shared frame, but trained on the full training
       rooms instead of a few-shot support fraction, so the two runs can be compared directly.
     """
-    #
     if var_epochs is not None:
         preset["hwild"]["epoch"] = var_epochs
     var_test_envs = [var_env for var_env in wimans_room_names() if var_env not in var_train_envs]
@@ -506,7 +512,6 @@ def run():
     #
     ## parse arguments from input
     var_args = parse_args()
-    #
     var_task = var_args.task
     var_model = var_args.model
     var_repeat = var_args.repeat
@@ -571,7 +576,7 @@ def run():
                                                   var_location_positions=var_location_positions,
                                                   var_location_bounds=var_location_bounds)
     else:
-        all_envs_results = run_cross_domain(train_sets_by_env, test_sets_by_env,
+        all_envs_results = run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env,
                                             var_repeat, var_task, var_train_envs, save_path,
                                             var_location_positions=var_location_positions,
                                             var_location_bounds=var_location_bounds)

@@ -1,19 +1,19 @@
 import argparse
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
-from sklearn.metrics import confusion_matrix, f1_score
-import torch
 import json
-import wandb
 import os
 import re
 import time
 import warnings
 from pathlib import Path
 
-from configs.preset import preset
+import matplotlib.pyplot as plt
+import numpy as np
+import seaborn as sns
+import torch
+from sklearn.metrics import confusion_matrix
 
+import wandb
+from configs.preset import preset
 
 LOCATION_SIZE = 5
 ACTIVITY_SIZE = 9
@@ -62,7 +62,7 @@ def load_model_components(model, load_path, lr, scenario="full", device=None):
             state_dict = checkpoint['model_state_dict']
         else:
             state_dict = checkpoint
-    except Exception as e:
+    except Exception as e:  
         print(f"Error loading checkpoint: {e}")
         print("Using random initialization for all components")
         param_groups = [{'params': model.parameters(), 'lr': lr}]
@@ -513,7 +513,6 @@ def performance_metrics(y_true, y_pred, var_mode="joint_multihead", var_threshol
 
         return all_layer_metrics
     elif var_mode == "count_classification":
-        batch_size, num_classes = y_pred.shape
         # Apply custom threshold rounding and clipping
         threshold_round_vec = np.vectorize(threshold_round)
         y_pred = np.clip(threshold_round_vec(y_pred, threshold=0.5), a_min=0, a_max=5)
@@ -554,7 +553,7 @@ def visualize_model_performance(y_pred, y_true, save_dir="./visualizations",
         y_true = np.asarray(y_true).astype(float)
     elif var_mode == "multi_head":
         y_pred = y_pred[-1]
-        batch_size, num_heads, num_classes = y_pred.shape
+        _, _, num_classes = y_pred.shape
 
         y_pred_indices = np.argmax(y_pred, axis=-1)
         y_pred = np.eye(num_classes)[y_pred_indices]
@@ -564,7 +563,7 @@ def visualize_model_performance(y_pred, y_true, save_dir="./visualizations",
         y_true = y_true[:, :-1]
 
     elif var_mode == "count_classification":
-        batch_size, num_classes = y_pred.shape
+        _, num_classes = y_pred.shape
         threshold_round_vec = np.vectorize(threshold_round)
         y_pred = np.clip(threshold_round_vec(y_pred, threshold=0.3), a_min=0, a_max=5)
     elif var_mode == "baseline":
@@ -726,7 +725,6 @@ def visualize_room_grid_performance(var_true_sets, var_pred_sets, var_save_dir, 
     : var_true_sets / var_pred_sets: lists (one per sample) of (k, 2) normalized position arrays
     : return: the dict returned by visualize_model_performance
     """
-    #
     var_num = len(var_true_sets)
     var_true = np.zeros((var_num, var_grid * var_grid), dtype=np.float32)
     var_pred = np.zeros_like(var_true)
@@ -858,7 +856,6 @@ def visualize_location_position_scatter(var_true_pos, var_pred_pos, var_room, va
         # duplicates are dropped rather than drawn on top of each other
         var_pos = np.unique(np.asarray(var_pos, dtype=float).reshape(-1, 2), axis=0)
         var_series.append((var_pos, var_color, var_label, "X", 16, 0.7))
-    #
     os.makedirs(str(var_save_dir), exist_ok=True)
     var_fig, var_ax = plt.subplots(figsize=(7.4, 6))
     for var_pos, var_color, var_label, var_marker, var_size, var_alpha in var_series:
@@ -958,7 +955,7 @@ def log_attention_weights(model, y_pred, y_actual, epoch, var_task = "activity")
             }, step=epoch)
 
             plt.close('all')
-    return None
+            
 def log_random_attention_weights_final(model, y_pred, y_actual, epoch, num_samples=50, var_task="activity"):
     if isinstance(y_actual, np.ndarray):
         y_actual = torch.from_numpy(y_actual)
