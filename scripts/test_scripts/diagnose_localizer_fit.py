@@ -33,6 +33,7 @@
 
 import argparse
 import copy
+import json
 import os
 import sys
 import time
@@ -84,6 +85,8 @@ def parse_args():
                           help="fraction of --steps spent warming the LR up under 'cosine'")
     var_args.add_argument("--eval_every", default=None, type=int,
                           help="steps between validation evaluations (default: steps // 10)")
+    var_args.add_argument("--out", default=None, type=str,
+                          help="optional JSON report path")
     #
     return var_args.parse_args()
 
@@ -224,9 +227,11 @@ def run():
     var_nvalid = max(1, int(round(var_args.valid_frac * len(var_x))))
     var_valid, var_train = np.sort(var_order[:var_nvalid]), np.sort(var_order[var_nvalid:])
 
-    print(f"constant baseline      : "
-          f"{np.sqrt(((var_y[var_valid] - var_y[var_train].mean(axis=0)) ** 2).sum(axis=1)).mean():.3f} m")
-    print(f"centroid baseline      : {centroid_error(var_x, var_y, var_train, var_valid):.3f} m")
+    var_constant_error = float(
+        np.sqrt(((var_y[var_valid] - var_y[var_train].mean(axis=0)) ** 2).sum(axis=1)).mean())
+    var_centroid_error = centroid_error(var_x, var_y, var_train, var_valid)
+    print(f"constant baseline      : {var_constant_error:.3f} m")
+    print(f"centroid baseline      : {var_centroid_error:.3f} m")
 
     var_device = select_device()
     torch.manual_seed(var_args.seed)
@@ -311,15 +316,50 @@ def run():
     var_valid_model = predict(var_model, var_xt, var_valid_t)
     print(f"\nper-location confusion on {len(var_valid)} held-out windows "
           f"(rows true, cols predicted; positions are the true coordinates, in meters):")
-    for var_name, var_pred in (("centroid  (data separability)", var_valid_centroid),
-                               (f"{var_args.backbone:9s} (trained model)", var_valid_model)):
+    var_confusion_results = {}
+    for var_key, var_name, var_pred in (
+            ("centroid", "centroid  (data separability)", var_valid_centroid),
+            ("trained", f"{var_args.backbone:9s} (trained model)", var_valid_model)):
         var_report = position_confusion(var_valid_true, var_pred)
         if var_report is None:
             print(f"  {var_name}: more distinct positions than the confusion matrix supports")
+            var_confusion_results[var_key] = None
             continue
         report_confusion(var_name, *var_report)
+        var_confusion_results[var_key] = {
+            "labels_m": var_report[0].tolist(),
+            "counts": var_report[1].tolist(),
+            "accuracy": var_report[2],
+        }
     print(f"  positions (m): " + " ".join(f"({var_p[0]:.2f},{var_p[1]:.2f})"
                                           for var_p in np.unique(np.round(var_valid_true, 3), axis=0)))
+    var_out_path = (var_args.out or os.path.join(
+        "output", "localizer_diagnostics", f"{var_args.room}_{var_args.backbone}.json"))
+    os.makedirs(os.path.dirname(var_out_path) or ".", exist_ok=True)
+    var_result = {
+        "room": var_args.room,
+        "backbone": var_args.backbone,
+        "train_samples": int(len(var_train)),
+        "valid_samples": int(len(var_valid)),
+        "constant_mean_error_m": var_constant_error,
+        "centroid_mean_error_m": var_centroid_error,
+        "untrained_output_std": float(var_spread),
+        "best_valid_mean_error_m": float(var_best_valid),
+        "best_step": int(var_best_step),
+        "last_valid_mean_error_m": float(var_last_valid),
+        "ema_valid_mean_error_m": (float(var_ema_valid) if var_ema_valid is not None else None),
+        "position_confusion": {
+            "centroid_accuracy": (var_confusion_results["centroid"]["accuracy"]
+                                  if var_confusion_results["centroid"] else None),
+            "trained_accuracy": (var_confusion_results["trained"]["accuracy"]
+                                 if var_confusion_results["trained"] else None),
+            "centroid": var_confusion_results["centroid"],
+            "trained": var_confusion_results["trained"],
+        },
+    }
+    with open(var_out_path, "w") as var_file:
+        json.dump(var_result, var_file, indent=2)
+    print(f"diagnostic JSON        : {var_out_path}")
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ import wandb
 from configs.preset import preset
 from src.models.bce_that import THAT
 from src.models.modules.molecules import Backbone
+from src.models.resnet1d import ResNet1D
 from src.models.room_density import (
     _resolve_bounds,
     _resolve_spans,
@@ -61,9 +62,10 @@ class SetLocalizer(nn.Module):
                  num_decoder_layers=2, dim_feedforward=256, dropout=0.1):
         super().__init__()
         # nn.backbone selects the encoder, the same contract as DensityMapNet and AMAR_WO_RVQ:
-        # "default" -> THAT, "thatv*" -> THATV, "cnn" -> the AMAR CNN Backbone. The coordinate head
-        # uses only the single-vector forward(), so the "tokens" feature is unused here (but harmless:
-        # forward() never calls forward_sequence). The CNN backbone emits a token sequence (B, N, D)
+        # "default" -> THAT, "thatv*" -> THATV, "cnn" -> the AMAR CNN Backbone, "resnet1d" ->
+        # ResNet1D. The coordinate head uses only the single-vector forward(), so the "tokens" feature
+        # is unused here (but harmless: forward() never calls forward_sequence). The CNN backbone emits
+        # a token sequence (B, N, D)
         # instead of one vector, so forward() sums it over time to reach the (B, D) memory_proj
         # expects; the sum matches DensityMapNet's aggregation of the same encoder. Note that the CNN
         # backbone hardcodes BatchNorm1d, so nn.encoder_norm has no effect when it is selected.
@@ -72,6 +74,10 @@ class SetLocalizer(nn.Module):
         if var_backbone == "cnn":
             self.backbone = Backbone(input_channels=var_x_shape[-1], output_channels=embedding_dim)
             self.var_pool_backbone = True
+        elif var_backbone == "resnet1d":
+            self.backbone = ResNet1D(var_num_features=var_x_shape[-1],
+                                     var_embedding_dim=embedding_dim)
+            self.var_pool_backbone = False
         else:
             self.backbone = (build_thatv(var_x_shape, [embedding_dim], var_backbone)
                              if var_is_thatv

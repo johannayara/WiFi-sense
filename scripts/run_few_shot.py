@@ -1,15 +1,4 @@
-"""
-[file]          run_few_shot.py
-[description]   Few-shot knowledge distillation runner for AMAR_WO_RVQ and density_map.
-
-                density_map keeps the single-environment protocol: teacher on --env, student on a
-                small fraction of that same environment, tested on every other environment.
-
-                AMAR_WO_RVQ uses the multi-room few-shot convention: the teacher is trained on --env,
-                then the student is fine-tuned on a --few_shot_ratio fraction of the support rooms in
-                the test pool (default: every --test_rooms room). The support/validation/query split
-                is computed inside the model runner from room names, not from precomputed indices.
-"""
+"""Unified few-shot entrypoint; implementation lives in run_few_shot_multi_rooms.py."""
 
 import os
 import random
@@ -24,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from configs.preset import preset
-from src.data.activity_transfer import build_activity_set_labels
+from src.data.activity_transfer import build_task_set_labels
 from src.data.csi_preprocess import (
     fit_room_stats,
     preprocess_csi,
@@ -39,26 +28,6 @@ from src.data.load_data import (
 )
 from src.models import *
 from src.utils import *
-
-
-def amarset_labels(var_onehot_y, var_num_queries):
-    """
-    [description]
-    : convert a per-slot one-hot task encoding (activity or location) into the AMAR_WO_RVQ set
-      labels: (N, num_queries, C + 1), the no-object class last. An all-zero slot means "no
-      occupant" (the encoders' "nan" row) and is skipped, exactly as reduce_dataset did.
-    : var_onehot_y: (N, MAX_USERS, C) array; each slot holds one active class index or all zeros
-    : return: (N, num_queries, C + 1) float32
-    """
-    var_onehot_y = np.asarray(var_onehot_y)
-    if var_onehot_y.ndim != 3:
-        raise ValueError(f"AMAR set labels need a (N, users, classes) one-hot encoding, got "
-                         f"shape {var_onehot_y.shape}; --task must be 'activity' or 'location'")
-    var_class_indices = [[int(var_class) for var_row in var_sample
-                          for var_class in np.flatnonzero(var_row)]
-                         for var_sample in var_onehot_y]
-    return build_activity_set_labels(var_class_indices, var_num_queries,
-                                     var_onehot_y.shape[-1] + 1)
 
 
 def master_splitter(preset, var_task, var_model, var_users, var_env="empty_room"):
@@ -91,7 +60,8 @@ def master_splitter(preset, var_task, var_model, var_users, var_env="empty_room"
     else:
         data_train_y = encode_data_y(data_pd_y, var_task)
         if var_model in ("AMAR_WO_RVQ", "AMAR"):
-            data_train_y = amarset_labels(data_train_y, preset["nn"]["num_obj_queries"])
+            data_train_y = build_task_set_labels(data_train_y, var_task,
+                                                 preset["nn"]["num_obj_queries"])
             # the set head's output width is one class per encoded label plus the no-object class
             preset["nn"]["num_classes"] = data_train_y.shape[-1]
 
@@ -109,7 +79,8 @@ def master_splitter(preset, var_task, var_model, var_users, var_env="empty_room"
         else:
             y_test = encode_data_y(data_pd_y, var_task)
             if var_model in ("AMAR_WO_RVQ", "AMAR"):
-                y_test = amarset_labels(y_test, preset["nn"]["num_obj_queries"])
+                y_test = build_task_set_labels(y_test, var_task,
+                                               preset["nn"]["num_obj_queries"])
         test_sets_by_env[e] = (X_test, y_test)
         del X_test, y_test
         gc.collect()
@@ -353,7 +324,8 @@ def run():
 
 
 if __name__ == "__main__":
-
     start_time = time.time()
-    run()
+    from scripts.run_few_shot_multi_rooms import run as run_multi_room_few_shot
+
+    run_multi_room_few_shot()
     print("Total time: %s seconds" % (time.time() - start_time))

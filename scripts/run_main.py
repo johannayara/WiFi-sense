@@ -10,6 +10,7 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models import *
+from src.data.activity_transfer import build_task_set_labels
 from src.data.load_data import load_data_x_raw, load_data_y, encode_data_y, encode_occupancy_y
 from src.data.csi_preprocess import preprocess_index_split
 from src.utils import *
@@ -48,7 +49,7 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
         y = encode_data_y(data_pd_y, var_task)
 
         if var_model == "AMAR_WO_RVQ" or var_model=="AMAR": # here we pad with zeros
-            y = reduce_dataset(y, var_task, preset["nn"]["num_obj_queries"])
+            y = build_task_set_labels(y, var_task, preset["nn"]["num_obj_queries"])
 
         elif var_model == "multi_senseX":
             ## MultiSenseX location-only: binary presence of a person at each of the 5 locations.

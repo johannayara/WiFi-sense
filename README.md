@@ -274,6 +274,68 @@ baseline draws it too — there the cloud *is* the training prior, so the same m
 as the "always say the average training location" reference; the density heads keep their own spatial
 figures (density map, coordinate heatmap).
 
+The general cross-domain and multi-room few-shot runners also accept dataset-pair selection:
+
+- Localization: `--task localization --model localizer` (or `room_localizer`) with
+  `--train_dataset` and `--test_dataset` set to `hwild` or `wimans`. Both directions and
+  within-dataset runs are supported; H-WILD runs automatically use the compatible 90-feature WiMANS
+  representation. Same-dataset H-WILD/WiMANS runs use disjoint rooms by default. The WiMANS-only
+  `per_room_zscore` preprocessing option is rejected when H-WILD rooms are selected.
+- Activity: `--task activity --model AMAR_WO_RVQ` with both dataset options set to `wimans` or `ntu`.
+  Both runners accept `--activities shared|walk_nothing|union`. Few-shot defaults to `union`, so
+  target-only classes can be learned from the support set; cross-domain defaults to `shared` for
+  mixed datasets (currently `walk`). Same-dataset WiMANS runs use disjoint rooms; NTU-to-NTU runs make
+  a deterministic sample split. `union` includes every class found in the selected dataset(s);
+  cross-domain target-only classes have no source examples.
+
+`scripts/run_few_shot.py` is the unified few-shot CLI; it delegates to the same implementation as
+`scripts/run_few_shot_multi_rooms.py`, which remains available as a direct entrypoint. For example:
+
+```bash
+python scripts/run_cross_domain.py --model localizer --task localization --train_dataset wimans --test_dataset hwild
+python scripts/run_few_shot.py --model room_localizer --task localization --train_dataset hwild --test_dataset wimans
+python scripts/run_cross_domain.py --model AMAR_WO_RVQ --task activity --train_dataset wimans --test_dataset ntu --activities union
+python scripts/run_few_shot.py --model AMAR_WO_RVQ --task activity --train_dataset ntu --test_dataset wimans --activities union
+```
+
+### Cross-domain localization matrices
+
+The localization runners accept these source/target profiles: `wimans` (real rooms),
+`wimans_synth` (configured synthetic WiMANS rooms), `anywhere` (the synthetic anywhere source),
+`hwild`, and `mix` (real WiMANS + H-WILD). The shared frame is derived from dataset geometry, not
+held-out target labels. The matrix fixes CSI to 90 features and per-window standardization.
+
+`scripts/test_scripts/cross_domain_matrix.py` covers:
+
+- WiMANS → WiMANS, synthetic WiMANS → WiMANS, anywhere → WiMANS, H-WILD → WiMANS,
+  mixed → WiMANS, and mixed → mixed.
+- Anywhere → H-WILD, WiMANS → H-WILD, and anywhere → mixed.
+
+Each target room is evaluated separately. If a target room is also present in the source profile,
+that room is excluded from training for its fold. Use `--list`, `--run N`, `--run-all`, or
+`--collect`; the full matrix is intentionally not launched implicitly.
+
+```bash
+python scripts/test_scripts/cross_domain_matrix.py --list
+python scripts/test_scripts/cross_domain_matrix.py --run 1
+python scripts/test_scripts/cross_domain_matrix.py --collect
+```
+
+`scripts/test_scripts/few_shot_matrix.py` uses the same profile pairs and room folds, with a factorial
+matrix over teacher initialization (on/off), support ratios (1%, 5%, 10%, 20%), and KD weights
+(0, 0.1, 0.3, 1, 3). It defaults to the ResNet1D localizer; `--backbones that,resnet1d` includes both.
+This matrix is large, so inspect it with `--list` and run selected cells or explicitly request
+`--run-all`. The question-specific entrypoints are `q1_empty_gate.py`, `q2_empty_balance.py`,
+`q3_q4_backbones.py`, `q5_localization.py`, and `q6_count_rules.py`; Q3/Q4 intentionally share a
+paired script.
+
+The nested WiMANS→WiMANS hyperparameter searches live in
+`scripts/test_scripts/hyperparameter_search/`. Each search tunes learning rate, weight decay, and
+batch size on inner room folds, then reports on an untouched outer room. Available variants include
+THAT/ResNet1D localizers, density and coordinate heads (including ResNet1D), density-map DEM, and
+AMAR_WO_RVQ. Each model variant has a dedicated `search_*.py` entrypoint and writes its selected
+configs and outer-fold results to `output/hyperparameter_search/<variant>/search.json`.
+
 ### 5. H-WILD → WiMANS transfer in a shared transmitter-anchored frame
 
 ### 6. H-WILD → WiMANS few-shot knowledge distillation
