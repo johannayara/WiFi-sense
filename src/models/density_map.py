@@ -37,6 +37,7 @@ from src.models.bce_that import THAT
 from src.models.checkpoints import save_coord_checkpoint
 from src.models.losses.supervised_loss import OccupancyDistillationLoss
 from src.models.modules.molecules import Backbone
+from src.models.resnet1d import ResNet1D
 from src.models.that_variance import build_thatv, parse_backbone
 from src.train import build_optimizer, train_coord, train_density
 from src.utils import select_device, visualize_model_performance
@@ -98,6 +99,10 @@ class DensityMapNet(torch.nn.Module):
         if var_backbone == "cnn":
             self.backbone = Backbone(input_channels=var_x_shape[-1], output_channels=embedding_dim)
             self.var_pool_backbone = True
+        elif var_backbone == "resnet1d":
+            self.backbone = ResNet1D(var_num_features=var_x_shape[-1],
+                                     var_embedding_dim=embedding_dim)
+            self.var_pool_backbone = False
         else:
             self.backbone = (build_thatv(var_x_shape, [embedding_dim], var_backbone)
                              if var_is_thatv
@@ -796,7 +801,19 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
     var_count_rule = preset["density"].get("count_rule", "layout_free")
     var_grid_size = preset["density"]["grid_size"]
     var_sigma = preset["density"]["sigma"]
-    var_layout = preset["layouts"][var_train_envs[0]]
+    from src.data.load_data import wimans_room_source
+
+    def room_layout(var_room):
+        var_base_room = wimans_room_source(var_room)[0]
+        try:
+            return preset["layouts"][var_base_room]
+        except KeyError as exc:
+            raise ValueError(f"room {var_room!r} (base {var_base_room!r}) has no configured "
+                             "location layout for density-map few-shot training") from exc
+
+    var_layouts = {var_room: room_layout(var_room)
+                   for var_room in var_train_envs + var_pool_envs}
+    var_layout = var_layouts[var_train_envs[0]]
     var_x_shape = tuple(np.asarray(train_sets_by_env[var_train_envs[0]][0]).shape[1:])
     var_x_shape = (var_x_shape[0], int(np.prod(var_x_shape[1:])))
 
@@ -806,10 +823,10 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
     # pool through the pool rooms' kernels. Both datasets carry a room index as their third tensor,
     # so train_density renders each sample with the kernels of the room it came from.
     var_teacher_kernel_bank = torch.stack([
-        torch.from_numpy(build_kernels(preset["layouts"][var_train_env], var_grid_size, var_sigma)[0])
+        torch.from_numpy(build_kernels(var_layouts[var_train_env], var_grid_size, var_sigma)[0])
         for var_train_env in var_train_envs]).to(device)
     var_pool_kernel_bank = torch.stack([
-        torch.from_numpy(build_kernels(preset["layouts"][var_pool_env], var_grid_size, var_sigma)[0])
+        torch.from_numpy(build_kernels(var_layouts[var_pool_env], var_grid_size, var_sigma)[0])
         for var_pool_env in var_pool_envs]).to(device)
     var_room_index = np.concatenate([
         np.full(len(pool_sets_by_env[var_pool_env][0]), var_idx, dtype=np.int64)
@@ -1019,7 +1036,7 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                                         peak_normalized_kernels(var_test_kernels)).numpy()
             pred_density = pred_density.numpy()
             var_count_metrics, var_extra = evaluate_count_rule(
-                var_count_rule, pred_density, var_y_env, preset["layouts"][var_env_name],
+                var_count_rule, pred_density, var_y_env, var_layouts[var_env_name],
                 var_test_kernels, var_threshold, var_empty_threshold,
                 var_peak_threshold, var_mass)
             var_occupancy = var_extra["occupancy"]
@@ -1122,7 +1139,7 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                               os.path.join(save_path, var_env_name),
                               var_threshold_frac=preset["density"]["peak_threshold"],
                               var_tag=var_env_name,
-                              var_layout=preset["layouts"][var_env_name],
+                              var_layout=var_layouts[var_env_name],
                               var_true_occupancy=var_y_last,
                               var_peak_floor=var_peak_floor_last,
                               var_pred_peak_counts=var_extra_last.get("peak_counts"),

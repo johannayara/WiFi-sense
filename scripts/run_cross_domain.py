@@ -15,8 +15,23 @@ import time
 from pathlib import Path
 
 from configs.preset import preset
-from src.data.activity_transfer import WIMANS_ACTIVITY_ALIASES
+from src.data.activity_transfer import (
+    ACTIVITY_VOCABULARIES,
+    WIMANS_ACTIVITY_ALIASES,
+    activity_classes_for_domains,
+    build_task_set_labels,
+    load_ntu_activity_sets,
+    remap_activity_set_labels,
+    wimans_activities,
+)
 from src.data.csi_preprocess import RoomStatsAccumulator, resolve_preprocess_config
+from src.data.hwild import load_hwild_room, room_names as hwild_room_names
+from src.data.localization_domains import (
+    LOCALIZATION_PROFILES,
+    configure_localization_profiles,
+    localization_profile_rooms,
+)
+from src.data.localization_frame import shared_tx_frame_bounds_m
 from src.data.load_data import (
     accumulate_room_stats,
     encode_data_y,
@@ -56,6 +71,15 @@ def _model_room_names(var_model):
     if var_model in LOCALIZER_MODELS:
         return var_names
     return [var_name for var_name in var_names if var_name != "anywhere"]
+
+
+def _dataset_room_names(var_dataset, var_model="AMAR_WO_RVQ"):
+    if var_dataset in LOCALIZATION_PROFILES:
+        return localization_profile_rooms(var_dataset)
+    if var_dataset == "ntu":
+        return ["ntu_har"]
+    raise ValueError(f"unknown dataset {var_dataset!r}; choose hwild, wimans, or ntu")
+
 
 #
 ##
@@ -153,8 +177,114 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
     else:
         var_y = encode_data_y(data_pd_y, var_task)
         if var_model in ("AMAR_WO_RVQ", "AMAR"):
-            var_y = reduce_dataset(var_y, var_task, preset["nn"]["num_obj_queries"])
+            var_y = build_task_set_labels(var_y, var_task, preset["nn"]["num_obj_queries"])
     return var_x, var_y
+
+
+def _load_activity_domain(var_dataset, var_rooms, var_activity_classes, var_users,
+                          var_standardize, var_max_ntu_files=None):
+    if var_dataset == "ntu":
+        var_x, var_y, _ = load_ntu_activity_sets(
+            var_activity_classes, var_root=preset["ntu_har"]["path"],
+            var_splits=preset["ntu_har"]["splits"],
+            var_features=preset["ntu_har"]["features"],
+            var_max_files=var_max_ntu_files, var_standardize=var_standardize)
+        return {"ntu_har": (var_x, var_y)}
+    if var_dataset != "wimans":
+        raise ValueError(f"activity transfer supports 'wimans' and 'ntu', got {var_dataset!r}")
+    if not var_rooms:
+        raise ValueError("WiMANS activity loading needs at least one room")
+    var_sets = {}
+    for var_room in var_rooms:
+        var_x, var_y = _load_room(preset, "activity", "AMAR_WO_RVQ", var_users, var_room)
+        var_y = remap_activity_set_labels(var_y, wimans_activities(), var_activity_classes)
+        var_source_x = var_x
+        if var_standardize == "window":
+            var_x = LazyRoomArray(
+                lambda source=var_source_x: _standardize_windows(
+                    np.asarray(source, dtype=np.float32).reshape(
+                        len(source), source.shape[1], -1)),
+                (len(var_source_x), var_source_x.shape[1],
+                 int(np.prod(var_source_x.shape[2:]))))
+        var_sets[var_room] = (var_x, var_y)
+    return var_sets
+
+
+def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
+                               var_train_envs, var_test_envs, var_users, var_repeat,
+                               var_hp_applied):
+    if var_args.model not in ("AMAR_WO_RVQ", "AMAR"):
+        raise ValueError("--task activity requires --model AMAR_WO_RVQ or AMAR")
+    var_activity_classes = activity_classes_for_domains(
+        (var_train_dataset, var_test_dataset), preset["ntu_har"]["path"],
+        preset["ntu_har"]["splits"], var_args.activities)
+    if var_train_dataset == var_test_dataset == "ntu":
+        var_all = _load_activity_domain("ntu", None, var_activity_classes, var_users,
+                                        var_args.standardize, var_args.max_ntu_files)
+        var_x, var_y = var_all["ntu_har"]
+        var_perm = np.random.RandomState(39).permutation(len(var_x))
+        var_num_train = max(1, int(round(0.8 * len(var_x))))
+        var_train_idx, var_test_idx = np.sort(var_perm[:var_num_train]), np.sort(var_perm[var_num_train:])
+        if not len(var_test_idx):
+            raise ValueError("NTU-Fi HAR has too few frames for a disjoint train/test split")
+        train_sets_by_env = {"ntu_har_train": (var_x[var_train_idx], var_y[var_train_idx])}
+        test_sets_by_env = {"ntu_har_test": (var_x[var_test_idx], var_y[var_test_idx])}
+    else:
+        if var_train_dataset == var_test_dataset == "wimans":
+            var_overlap = set(var_train_envs) & set(var_test_envs)
+            if var_overlap:
+                raise ValueError(f"training and test rooms overlap: {sorted(var_overlap)}")
+        train_sets_by_env = _load_activity_domain(
+            var_train_dataset, var_train_envs if var_train_dataset == "wimans" else None,
+            var_activity_classes, var_users, var_args.standardize, var_args.max_ntu_files)
+        test_sets_by_env = _load_activity_domain(
+            var_test_dataset, var_test_envs if var_test_dataset == "wimans" else None,
+            var_activity_classes, var_users, var_args.standardize, var_args.max_ntu_files)
+    if not train_sets_by_env or not test_sets_by_env:
+        raise ValueError("activity transfer requires non-empty training and test datasets")
+    var_num_classes = len(var_activity_classes) + 1
+    preset["nn"]["num_classes"] = var_num_classes
+    var_viz_root = Path(f'./visualizations/cross_domain/{var_train_dataset}_to_{var_test_dataset}')
+    var_viz_root.mkdir(parents=True, exist_ok=True)
+    var_run_index = 1
+    while True:
+        var_save_path = var_viz_root / str(var_run_index)
+        try:
+            var_save_path.mkdir()
+            break
+        except FileExistsError:
+            var_run_index += 1
+    var_results = run_AMAR_WO_RVQ_cross_domain(
+        train_sets_by_env, test_sets_by_env, var_repeat, "activity",
+        list(train_sets_by_env), var_save_path, var_class_names=var_activity_classes)
+    var_result = {
+        "protocol": f"train {var_train_dataset} -> test {var_test_dataset} activity transfer",
+        "model": var_args.model,
+        "task": "activity",
+        "train_dataset": var_train_dataset,
+        "test_dataset": var_test_dataset,
+        "activities": var_args.activities,
+        "activity_classes": var_activity_classes,
+        "train_envs": list(train_sets_by_env),
+        "test_envs": list(test_sets_by_env),
+        "repeat": var_repeat,
+        "epochs": preset["nn"]["epoch"],
+        "standardize": var_args.standardize,
+        "nn": preset["nn"],
+        "hp_overrides": var_hp_applied,
+        "per_env": var_results,
+    }
+    var_formatted = format_result(var_args.model, "activity", var_result)
+    var_stem = build_run_stem(
+        var_args.model, "activity", f"train-{var_train_dataset}-{join_envs(list(train_sets_by_env))}",
+        f"test-{var_test_dataset}-{join_envs(list(test_sets_by_env))}",
+        f"r{var_repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
+    var_json_path, var_txt_path = save_run_outputs(
+        preset["path"].get("save_dir", "output"), "cross_domain", var_stem,
+        var_result, var_formatted)
+    print(var_formatted)
+    print(f"\nResults saved to: {var_json_path}")
+    print(f"Report saved to:  {var_txt_path}")
 
 
 def location_position_bank():
@@ -183,12 +313,12 @@ def location_position_bank():
     return var_bank, WIMANS_BOUNDS
 
 
-def master_splitter(preset, var_task, var_model, var_users, var_train_envs):
+def master_splitter(preset, var_task, var_model, var_users, var_train_envs,
+                    var_test_envs=None):
     """
     [description]
-    : build the per-room training sets and the per-room test sets. Pass one training room for the
-      one-room protocol, or two for leave-one-room-out (train on two, test on the third). Every room
-      not in var_train_envs becomes a test room.
+    : build explicit per-room training and test sets; unspecified test rooms default to all rooms
+      outside the training set.
     : The room list is wimans_room_names(), so with --hp data.synth_wimans.enabled=true the simulated
       rooms ("<name><suffix>") are test rooms unless they are named in var_train_envs. Each room's X is
       a LazyRoomArray, read only when the model consumes it.
@@ -198,6 +328,16 @@ def master_splitter(preset, var_task, var_model, var_users, var_train_envs):
     for var_env in var_train_envs:
         if var_env not in var_all_envs:
             raise ValueError(f"training room {var_env!r} is not one of {var_all_envs}")
+    var_test_envs = (list(var_test_envs) if var_test_envs is not None
+                     else [var_env for var_env in var_all_envs if var_env not in var_train_envs])
+    for var_env in var_test_envs:
+        if var_env not in var_all_envs:
+            raise ValueError(f"test room {var_env!r} is not one of {var_all_envs}")
+    var_overlap = set(var_train_envs) & set(var_test_envs)
+    if var_overlap:
+        raise ValueError(f"training and test rooms overlap: {sorted(var_overlap)}")
+    if not var_train_envs or not var_test_envs:
+        raise ValueError("cross-domain location runs require non-empty train and test room sets")
     ## per_room_zscore is fitted on the TRAINING rooms only, pooled, then applied to every room.
     ## Pooling the training rooms is what keeps a held-out room's own frames out of the statistic: the
     ## op then removes the training domain's gain/offset, and the test room's own offset stays in the
@@ -221,7 +361,7 @@ def master_splitter(preset, var_task, var_model, var_users, var_train_envs):
                          for var_env in var_train_envs}
     test_sets_by_env = {var_env: _load_room(preset, var_task, var_model, var_users, var_env,
                                             var_room_stats=var_room_stats)
-                        for var_env in var_all_envs if var_env not in var_train_envs}
+                        for var_env in var_test_envs}
     return train_sets_by_env, test_sets_by_env
 
 
@@ -237,27 +377,33 @@ def _standardize_windows(var_x):
     return ((var_x - var_mu) / var_sd).astype(np.float32)
 
 
-def _load_localizer_room(var_env, var_features, var_room_stats=None):
+def _load_localizer_room(var_env, var_features, var_room_stats=None, var_users=None,
+                         var_hwild_users=None):
     """
     [description]
-    : one WiMANS room as single-target (X, XY) samples for the localizer, in meters from the
-      transmitter. load_wimans_room_targets keeps only the single-occupant frames (a one-position
-      model cannot consume a multi-user label) and routes a "<name><suffix>" key through
-      wimans_room_source, so the real, simulated and "anywhere" sources all load the same way.
+    : one H-WILD or WiMANS room as single-target (X, XY) samples for the localizer, in meters from the
+      transmitter. WiMANS keeps only single-occupant frames; H-WILD windows are already single-person.
     : var_room_stats: (mean, std) of the per_room_zscore statistic, fitted by load_localizer_rooms on
       the TRAINING rooms only. A held-out room's own frames never enter it.
     """
-    var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
-                                            var_antennas=var_features,
-                                            var_room_stats=var_room_stats)
+    if var_env in hwild_room_names():
+        var_x, var_y, _ = load_hwild_room(
+            var_env, var_window=preset["hwild"]["window"], var_users=var_hwild_users,
+            var_frame="tx")
+    else:
+        var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                                                var_users=var_users,
+                                                var_antennas=var_features,
+                                                var_room_stats=var_room_stats)
     if len(var_x) == 0:
-        raise ValueError(f"no single-occupant WiMANS frames for room {var_env!r}")
+        raise ValueError(f"no localizer frames for room {var_env!r}")
     print(f"  {var_env:12s} X {var_x.shape} XY {var_y.shape} "
           f"({len(np.unique(var_y.round(3), axis=0))} distinct positions)")
     return var_x, var_y
 
 
-def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standardize):
+def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standardize,
+                         var_users=None, var_hwild_users=None):
     """
     [description]
     : load the train/test rooms for the localizer and normalise them into one shared,
@@ -266,36 +412,38 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
       the same rooms and backbone is directly comparable to that runner's few-shot teacher/student.
     : return: (train_sets, test_sets, var_rect, var_spans, var_bounds)
     """
-    var_all_envs = wimans_room_names()
+    var_all_envs = wimans_room_names() + hwild_room_names()
     for var_env in list(var_train_envs) + list(var_test_envs):
         if var_env not in var_all_envs:
             raise ValueError(f"room {var_env!r} is not one of {var_all_envs}")
-    ## per_room_zscore is fitted on the TRAINING rooms only, then applied unchanged to every room, so
-    ## a held-out room's own frames never enter its own input scale. Same rule the density path in
-    ## master_splitter follows; without it the knob would silently do nothing on the localizer.
+    ## per_room_zscore is a WiMANS-only transform; applying it to one side of a mixed-dataset run
+    ## would put the two domains on incompatible input scales.
     var_room_stats = None
+    if resolve_preprocess_config()["per_room_zscore"] and any(
+            var_env in hwild_room_names()
+            for var_env in list(var_train_envs) + list(var_test_envs)):
+        raise ValueError("per_room_zscore only supports WiMANS localization and cannot be used with "
+                         "H-WILD rooms; disable it for this run")
     if resolve_preprocess_config()["per_room_zscore"]:
         var_stats_acc = RoomStatsAccumulator()
         for var_env in var_train_envs:
             var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
             var_pd = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
-                                 var_num_users=preset["data"]["num_users"])
+                                 var_num_users=(var_users if var_users is not None
+                                                else preset["data"]["num_users"]))
             var_stats_acc.merge(accumulate_room_stats(var_data_x, var_pd["label"].to_list(),
                                                       preset["data"]["length"]))
             print(f"per_room_zscore: {len(var_pd)} training frames accumulated from {var_env!r}")
         var_room_stats = var_stats_acc.finish()
         print(f"per_room_zscore: fitted on {', '.join(var_train_envs)} only, applied to every room")
-    train_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats)
+    train_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats,
+                                                var_users, var_hwild_users)
                   for var_env in var_train_envs}
-    test_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats)
+    test_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats,
+                                               var_users, var_hwild_users)
                  for var_env in var_test_envs}
-    ## one rectangle over every loaded position covers them all; its origin is the transmitter, so
-    ## every room predicts in the same metric frame and a normalized offset means the same distance
-    var_all_xy = np.concatenate([var_y for _, var_y in
-                                 list(train_sets.values()) + list(test_sets.values())])
-    var_margin = 0.5
-    var_rect = (float(var_all_xy[:, 0].min() - var_margin), float(var_all_xy[:, 0].max() + var_margin),
-                float(var_all_xy[:, 1].min() - var_margin), float(var_all_xy[:, 1].max() + var_margin))
+    ## Fixed dataset geometry prevents held-out target labels from setting the model's output scale.
+    var_rect = shared_tx_frame_bounds_m()
     if var_standardize == "window":
         for var_sets in (train_sets, test_sets):
             for var_room, (var_x, var_y) in var_sets.items():
@@ -316,20 +464,33 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
 
 
 def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs, var_features,
-                  var_standardize, var_epochs):
+                  var_standardize, var_epochs, var_test_envs=None, var_users=None,
+                  var_hwild_users=None, var_train_profile=None, var_test_profile=None):
     """
     [description]
-    : the localizer cross-domain protocol: train the single-target (x, y) regressor on every
-      --train_envs room and score it on every other WiMANS room (real, simulated, and the few-shot
-      "anywhere" source). This is the non-few-shot counterpart of scripts/run_few_shot_multi_rooms.py:
+    : the localizer cross-domain protocol: train the single-target (x, y) regressor on the selected
+      source rooms and score it on the target rooms. This is the non-few-shot counterpart of
+      scripts/run_few_shot_multi_rooms.py:
       same rooms, same --backbone, same loading and shared frame, but trained on the full training
       rooms instead of a few-shot support fraction, so the two runs can be compared directly.
     """
     if var_epochs is not None:
         preset["hwild"]["epoch"] = var_epochs
-    var_test_envs = [var_env for var_env in wimans_room_names() if var_env not in var_train_envs]
+    var_all_envs = wimans_room_names() + hwild_room_names()
+    var_test_envs = (list(var_test_envs) if var_test_envs is not None
+                     else [var_env for var_env in var_all_envs if var_env not in var_train_envs])
+    if not var_train_envs or not var_test_envs:
+        raise ValueError("localization requires non-empty, disjoint training and test room sets")
+    if set(var_train_envs) & set(var_test_envs):
+        raise ValueError(f"training and test rooms overlap: "
+                         f"{sorted(set(var_train_envs) & set(var_test_envs))}")
+    if any(var_env in hwild_room_names() for var_env in var_train_envs + var_test_envs):
+        if var_features != "avg":
+            print("H-WILD uses 90 features; averaging WiMANS antennas for a compatible input.")
+            var_features = "avg"
     train_sets, test_sets, var_rect, var_spans, var_bounds = load_localizer_rooms(
-        var_train_envs, var_test_envs, var_features, var_standardize)
+        var_train_envs, var_test_envs, var_features, var_standardize,
+        var_users, var_hwild_users)
     print(f"\nShared transmitter-anchored frame rectangle (m): "
           f"x [{var_rect[0]:.2f}, {var_rect[1]:.2f}], y [{var_rect[2]:.2f}, {var_rect[3]:.2f}]  "
           f"(span {var_rect[1] - var_rect[0]:.2f} x {var_rect[3] - var_rect[2]:.2f} m)")
@@ -338,11 +499,17 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
         train_sets, test_sets, var_repeat=var_repeat, save_path=str(var_save_path),
         var_spans=var_spans, var_bounds=var_bounds, var_model_factory=localizer_class(var_backbone))
     var_result = {
-        "protocol": ("train the localizer on WiMANS (real, simulated and/or anywhere) -> test the "
-                     "held-out WiMANS rooms, shared transmitter-anchored metric frame"),
+        "protocol": ("train the localizer on the selected source rooms -> test the target rooms "
+                     "in a shared transmitter-anchored frame"),
         "model": var_model,
         "backbone": var_backbone,
         "task": var_task,
+        "train_dataset": ("hwild" if all(var_env in hwild_room_names() for var_env in var_train_envs)
+                          else "wimans"),
+        "test_dataset": ("hwild" if all(var_env in hwild_room_names() for var_env in var_test_envs)
+                         else "wimans"),
+        "train_profile": var_train_profile,
+        "test_profile": var_test_profile,
         "train_envs": var_train_envs,
         "test_envs": var_test_envs,
         "repeat": var_repeat,
@@ -371,7 +538,7 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
 def parse_args():
     """
     [description]
-    : command line arguments for the cross-domain WiMANS run
+    : command line arguments for cross-domain localization and activity runs
     """
     var_args = build_parser()
     var_args.add_argument("--env", default="empty_room", type=str, help="training room name")
@@ -379,6 +546,24 @@ def parse_args():
                           help="Comma-separated training rooms. Overrides --env. Pass two rooms for "
                                "leave-one-room-out: train on those two and test on the remaining one. "
                                "Every room not listed becomes a test room.")
+    var_args.add_argument("--test_envs", default=None, type=str,
+                          help="comma-separated target rooms; defaults to all target-dataset rooms "
+                               "not used for training")
+    var_args.add_argument("--train_dataset", default="wimans",
+                          choices=("hwild", "wimans", "wimans_synth", "anywhere", "mix", "ntu"),
+                          help="source domain profile for localization; activity accepts wimans or ntu")
+    var_args.add_argument("--test_dataset", default=None,
+                          choices=("hwild", "wimans", "wimans_synth", "anywhere", "mix", "ntu"),
+                          help="target domain profile for localization; defaults to source")
+    var_args.add_argument("--max_ntu_files", default=None, type=int,
+                          help="cap NTU-Fi HAR files per class for smoke tests")
+    var_args.add_argument("--activities", default="shared", choices=ACTIVITY_VOCABULARIES,
+                          help="activity class space: 'shared' (default) uses common classes for "
+                               "mixed datasets; 'walk_nothing' adds WiMANS idle; 'union' includes "
+                               "all classes, including classes present in only one domain (target-only "
+                               "classes have no source examples)")
+    var_args.add_argument("--hwild_users", default=None, type=str,
+                          help="comma-separated H-WILD volunteer ids for localization")
     var_args.add_argument("--backbone", default="that", choices=("that", "resnet1d"),
                           help="localizer backbone when --model is 'localizer'/'room_localizer' (it "
                                "is ignored by the classification / density models). 'that' is "
@@ -514,8 +699,13 @@ def run():
     var_args = parse_args()
     var_task = var_args.task
     var_model = var_args.model
+    var_train_dataset = var_args.train_dataset
+    var_test_dataset = var_args.test_dataset or var_train_dataset
     var_repeat = var_args.repeat
-    var_users = [u.strip() for u in var_args.users.split(',')]
+    var_users = ([u.strip() for u in var_args.users.split(',')]
+                 if var_args.users else preset["data"]["num_users"])
+    var_hwild_users = ([u.strip() for u in var_args.hwild_users.split(',')]
+                       if var_args.hwild_users else None)
     var_env = var_args.env
     var_train_envs = ([e.strip() for e in var_args.train_envs.split(',')]
                       if var_args.train_envs else [var_env])
@@ -526,9 +716,60 @@ def run():
     ## it takes a separate branch here; --model that / --model resnet1d select the backbone inline,
     ## otherwise --backbone does.
     if var_model in LOCALIZER_MODELS:
+        if var_task != "localization":
+            raise ValueError(f"--model {var_model!r} supports --task localization only")
+        var_localization_domains = LOCALIZATION_PROFILES
+        if (var_train_dataset not in var_localization_domains
+                or var_test_dataset not in var_localization_domains):
+            raise ValueError("localization supports hwild, wimans, wimans_synth, anywhere, or mix "
+                             "for --train_dataset/--test_dataset")
+        configure_localization_profiles((var_train_dataset, var_test_dataset))
+        var_train_room_names = _dataset_room_names(var_train_dataset, var_model)
+        var_test_room_names = _dataset_room_names(var_test_dataset, var_model)
+        if var_args.train_envs:
+            var_train_envs = [e.strip() for e in var_args.train_envs.split(',')]
+        elif var_train_dataset == "hwild" and var_env == "empty_room":
+            var_train_envs = var_train_room_names[:-1]
+        else:
+            var_train_envs = [var_env]
+        var_invalid_train = sorted(set(var_train_envs) - set(var_train_room_names))
+        if var_invalid_train:
+            raise ValueError(f"training rooms {var_invalid_train} are not in "
+                             f"--train_dataset {var_train_dataset!r}")
+        var_test_envs = ([e.strip() for e in var_args.test_envs.split(',')]
+                         if var_args.test_envs else
+                         [e for e in var_test_room_names
+                          if var_train_dataset != var_test_dataset or e not in var_train_envs])
+        var_invalid_test = sorted(set(var_test_envs) - set(var_test_room_names))
+        if var_invalid_test:
+            raise ValueError(f"test rooms {var_invalid_test} are not in "
+                             f"--test_dataset {var_test_dataset!r}")
         var_backbone = var_model if var_model in ("that", "resnet1d") else var_args.backbone
         run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
-                      var_args.features, var_args.standardize, var_args.epochs)
+                      var_args.features, var_args.standardize, var_args.epochs, var_test_envs,
+                      var_users, var_hwild_users, var_train_dataset, var_test_dataset)
+        return
+    if var_task == "activity":
+        if var_train_dataset not in ("wimans", "ntu") or var_test_dataset not in ("wimans", "ntu"):
+            raise ValueError("activity supports --train_dataset/--test_dataset wimans or ntu")
+        var_train_envs = ([e.strip() for e in var_args.train_envs.split(',')]
+                          if var_args.train_envs else
+                          (["ntu_har"] if var_train_dataset == "ntu" else [var_env]))
+        var_wimans_names = _dataset_room_names("wimans", var_model)
+        var_test_envs = ([e.strip() for e in var_args.test_envs.split(',')]
+                         if var_args.test_envs else
+                         (["ntu_har"] if var_test_dataset == "ntu" else
+                          [e for e in var_wimans_names
+                           if var_train_dataset != "wimans" or e not in var_train_envs]))
+        if var_train_dataset == var_test_dataset == "wimans":
+            var_invalid_train = sorted(set(var_train_envs) - set(var_wimans_names))
+            var_invalid_test = sorted(set(var_test_envs) - set(var_wimans_names))
+            if var_invalid_train or var_invalid_test:
+                raise ValueError(f"unknown WiMANS rooms: train={var_invalid_train}, "
+                                 f"test={var_invalid_test}")
+        _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
+                                   var_train_envs, var_test_envs, var_users, var_repeat,
+                                   var_hp_applied)
         return
     ## The simulated rooms reuse their base room's layout (same physical room), so alias each
     ## "<name><suffix>" key to it once the --hp overrides have enabled the source. 
@@ -540,7 +781,7 @@ def run():
 
     # Ensuring there is no data leakage while doing splits.
     train_sets_by_env, test_sets_by_env = master_splitter(
-        preset, var_task, var_model, var_users, var_train_envs)
+        preset, var_task, var_model, var_users, var_train_envs, var_args.test_envs)
 
     ## the run directory is named after the training rooms so one-room and leave-one-room-out runs
     ## do not collide. The numeric leaf is claimed with mkdir() rather than an is_dir() check
@@ -588,7 +829,7 @@ def run():
     "task": var_task,
     "repeat": var_repeat,
     "train_envs": var_train_envs,
-    "test_envs": [e for e in _model_room_names(var_model) if e not in var_train_envs],
+    "test_envs": list(test_sets_by_env),
     "epochs": preset["nn"]["epoch"],
     "data": preset["data"],
     "nn": preset["nn"],
@@ -603,7 +844,7 @@ def run():
     }
 
     formatted = format_result(var_model, var_task, result)
-    var_test_envs = [e for e in _model_room_names(var_model) if e not in var_train_envs]
+    var_test_envs = list(test_sets_by_env)
     var_stem = build_run_stem(var_model, var_task,
                               f"train-{join_envs(var_train_envs)}", f"test-{join_envs(var_test_envs)}",
                               f"r{var_repeat}", f"e{preset['nn']['epoch']}", run_timestamp())

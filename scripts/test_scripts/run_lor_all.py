@@ -48,6 +48,8 @@ def parse_args():
     var_args.add_argument("--model", default="set", type=str, choices=("set", "density"),
                           help="localization head: 'set' (general set prediction, default) or "
                                "'density' (continuous density map)")
+    var_args.add_argument("--backbone", default="default", choices=("default", "resnet1d"),
+                          help="CSI encoder used by the selected localization head")
     var_args.add_argument("--holdout", default="random", type=str,
                           help="held-out room name, or 'random' to draw one (seeded by --seed)")
     var_args.add_argument("--folds", default=None, type=str,
@@ -111,6 +113,7 @@ def run():
     random.seed(var_args.seed)
     np.random.seed(var_args.seed)
     torch.manual_seed(var_args.seed)
+    preset["nn"]["backbone"] = var_args.backbone
     if var_args.epochs is not None:
         preset["nn"]["epoch"] = var_args.epochs
     if var_args.length is not None:
@@ -133,7 +136,8 @@ def run():
               f"train {var_train_rooms}\n{'=' * 88}")
         var_train = {var_room: var_sets[var_room] for var_room in var_train_rooms}
         var_test = {var_holdout: var_sets[var_holdout]}
-        var_save_path = f"./visualizations/lor_all/{var_args.model}/holdout_{var_holdout}"
+        var_save_path = (f"./visualizations/lor_all/{var_args.model}/{var_args.backbone}/"
+                         f"holdout_{var_holdout}")
         os.makedirs(var_save_path, exist_ok=True)
         var_runner = run_set_localization_cross_domain if var_args.model == "set" \
             else run_room_density_cross_domain
@@ -144,7 +148,8 @@ def run():
     #
     ## ---------------------------------------- summary -----------------------------------------------
     var_lines = ["=" * 96,
-                 f"POOLED MULTI-USER ROOM-AGNOSTIC LOR ({var_args.model}) - WiMANS + H-WILD | "
+                 f"POOLED MULTI-USER ROOM-AGNOSTIC LOR ({var_args.model}/{var_args.backbone}) - "
+                 f"WiMANS + H-WILD | "
                  f"folds {var_folds} | repeat {var_args.repeat} | epochs {preset['nn']['epoch']} | "
                  f"max_per_room {var_args.max_per_room}",
                  "=" * 96,
@@ -169,6 +174,7 @@ def run():
     var_result = {
         "protocol": f"pooled multi-user leave-one-room-out (WiMANS + H-WILD, {var_args.model} head)",
         "model": var_args.model,
+        "backbone": var_args.backbone,
         "folds": var_folds,
         "rooms": var_rooms,
         "datasets": {var_room: dataset_of(var_room) for var_room in var_rooms},
@@ -182,7 +188,7 @@ def run():
         "avg_model_mean_error_m": float(np.mean(var_model_all)),
         "avg_const_mean_error_m": float(np.mean(var_base_all)),
     }
-    var_stem = build_run_stem("lor_all", f"multi_user_{var_args.model}",
+    var_stem = build_run_stem("lor_all", f"multi_user_{var_args.model}_{var_args.backbone}",
                               f"folds-{join_envs(var_folds)}",
                               f"r{var_args.repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(

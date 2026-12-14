@@ -39,16 +39,18 @@ from src.data.load_data import (
     wimans_room_names,
     wimans_room_source,
 )
+from src.data.localization_frame import WIMANS_BOUNDS, WIMANS_EXTENT_M
 from src.data.phase import csi_dir, prepare_csi
 
 WIMANS_ROOMS = ["empty_room", "meeting_room", "classroom"]
 # WiMANS rooms are 510 x 1030 cm layout coordinates are in units of
 # 1000 cm, i.e. 1 unit = 10 m, with the origin at the transmitter.
-WIMANS_EXTENT_M = (5.10, 10.30)
-WIMANS_BOUNDS = (0.0, WIMANS_EXTENT_M[0], 0.0, WIMANS_EXTENT_M[1])
 WIMANS_FEATURES = 90  # one antenna axis averaged -> 3 x 30 (the H-WILD layout)
 WIMANS_FEATURES_FULL = 270  # the full 3 TX x 3 RX x 30 subcarrier grid
 MAX_USERS = 6         # WiMANS labels up to 6 users; every room's label set is padded to this size
+
+
+
 
 
 def unified_room_names():

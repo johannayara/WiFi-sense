@@ -4,19 +4,19 @@
 
                 NTU-Fi HAR labels 6 activities (box, circle, clean, fall, run, walk) and WiMANS labels
                 9 (nothing, walk, rotation, jump, wave, lie_down, pick_up, sit_down, stand_up), so a
-                cross-dataset activity run is only well defined on the vocabulary both datasets share.
-                A run therefore restricts both sides to those shared activities, maps them onto one
-                class ordering, and appends the AMAR_WO_RVQ no-object class -- so the model's output
-                space is identical on the source and the target, which is what makes "train on
-                NTU-Fi HAR, test on WiMANS" a real classification protocol rather than a label-space
-                mismatch.
+                cross-dataset activity run uses one selected vocabulary on both sides. The general
+                cross-domain CLI defaults to shared activities; `--activities union` keeps every
+                class, while few-shot can learn target-only classes from its support set. Labels are
+                mapped by activity name and the AMAR_WO_RVQ no-object class is appended, so output
+                dimensions stay identical across source and target.
 
                 A sample's label is a SET of activities, one per occupant, padded to
-                preset["nn"]["num_obj_queries"] queries with the no-object class. That is exactly the
-                format reduce_dataset() builds for the WiMANS activity task, so the same
+                preset["nn"]["num_obj_queries"] queries with the no-object class. This is the
+                format build_task_set_labels() produces for activity and location tasks, so the same
                 AMAR_WO_RVQ set-prediction head consumes both datasets: an NTU-Fi HAR capture holds
                 one activity (its captures are single-person) and a WiMANS frame holds one per
-                occupant.
+                occupant. The same set-label builder also converts location labels for AMAR's
+                location task.
 
                 The WiMANS CSI keeps the repo's native (time, 3 TX, 3 RX, 30 subcarriers) flattening
                 (270 features) so its side is untouched relative to the WiMANS baselines, and the
@@ -110,8 +110,7 @@ def build_activity_set_labels(var_class_indices, var_num_queries, var_num_classe
     """
     [description]
     : one-hot activity-set labels for the AMAR_WO_RVQ set-prediction head. Each sample's activities
-      fill the first queries and the remaining queries hold the no-object class (the last index), as
-      reduce_dataset() does for the WiMANS activity task.
+      fill the first queries and the remaining queries hold the no-object class (the last index).
     : var_class_indices: list of per-sample index lists into the shared activity ordering (an empty
       list means no occupant)
     : return: (N, num_queries, num_classes) float32; the query order is a per-sample permutation drawn
@@ -127,6 +126,101 @@ def build_activity_set_labels(var_class_indices, var_num_queries, var_num_classe
             var_y[var_i, var_slot, var_class] = 1.0
         var_y[var_i] = var_y[var_i][var_rng.permutation(var_num_queries)]
     return var_y
+
+
+def build_task_set_labels(var_onehot_y, var_task, var_num_queries, var_seed=39):
+    """
+    Convert per-user activity or location labels to AMAR set targets.
+
+    The selected task determines which encoded label array is interpreted; its last dimension sets
+    the object-class count, with one additional no-object class appended.
+    """
+    if var_task not in ("activity", "location"):
+        raise ValueError(f"AMAR set targets support 'activity' or 'location', got {var_task!r}")
+    var_onehot_y = np.asarray(var_onehot_y)
+    if var_onehot_y.ndim != 3:
+        raise ValueError(f"AMAR {var_task} labels must have shape (N, users, classes), "
+                         f"got {var_onehot_y.shape}")
+    var_class_indices = [[int(var_class) for var_row in var_sample
+                          for var_class in np.flatnonzero(var_row)]
+                         for var_sample in var_onehot_y]
+    return build_activity_set_labels(var_class_indices, var_num_queries,
+                                     var_onehot_y.shape[-1] + 1, var_seed=var_seed)
+
+
+def activity_classes_for_domains(var_domains, var_ntu_root=None, var_ntu_splits=None,
+                                 var_vocabulary="union"):
+    """Return a stable activity vocabulary for the selected WiMANS/NTU domains."""
+    var_domains = set(var_domains)
+    var_unknown = var_domains - {"wimans", "ntu"}
+    if var_unknown:
+        raise ValueError(f"activity domains must be 'wimans' or 'ntu', got {sorted(var_unknown)}")
+    if not var_domains:
+        raise ValueError("at least one activity domain is required")
+    if var_vocabulary not in ACTIVITY_VOCABULARIES:
+        raise ValueError(f"var_vocabulary must be one of {ACTIVITY_VOCABULARIES}, "
+                         f"got {var_vocabulary!r}")
+    var_domain_classes = {}
+    if "wimans" in var_domains:
+        var_domain_classes["wimans"] = set(wimans_activities())
+    if "ntu" in var_domains:
+        var_domain_classes["ntu"] = set(ntu_har_class_names(var_ntu_root, var_ntu_splits))
+    var_all_classes = set.union(*var_domain_classes.values())
+    if var_vocabulary == "union":
+        var_classes = var_all_classes
+    elif var_vocabulary == "shared":
+        var_class_sets = list(var_domain_classes.values())
+        var_classes = (set.intersection(*var_class_sets) if len(var_class_sets) > 1
+                       else var_class_sets[0])
+    else:
+        var_classes = var_all_classes & {WIMANS_IDLE_ACTIVITY, "walk"}
+    if not var_classes:
+        raise ValueError(f"no activities are available for domains {sorted(var_domains)} "
+                         f"with vocabulary {var_vocabulary!r}")
+    return sorted(var_classes)
+
+
+def remap_activity_set_labels(var_y, var_source_classes, var_target_classes):
+    """Remap set-target activity columns by class name while preserving no-object."""
+    var_source_classes = list(var_source_classes)
+    var_target_classes = list(var_target_classes)
+    var_y = np.asarray(var_y, dtype=np.float32)
+    if var_y.ndim != 3 or var_y.shape[-1] != len(var_source_classes) + 1:
+        raise ValueError(f"activity targets must have {len(var_source_classes) + 1} columns, "
+                         f"got {var_y.shape}")
+    var_out = np.zeros(var_y.shape[:-1] + (len(var_target_classes) + 1,), dtype=np.float32)
+    var_out[..., -1] = var_y[..., -1]
+    for var_source_idx, var_name in enumerate(var_source_classes):
+        if var_name in var_target_classes:
+            var_out[..., var_target_classes.index(var_name)] = var_y[..., var_source_idx]
+        else:
+            var_out[..., -1] += var_y[..., var_source_idx]
+    return var_out
+
+
+def load_ntu_activity_sets(var_activity_classes, var_num_queries=None, var_root=None,
+                           var_splits=None, var_features=None, var_max_files=None,
+                           var_standardize="window"):
+    """Load NTU-Fi HAR as AMAR activity set targets using the supplied shared class ordering."""
+    var_activity_classes = list(var_activity_classes)
+    var_ntu_classes = [var_name for var_name in ntu_har_class_names(var_root, var_splits)
+                       if var_name in set(var_activity_classes)]
+    if not var_ntu_classes:
+        raise ValueError(f"NTU-Fi HAR has no classes in the requested vocabulary "
+                         f"{var_activity_classes}")
+    var_x, var_local_y, var_loaded_classes = load_ntu_har(
+        var_root=var_root, var_splits=var_splits, var_classes=var_ntu_classes,
+        var_features=var_features, var_max_files=var_max_files)
+    if var_standardize == "window":
+        var_x = standardize_windows(var_x, var_in_place=True)
+    elif var_standardize != "none":
+        raise ValueError(f"var_standardize must be 'window' or 'none', got {var_standardize!r}")
+    var_class_indices = [[var_activity_classes.index(var_loaded_classes[int(var_local)])]
+                         for var_local in var_local_y]
+    var_num_queries = var_num_queries or preset["nn"]["num_obj_queries"]
+    var_y = build_activity_set_labels(var_class_indices, var_num_queries,
+                                      len(var_activity_classes) + 1)
+    return var_x, var_y, var_loaded_classes
 
 
 def standardize_windows(var_x, var_valid_lengths=None, var_in_place=False):

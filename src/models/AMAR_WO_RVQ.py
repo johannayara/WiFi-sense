@@ -83,6 +83,36 @@ class AMAR_WO_RVQ(nn.Module):
 
         return outputs_class
 
+
+def _amar_target_dimensions(var_task, var_named_targets):
+    """Validate task-encoded set targets and return their query and class dimensions."""
+    if var_task not in ("activity", "location"):
+        raise ValueError(f"AMAR_WO_RVQ supports 'activity' or 'location' tasks, got {var_task!r}")
+    var_shape = None
+    for var_name, var_target in var_named_targets:
+        var_target = np.asarray(var_target)
+        if var_target.ndim != 3 or var_target.shape[1] < 1 or var_target.shape[2] < 2:
+            raise ValueError(f"AMAR {var_task} targets for {var_name!r} must have shape "
+                             f"(N, queries, object_classes + no_object), got {var_target.shape}")
+        if var_shape is None:
+            var_shape = tuple(var_target.shape[1:])
+        elif tuple(var_target.shape[1:]) != var_shape:
+            raise ValueError(f"AMAR {var_task} targets for {var_name!r} have query/class shape "
+                             f"{var_target.shape[1:]}, expected {var_shape}")
+    if var_shape is None:
+        raise ValueError(f"AMAR {var_task} needs at least one labeled dataset")
+    return int(var_shape[0]), int(var_shape[1])
+
+
+def _configure_amar_task(var_task, var_named_targets):
+    """Set preset metadata to the task and target dimensions the model will actually use."""
+    var_num_queries, var_num_classes = _amar_target_dimensions(var_task, var_named_targets)
+    preset["task"] = var_task
+    preset["nn"]["num_obj_queries"] = var_num_queries
+    preset["nn"]["num_classes"] = var_num_classes
+    return var_num_queries, var_num_classes
+
+
 def run_AMAR_WO_RVQ(data_train_x,
                      data_train_y,
                      data_test_x,
@@ -133,6 +163,8 @@ def run_AMAR_WO_RVQ(data_train_x,
     result_recall = []
     result_f1_score = []
     result_avg_count_error = []
+    var_num_queries, var_num_classes = _configure_amar_task(
+        var_task, (("train", data_train_y), ("test", data_test_y)))
 
     var_macs, var_params = get_model_complexity_info(AMAR_WO_RVQ(var_x_shape,
                                 n_attention_heads=preset["nn"]["n_attention_heads"],
@@ -140,10 +172,10 @@ def run_AMAR_WO_RVQ(data_train_x,
                                 embedding_time_dim=preset["nn"]["token_length"],
                                 num_decoder_layers=preset["nn"]["num_decoder_layers"],
                                 temp_cross=preset["nn"]["cross_attention_temp"],
-                                num_queries=preset["nn"]["num_obj_queries"],
+                                num_queries=var_num_queries,
                                 dim_feedforward=preset["nn"]["dim_FFN"],
                                 query_dropout_rate=preset["nn"]["query_dropout_rate"],
-                                num_classes=preset["nn"]["num_classes"]),var_x_shape, as_strings=False)
+                                num_classes=var_num_classes),var_x_shape, as_strings=False)
     print("Parameters:", var_params, "- FLOPs:", var_macs * 2)
 
 
@@ -169,11 +201,11 @@ def run_AMAR_WO_RVQ(data_train_x,
                             embedding_time_dim=preset["nn"]["token_length"],
                             num_decoder_layers=preset["nn"]["num_decoder_layers"],
                             temp_cross=preset["nn"]["cross_attention_temp"],
-                            num_queries=preset["nn"]["num_obj_queries"],
+                            num_queries=var_num_queries,
                             dim_feedforward=preset["nn"]["dim_FFN"],
                             # pca_embeddings=pca_components
                             query_dropout_rate=preset["nn"]["query_dropout_rate"],
-                            num_classes=preset["nn"]["num_classes"]
+                            num_classes=var_num_classes
                             ).to(device)
         
 
@@ -189,7 +221,7 @@ def run_AMAR_WO_RVQ(data_train_x,
             aux_loss_weight=preset["nn"]["loss"]["aux_loss_weight"],
             label_smoothing=preset["nn"]["loss"]["label_smoothing"],
             class_imbalance_weight=preset["nn"]["loss"]["class_imbalance_weight"],
-            num_classes=preset["nn"]["num_classes"]
+            num_classes=var_num_classes
         )
         var_time_0 = time.time()
         #
@@ -382,6 +414,16 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
     # Update device selection to check for CUDA first, then MPS (Apple Silicon), then CPU
     device = select_device()
     print(f"Using device: {device}")
+    var_named_targets = (
+        [(f"training room {var_name!r}", var_y)
+         for var_name, (_, var_y) in train_sets_by_env.items()]
+        + [(f"test room {var_name!r}", var_y)
+           for var_name, (_, var_y) in test_sets_by_env.items()]
+    )
+    var_num_queries, var_num_classes = _configure_amar_task(var_task, var_named_targets)
+    if var_class_names is not None and len(var_class_names) != var_num_classes - 1:
+        raise ValueError(f"{var_task} class names have {len(var_class_names)} entries, but targets "
+                         f"have {var_num_classes - 1} object classes plus no-object")
 
     # Each training room keeps its CSI in place: torch.from_numpy shares the buffer and the 90/10
     # split is a Subset over indices, so a multi-room run costs no extra CSI memory beyond the rooms
@@ -425,10 +467,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                                 embedding_time_dim=preset["nn"]["token_length"],
                                 num_decoder_layers=preset["nn"]["num_decoder_layers"],
                                 temp_cross=preset["nn"]["cross_attention_temp"],
-                                num_queries=preset["nn"]["num_obj_queries"],
+                                num_queries=var_num_queries,
                                 dim_feedforward=preset["nn"]["dim_FFN"],
                                 query_dropout_rate=preset["nn"]["query_dropout_rate"],
-                                num_classes=preset["nn"]["num_classes"]),var_x_shape, as_strings=False)
+                                num_classes=var_num_classes),var_x_shape, as_strings=False)
     print("Parameters:", var_params, "- FLOPs:", var_macs * 2)
 
 
@@ -454,11 +496,11 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                             embedding_time_dim=preset["nn"]["token_length"],
                             num_decoder_layers=preset["nn"]["num_decoder_layers"],
                             temp_cross=preset["nn"]["cross_attention_temp"],
-                            num_queries=preset["nn"]["num_obj_queries"],
+                            num_queries=var_num_queries,
                             dim_feedforward=preset["nn"]["dim_FFN"],
                             # pca_embeddings=pca_components
                             query_dropout_rate=preset["nn"]["query_dropout_rate"],
-                            num_classes=preset["nn"]["num_classes"]
+                            num_classes=var_num_classes
                             ).to(device)
         
 
@@ -474,7 +516,7 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
             aux_loss_weight=preset["nn"]["loss"]["aux_loss_weight"],
             label_smoothing=preset["nn"]["loss"]["label_smoothing"],
             class_imbalance_weight=preset["nn"]["loss"]["class_imbalance_weight"],
-            num_classes=preset["nn"]["num_classes"]
+            num_classes=var_num_classes
         )
         time.time()
         #
@@ -686,18 +728,20 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
 
 # ====================================================================================================================
 # FEW-SHOT KNOWLEDGE DISTILLATION
-def _build_amar_wo_rvq(var_x_shape, device):
-    """Instantiate AMAR_WO_RVQ with the preset hyperparameters."""
+def _build_amar_wo_rvq(var_x_shape, device, var_num_classes=None, var_num_queries=None):
+    """Instantiate AMAR_WO_RVQ with the preset hyperparameters and target class count."""
     return AMAR_WO_RVQ(var_x_shape,
                        n_attention_heads=preset["nn"]["n_attention_heads"],
                        features_dim=preset["nn"]["d_embedding"],
                        embedding_time_dim=preset["nn"]["token_length"],
                        num_decoder_layers=preset["nn"]["num_decoder_layers"],
                        temp_cross=preset["nn"]["cross_attention_temp"],
-                       num_queries=preset["nn"]["num_obj_queries"],
+                       num_queries=(preset["nn"]["num_obj_queries"] if var_num_queries is None
+                                    else var_num_queries),
                        dim_feedforward=preset["nn"]["dim_FFN"],
                        query_dropout_rate=preset["nn"]["query_dropout_rate"],
-                       num_classes=preset["nn"]["num_classes"]).to(device)
+                       num_classes=(preset["nn"]["num_classes"] if var_num_classes is None
+                                    else var_num_classes)).to(device)
 
 
 def _mean_std_se(arr):
@@ -756,6 +800,9 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
     : var_seed: seed of the support / validation / query split
     : return: dict {query environment: {'avg_student_<metric>', 'avg_teacher_<metric>', ...}}
     """
+    if var_task not in ("activity", "location"):
+        raise ValueError(f"AMAR_WO_RVQ few-shot supports 'activity' or 'location' tasks, "
+                         f"got {var_task!r}")
     device = select_device()
     print(f"Using device: {device}")
     if var_teacher_epochs is None:
@@ -785,6 +832,16 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                                     for var_name in train_sets_by_env])
     var_teacher_y = np.concatenate([np.asarray(train_sets_by_env[var_name][1], dtype=np.float32)
                                     for var_name in train_sets_by_env])
+    var_named_targets = (
+        [(f"training room {var_name!r}", var_y)
+         for var_name, (_, var_y) in train_sets_by_env.items()]
+        + [(f"pool room {var_name!r}", var_y)
+           for var_name, (_, var_y) in pool_sets_by_env.items()]
+    )
+    var_num_queries, var_num_classes = _configure_amar_task(var_task, var_named_targets)
+    if var_class_names is not None and len(var_class_names) != var_num_classes - 1:
+        raise ValueError(f"{var_task} class names have {len(var_class_names)} entries, but targets "
+                         f"have {var_num_classes - 1} object classes plus no-object")
     var_teacher_x = var_teacher_x.reshape(len(var_teacher_x), var_teacher_x.shape[1], -1)
     var_x_shape = tuple(var_teacher_x.shape[1:])
     var_perm = np.random.RandomState(var_seed).permutation(len(var_teacher_x))
@@ -838,7 +895,8 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
     # ---------------------------------------- complexity -----------------------------------------
     #
     var_macs, var_params = get_model_complexity_info(
-        _build_amar_wo_rvq(var_x_shape, torch.device("cpu")), var_x_shape, as_strings=False)
+        _build_amar_wo_rvq(var_x_shape, torch.device("cpu"), var_num_classes, var_num_queries),
+        var_x_shape, as_strings=False)
     print("Parameters:", var_params, "- FLOPs:", var_macs * 2)
     #
     # ========================================= Train & Evaluate ====================================
@@ -866,7 +924,7 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
         torch.random.manual_seed(var_r + 39)
         #
         # ------------------------------------------- teacher -------------------------------------
-        teacher = _build_amar_wo_rvq(var_x_shape, device)
+        teacher = _build_amar_wo_rvq(var_x_shape, device, var_num_classes, var_num_queries)
         if var_compile:
             teacher.feature_extractor = torch.compile(teacher.feature_extractor)
         teacher_optimizer = torch.optim.Adam(teacher.parameters(), lr=preset["nn"]["lr"],
@@ -876,7 +934,7 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
             aux_loss_weight=preset["nn"]["loss"]["aux_loss_weight"],
             label_smoothing=preset["nn"]["loss"]["label_smoothing"],
             class_imbalance_weight=preset["nn"]["loss"]["class_imbalance_weight"],
-            num_classes=preset["nn"]["num_classes"])
+            num_classes=var_num_classes)
         var_time_0 = time.time()
         teacher_best_weight = train(model=teacher, optimizer=teacher_optimizer, loss=teacher_loss,
                                     data_train_set=teacher_train_set,
@@ -891,7 +949,7 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
             var_param.requires_grad = False
         #
         # ------------------------------------------- student -------------------------------------
-        student = _build_amar_wo_rvq(var_x_shape, device)
+        student = _build_amar_wo_rvq(var_x_shape, device, var_num_classes, var_num_queries)
         if var_compile:
             student.feature_extractor = torch.compile(student.feature_extractor)
         if var_init_from_teacher:
@@ -904,13 +962,13 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
             aux_loss_weight=preset["nn"]["loss"]["aux_loss_weight"],
             label_smoothing=preset["nn"]["loss"]["label_smoothing"],
             class_imbalance_weight=preset["nn"]["loss"]["class_imbalance_weight"],
-            num_classes=preset["nn"]["num_classes"])
+            num_classes=var_num_classes)
         kd_loss = SetDistillationLoss(temperature=var_kd_temperature,
                                       aux_loss_weight=preset["nn"]["loss"]["aux_loss_weight"],
-                                      no_object_index=preset["nn"]["num_classes"] - 1)
+                                      no_object_index=var_num_classes - 1)
         var_sep_loss = (QuerySeparationLoss(
             temperature=preset["nn"]["loss"].get("separation_temperature", 0.1),
-            no_object_index=preset["nn"]["num_classes"] - 1) if var_sep_weight > 0 else None)
+            no_object_index=var_num_classes - 1) if var_sep_weight > 0 else None)
         student_best_weight = train(model=student, optimizer=student_optimizer, loss=student_loss,
                                     data_train_set=student_train_set,
                                     data_valid_set=student_valid_set,

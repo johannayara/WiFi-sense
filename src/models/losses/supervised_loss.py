@@ -231,7 +231,7 @@ class SetDistillationLoss(nn.Module):
         aux_loss_weight: weight of the auxiliary decoder-layer terms
         cost_class_weight: weight of the classification cost in the assignment
         no_object_index: column of the no-object class; None means the last class (the repo's
-            convention for build_activity_set_labels / reduce_dataset)
+            convention for build_activity_set_labels / build_task_set_labels)
     """
 
     def __init__(self, temperature=1.0, aux_loss_weight=1.0, cost_class_weight=1.0,

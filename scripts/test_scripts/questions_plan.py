@@ -19,11 +19,9 @@
                   - the coord head (density.head=coords) is a different model class with a different
                     gate statistic (max objectness, not map max), so it cannot share the density gate
                     sweep; its gate is swept through diagnose_density_input_dependence.
-                  - nn.backbone is honoured by DensityMapNet, SetLocalizer and AMAR_WO_RVQ but SILENTLY
-                    IGNORED for any string other than "thatv*"/"cnn": parse_backbone() returns False for
-                    e.g. "resnet1d" and the caller then builds THAT. A cell that asks for resnet1d
-                    without the SetLocalizer patch would train THAT and label it resnet1d. preflight()
-                    builds the module and checks the class, so that cannot pass unnoticed.
+                  - nn.backbone is honoured by DensityMapNet and SetLocalizer for the supported THAT,
+                    THATV, CNN and ResNet1D encoders. Unknown strings still fall back to THAT, so
+                    preflight() builds the module and checks the class rather than trusting the flag.
 
                 Every cell therefore records its exact command, the knob it isolates, the artifact it
                 writes and the questions it answers. `--run` executes one cell (that is what the SLURM
@@ -53,6 +51,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from configs.preset import preset
+from localization_matrix_utils import TRANSFER_PAIRS, localization_folds
 
 #
 ## -------------------------------------------------------------------------------------------- ##
@@ -62,9 +61,10 @@ from configs.preset import preset
 ##
 ROOMS = ("empty_room", "meeting_room", "classroom")
 HWILD_ROOMS = ("Conference", "Laboratory", "Office", "Lounge")
-## the backbone axis, in the order the HEAD density_map accepts it. "cnn" is the AMAR CNN Backbone
-## (0.19M params, no channel-norm axis), kept because it is the cheapest cross-room reference.
-BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn")
+## the backbone axis shared by DensityMapNet and SetLocalizer. "cnn" is the AMAR CNN Backbone;
+## ResNet1D is included for every cross-room head comparison.
+BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn",
+             "resnet1d")
 HEADS = ("density", "coords")
 ## the gate grid, anchored ABOVE peakThr: a gate at or below the calibrated peak threshold cannot
 ## change a layout_free count (see the module docstring), so those values waste a whole run each
@@ -101,7 +101,7 @@ def cell(var_name, var_questions, var_kind, var_knob, var_cmd, var_outputs=(), v
 
 def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_epochs=70,
                 var_lor_epochs=20, var_lor_repeat=2, var_lor_max=200, var_hwild_epochs=60,
-                var_hwild_repeat=3, var_include_blocked=False):
+                var_hwild_repeat=3):
     """
     [description]
     : the full cell list. Order matters: it is the SLURM array index, and the cells that need a
@@ -112,19 +112,19 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
     var_cells = []
 
     #
-    ## ---- Q2: does balancing the empty class help? -------------------------------------------------
-    ## Two cells per room, one knob different. layout_free + gate off + pinned eval threshold, so the
-    ## count metric is the peak count and neither threshold can absorb the effect.
+    ## ---- Q2: does balancing the empty class help in cross-domain room holdout? ---------------------
     for var_room in ROOMS:
+        var_train = fold_of(var_room)
         for var_balance in (True, False):
             var_tag = f"{var_room}-{'balanced' if var_balance else 'plain'}"
             var_out = os.path.join(OUT_ROOT, "q2_balance", var_tag)
             var_cells.append(cell(
                 f"q2_balance_{var_tag}", ["Q2"],
-                "run_main",
+                "run_cross_domain",
                 f"density.balance_empty_class={str(var_balance).lower()}",
-                [sys.executable, "scripts/run_main.py",
-                 "--model", "density_map", "--task", "location", "--env", var_room,
+                [sys.executable, "scripts/run_cross_domain.py",
+                 "--model", "density_map", "--task", "location",
+                 "--train_envs", ",".join(var_train), "--test_envs", var_room,
                  "--repeat", str(var_repeat), "--epochs", str(var_epochs),
                  "--hp", "density.count_rule=layout_free",
                  "--hp", "density.staged_count=false",
@@ -133,8 +133,8 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                  "--hp", f"density.balance_empty_class={str(var_balance).lower()}",
                  "--hp", f"path.save_dir={var_out}"],
                 var_outputs=[var_out],
-                var_notes="sampler-only A/B; reported count is the calibrated peak count, so no threshold "
-                      "tuning is involved"))
+                var_notes=f"cross-domain fold: train on {','.join(var_train)}, test on {var_room}; "
+                          "sampler-only A/B with all other count settings pinned"))
 
     #
     ## ---- Q1: does the empty gate help? ------------------------------------------------------------
@@ -232,16 +232,18 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
     ## run_lor_all pools the 7 rooms of both datasets and links count and position by construction.
     ## max_per_room caps memory; --folds all is one cell per head because the runner loops the folds.
     for var_head in ("set", "density"):
-        var_cells.append(cell(
-            f"q5_lor_all_{var_head}", ["Q5", "Q6"], "lor_all",
-            f"set head vs density head ({var_head})",
-            [sys.executable, "scripts/test_scripts/run_lor_all.py",
-             "--model", var_head, "--folds", "all",
-             "--max_per_room", str(var_lor_max), "--epochs", str(var_lor_epochs),
-             "--repeat", str(var_lor_repeat)],
-            var_outputs=[os.path.join("output", "lor_all")],
-            var_notes="multi-user: set error, matched MDE, count MAE, exact count, detection P/R/F1 and "
-                  "the constant-position baseline per room"))
+        for var_backbone in ("default", "resnet1d"):
+            var_tag = f"{var_head}-{var_backbone}"
+            var_cells.append(cell(
+                f"q5_lor_all_{var_tag}", ["Q5", "Q6"], "lor_all",
+                f"head={var_head} + backbone={var_backbone}",
+                [sys.executable, "scripts/test_scripts/run_lor_all.py",
+                 "--model", var_head, "--backbone", var_backbone, "--folds", "all",
+                 "--max_per_room", str(var_lor_max), "--epochs", str(var_lor_epochs),
+                 "--repeat", str(var_lor_repeat)],
+                var_outputs=[os.path.join("output", "lor_all")],
+                var_notes="multi-user: set error, matched MDE, count MAE, exact count, detection P/R/F1 "
+                      "and the constant-position baseline per room"))
 
     #
     ## ---- Q5: H-WILD, THAT vs ResNet1D ------------------------------------------------------------
@@ -257,6 +259,29 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                 var_notes="leave-one-room-out with the constant-position baseline printed per room"))
 
     #
+    ## ---- Q5: single-target localization across every requested profile pair ---------------------
+    for var_train_profile, var_test_profile in TRANSFER_PAIRS:
+        for var_test_room, var_train_rooms, var_test_rooms in localization_folds(
+                var_train_profile, var_test_profile):
+            for var_backbone in ("that", "resnet1d"):
+                var_name = (f"q5_{var_train_profile}_to_{var_test_profile}_"
+                            f"{var_test_room}_{var_backbone}")
+                var_out = os.path.join(OUT_ROOT, "q5_localizer", var_name)
+                var_cells.append(cell(
+                    var_name, ["Q5"], "run_localizer",
+                    f"{var_train_profile}->{var_test_profile} --backbone {var_backbone}",
+                    [sys.executable, "scripts/run_cross_domain.py",
+                     "--model", "localizer", "--task", "localization",
+                     "--train_dataset", var_train_profile, "--test_dataset", var_test_profile,
+                     "--train_envs", ",".join(var_train_rooms),
+                     "--test_envs", ",".join(var_test_rooms),
+                     "--backbone", var_backbone, "--features", "avg",
+                     "--standardize", "window", "--repeat", str(var_hwild_repeat),
+                     "--epochs", str(var_hwild_epochs),
+                     "--hp", f"path.save_dir={var_out}"],
+                    var_outputs=[var_out],
+                    var_notes=f"target room {var_test_room}; shared fixed coordinate frame"))
+
     ## ---- Q5: is the localizer learning at all? ---------------------------------------------------
     ## Same-room diagnostic: the trained error against the nearest-centroid and constant baselines.
     ## This is the cheap test of "is the CSI informative or is the model stuck at the mean".
@@ -266,36 +291,11 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                 f"q5_diag_{var_room}_{var_backbone}", ["Q5"], "diagnose_fit",
                 f"--backbone {var_backbone}",
                 [sys.executable, "scripts/test_scripts/diagnose_localizer_fit.py",
-                 "--room", var_room, "--backbone", var_backbone, "--steps", "1000"],
-                var_outputs=[],
-                var_notes="constant / centroid / trained error in one room; no checkpoint written"))
-
-    #
-    ## ---- Q4: the coord head on a ResNet1D backbone -----------------------------------------------
-    ## BLOCKED by default: SetLocalizer does not accept "resnet1d" and would silently build THAT
-    ## (parse_backbone returns False for unknown strings), so a cell would train a mislabelled model.
-    ## preflight() refuses it; --include-blocked keeps it in the listing for when the patch lands.
-    for var_room in ROOMS:
-        var_train = fold_of(var_room)
-        var_cells.append(cell(
-            f"q4_resnet1d_coords_{var_room}", ["Q4"],
-            "run_cross_domain",
-            "nn.backbone=resnet1d + density.head=coords (BLOCKED)",
-            [sys.executable, "scripts/run_cross_domain.py",
-             "--model", "density_map", "--task", "location",
-             "--train_envs", ",".join(var_train), "--repeat", str(var_matrix_repeat),
-             "--epochs", str(var_matrix_epochs),
-             "--hp", "density.count_rule=layout_free",
-             "--hp", "density.staged_count=false",
-             "--hp", "density.eval_threshold=0.5",
-             "--hp", "density.head=coords",
-             "--hp", "nn.backbone=resnet1d",
-             "--hp", f"path.save_dir={os.path.join(OUT_ROOT, 'q4_resnet_coords', var_room)}"],
-            var_outputs=[os.path.join(OUT_ROOT, "q4_resnet_coords", var_room)],
-            var_notes="needs the SetLocalizer resnet1d branch first; otherwise parse_backbone silently "
-                  "falls back to THAT and the cell measures the wrong model"))
-    if not var_include_blocked:
-        var_cells = [var_c for var_c in var_cells if "BLOCKED" not in var_c["knob"]]
+                 "--room", var_room, "--backbone", var_backbone, "--steps", "1000",
+                 "--out", os.path.join(OUT_ROOT, "q5_localizer_diagnostics",
+                                       f"{var_room}_{var_backbone}.json")],
+                var_outputs=[os.path.join(OUT_ROOT, "q5_localizer_diagnostics")],
+                var_notes="constant / centroid / trained error and per-position confusion in one room"))
     return var_cells
 
 
@@ -347,7 +347,7 @@ def backbone_table():
     var_table = {}
     for var_head in HEADS:
         var_table[var_head] = {}
-        for var_backbone in BACKBONES + ("resnet1d",):
+        for var_backbone in BACKBONES:
             var_expected = EXPECTED_ENCODER[var_backbone]
             try:
                 var_built = backbone_actually_built(var_backbone, var_head)
@@ -401,9 +401,8 @@ def preflight(var_cells):
         print("BLOCKED cells (the encoder the cell names is not the encoder that would be built):")
         for var_name in sorted(var_blocked):
             print(f"  - {var_name}")
-        print("  Fix: add a resnet1d branch to SetLocalizer (and/or DensityMapNet) that sets")
-        print("  self.backbone = ResNet1D(x_shape[-1], var_embedding_dim=embedding_dim) and leaves")
-        print("  var_pool_backbone False -- ResNet1D returns (B, D), so the (B, N, D) sum would be wrong.")
+        print("  Fix: add an explicit branch for the requested encoder and verify its output shape")
+        print("  matches the head; pooled vector encoders must not be summed as token sequences.")
         print()
     else:
         print("no blocked cells: every requested encoder is the encoder that would be built\n")
@@ -536,7 +535,8 @@ def run_cell(var_cell):
     [description]
     : execute one cell and record it in the manifest. The three kinds differ in what they chain:
 
-        run_main / run_cross_domain / run_hwild / lor_all / diagnose_fit / count_baseline / count_compare
+        run_main / run_cross_domain / run_localizer / run_hwild / lor_all / diagnose_fit /
+        count_baseline / count_compare
             -> one command, as listed
         train_then_gate -> train, resolve the new checkpoint, then sweep the gate on it
         count_dump      -> resolve a reusable checkpoint (or train one), then dump per-frame counts
@@ -678,41 +678,41 @@ def collect_balance(var_out):
     var_out.append("=" * 104)
     var_out.append("Q2 - did balancing the empty class help?")
     var_out.append("=" * 104)
-    var_out.append("One knob differs per pair (density.balance_empty_class); count rule layout_free with")
-    var_out.append("the gate off and eval_threshold pinned, so the reported count is the calibrated peak")
-    var_out.append("count and no threshold tuning can manufacture the delta.")
+    var_out.append("Each pair trains on two WiMANS rooms and tests on the held-out room. Only")
+    var_out.append("density.balance_empty_class differs; count rule and gate settings are pinned.")
     var_out.append("")
-    var_out.append(f"{'room':13s} {'bal':6s} {'validBal':>9s} {'validMAE':>9s} {'testAcc0':>9s} "
+    var_out.append(f"{'room':13s} {'bal':6s} {'balanced':>9s} {'MAE':>9s} {'testAcc0':>9s} "
                    f"{'testExact':>10s} {'testMAE':>8s} {'runs':>5s}")
     var_out.append("-" * 104)
     var_rows = {}
-    for var_path in _run_jsons(os.path.join(OUT_ROOT, "q2_balance"), "single"):
+    for var_path in _run_jsons(os.path.join(OUT_ROOT, "q2_balance"), "cross_domain"):
         var_data = _load(var_path)
         if not var_data:
             continue
-        var_room = var_data.get("env")
+        var_per_env = var_data.get("per_env") or {}
         var_balance = _hp(var_data, "density.balance_empty_class")
-        if var_room is None or var_balance is None:
+        if var_balance is None:
             continue
-        var_rows[(var_room, bool(var_balance))] = var_data
+        for var_room, var_metrics in var_per_env.items():
+            var_rows[(var_room, bool(var_balance))] = (var_metrics, var_data.get("repeat"))
     for var_room in ROOMS:
         for var_balance in (True, False):
-            var_data = var_rows.get((var_room, var_balance))
-            if not var_data:
+            var_row = var_rows.get((var_room, var_balance))
+            if not var_row:
                 var_out.append(f"{var_room:13s} {str(var_balance):6s} {'(missing)':>9s}")
                 continue
+            var_data, var_repeat = var_row
             var_acc0 = _num((var_data.get("per_class_accuracy") or {}).get("0"))
             var_out.append(f"{var_room:13s} {str(var_balance):6s} "
-                           f"{_num(var_data.get('valid_avg_balanced_accuracy')):9.4f} "
-                           f"{_num(var_data.get('valid_avg_mae')):9.4f} "
+                           f"{_num(var_data.get('avg_balanced_accuracy')):9.4f} "
+                           f"{_num(var_data.get('avg_mae')):9.4f} "
                            f"{var_acc0:9.3f} "
                            f"{_num(var_data.get('avg_accuracy')):10.4f} "
                            f"{_num(var_data.get('avg_mae')):8.4f} "
-                           f"{_num(var_data.get('repeat')):5.0f}")
+                           f"{_num(var_repeat):5.0f}")
     var_out.append("")
-    var_out.append("  validBal is the objective the sampler reweights; acc0 is the true-empty class accuracy.")
-    var_out.append("  A balanced arm that wins validBal but not testExact improved the validation")
-    var_out.append("  reweighting, not the counter. Run all 5 repeats; 1-repeat cells cannot settle it.")
+    var_out.append("  testAcc0 is the held-out true-empty class accuracy; balanced and MAE are")
+    var_out.append("  reported on the held-out room. Interpret these across the three room folds.")
     var_out.append("")
 
 
@@ -876,31 +876,85 @@ def collect_count(var_out):
 def collect_localization(var_out):
     """
     [description]
-    Q5: the pooled set/density heads and the H-WILD backbones, each beside its constant baseline.
+    Q5: cross-domain single-/multi-user localization, diagnostics, and H-WILD holdouts.
     """
     var_out.append("=" * 104)
     var_out.append("Q5 - localization")
     var_out.append("=" * 104)
     for var_model in ("set", "density"):
-        var_files = [var_p for var_p in glob.glob(os.path.join("output", "lor_all", "*.json"))
-                     if f"multi_user_{var_model}" in os.path.basename(var_p)]
-        if not var_files:
-            var_out.append(f"lor_all {var_model}: (missing: run q5_lor_all_{var_model})")
-            continue
-        var_data = _load(sorted(var_files, key=os.path.getmtime)[-1]) or {}
-        var_out.append(f"lor_all {var_model}: model {_num(var_data.get('avg_model_mean_error_m')):.3f} m "
-                       f"vs constant {_num(var_data.get('avg_const_mean_error_m')):.3f} m")
-        for var_fold, var_fold_data in (var_data.get("per_fold") or {}).items():
-            var_out.append(f"  {str(var_fold):20s} "
-                           f"setErr {_num(var_fold_data.get('avg_mean_error_m')):7.3f} "
-                           f"const {_num(var_fold_data.get('avg_const_mean_error_m')):7.3f} "
-                           f"countMAE {_num(var_fold_data.get('avg_count_mae')):6.3f} "
-                           f"exactCnt {_num(var_fold_data.get('avg_exact_count_acc')):6.3f}")
+        for var_backbone in ("default", "resnet1d"):
+            var_candidates = []
+            for var_path in glob.glob(os.path.join("output", "lor_all", "*.json")):
+                var_data = _load(var_path) or {}
+                if (var_data.get("model") == var_model
+                        and var_data.get("backbone", "default") == var_backbone):
+                    var_candidates.append((var_path, var_data))
+            if not var_candidates:
+                var_out.append(f"lor_all {var_model}/{var_backbone}: "
+                               f"(missing: run q5_lor_all_{var_model}-{var_backbone})")
+                continue
+            _, var_data = max(var_candidates, key=lambda var_item: os.path.getmtime(var_item[0]))
+            var_out.append(f"lor_all {var_model}/{var_backbone}: "
+                           f"model {_num(var_data.get('avg_model_mean_error_m')):.3f} m "
+                           f"vs constant {_num(var_data.get('avg_const_mean_error_m')):.3f} m")
+            for var_fold, var_fold_data in (var_data.get("per_fold") or {}).items():
+                var_out.append(f"  {str(var_fold):20s} "
+                               f"setErr {_num(var_fold_data.get('avg_mean_error_m')):7.3f} "
+                               f"const {_num(var_fold_data.get('avg_const_mean_error_m')):7.3f} "
+                               f"countMAE {_num(var_fold_data.get('avg_count_mae')):6.3f} "
+                               f"exactCnt {_num(var_fold_data.get('avg_exact_count_acc')):6.3f}")
     var_out.append("")
-    var_files = glob.glob(os.path.join("output", "hwild", "*.json"))
-    var_out.append(f"H-WILD reports: {len(var_files)}")
-    for var_path in sorted(var_files, key=os.path.getmtime)[-8:]:
+    var_localizer_by_pair = {}
+    for var_path in _run_jsons(os.path.join(OUT_ROOT, "q5_localizer"), "cross_domain"):
         var_data = _load(var_path) or {}
+        var_key = (var_data.get("train_profile") or var_data.get("train_dataset"),
+                   var_data.get("test_profile") or var_data.get("test_dataset"),
+                   var_data.get("backbone"), tuple(var_data.get("test_envs") or ()))
+        var_localizer_by_pair[var_key] = var_data
+    var_out.append("Single-target cross-domain pairs:")
+    if not var_localizer_by_pair:
+        var_out.append("  (missing: run q5_localizer_* cells)")
+    for var_key in sorted(var_localizer_by_pair):
+        var_data = var_localizer_by_pair[var_key]
+        var_per_env = var_data.get("per_env") or {}
+        var_errors = [_num(var_result.get("avg_mean_error_m"))
+                      for var_result in var_per_env.values() if isinstance(var_result, dict)]
+        var_constants = [_num(var_result.get("avg_const_mean_error_m"))
+                         for var_result in var_per_env.values() if isinstance(var_result, dict)]
+        var_errors = [var_value for var_value in var_errors if var_value == var_value]
+        var_constants = [var_value for var_value in var_constants if var_value == var_value]
+        var_mean_error = sum(var_errors) / len(var_errors) if var_errors else float("nan")
+        var_mean_constant = (sum(var_constants) / len(var_constants)
+                             if var_constants else float("nan"))
+        var_out.append(f"  {var_key[0]} -> {var_key[1]} "
+                       f"{','.join(var_key[3])} {var_data.get('backbone')}: {var_mean_error:.3f} m "
+                       f"vs constant {var_mean_constant:.3f} m "
+                       f"({len(var_errors)} target rooms)")
+    var_out.append("")
+    var_diag_files = _json_files(os.path.join(OUT_ROOT, "q5_localizer_diagnostics"))
+    var_out.append("Single-room fit diagnostics:")
+    if not var_diag_files:
+        var_out.append("  (missing: run q5_diag_* cells)")
+    for var_path in var_diag_files:
+        var_data = _load(var_path) or {}
+        var_confusion = var_data.get("position_confusion") or {}
+        var_out.append(f"  {var_data.get('room')} {var_data.get('backbone')}: "
+                       f"constant {_num(var_data.get('constant_mean_error_m')):.3f} m, "
+                       f"centroid {_num(var_data.get('centroid_mean_error_m')):.3f} m, "
+                       f"trained {_num(var_data.get('best_valid_mean_error_m')):.3f} m; "
+                       f"untrained std {_num(var_data.get('untrained_output_std')):.5f}; "
+                       f"centroid/trained position acc "
+                       f"{_num(var_confusion.get('centroid_accuracy')):.3f}/"
+                       f"{_num(var_confusion.get('trained_accuracy')):.3f}")
+    var_out.append("")
+    var_hwild_results = {}
+    for var_path in glob.glob(os.path.join("output", "hwild", "*.json")):
+        var_data = _load(var_path) or {}
+        var_test_rooms = var_data.get("test_rooms") or []
+        if len(var_test_rooms) == 1 and var_data.get("backbone") in ("that", "resnet1d"):
+            var_hwild_results[(var_test_rooms[0], var_data["backbone"])] = (var_path, var_data)
+    var_out.append(f"H-WILD reports: {len(var_hwild_results)}")
+    for (var_room, var_backbone), (_, var_data) in sorted(var_hwild_results.items()):
         var_per_env = var_data.get("per_env") or {}
         var_mde = [_num(var_row.get("avg_mean_error_m")) for var_row in var_per_env.values()
                    if isinstance(var_row, dict)]
@@ -910,8 +964,7 @@ def collect_localization(var_out):
         var_const = [var_value for var_value in var_const if var_value == var_value]
         if not var_mde:
             continue
-        var_out.append(f"  backbone {str(var_data.get('backbone')):9s} "
-                       f"held-out {str(var_data.get('test_rooms')):40s} "
+        var_out.append(f"  {var_room:12s} backbone {var_backbone:9s} "
                        f"MDE {sum(var_mde) / len(var_mde):.3f} m "
                        f"vs const {(sum(var_const) / len(var_const)) if var_const else float('nan'):.3f} m")
     var_out.append("")
@@ -927,11 +980,17 @@ def collect(var_args):
     var_ok = sum(1 for var_record in var_manifest.values() if var_record.get("ok"))
     var_out.append(f"manifest: {len(var_manifest)} cells attempted, {var_ok} ok  ({MANIFEST})")
     var_out.append("")
-    collect_balance(var_out)
-    collect_gate(var_out)
-    collect_matrix(var_out)
-    collect_count(var_out)
-    collect_localization(var_out)
+    var_question = var_args.question
+    if var_question in (None, "Q2"):
+        collect_balance(var_out)
+    if var_question in (None, "Q1"):
+        collect_gate(var_out)
+    if var_question in (None, "Q3/Q4"):
+        collect_matrix(var_out)
+    if var_question in (None, "Q6"):
+        collect_count(var_out)
+    if var_question in (None, "Q5"):
+        collect_localization(var_out)
     var_text = "\n".join(var_out)
     print(var_text)
     os.makedirs(OUT_ROOT, exist_ok=True)
@@ -963,7 +1022,7 @@ def list_cells(var_cells):
     print("kinds: " + ", ".join(f"{var_kind}={var_count}" for var_kind, var_count in sorted(var_counts.items())))
 
 
-def parse_args():
+def parse_args(var_default_question=None):
     """
     [description]
     : CLI. The axes that change cost are explicit so a smoke test and a full run use the same code.
@@ -975,6 +1034,9 @@ def parse_args():
     var_group.add_argument("--run", type=int, metavar="IDX")
     var_group.add_argument("--collect", action="store_true")
     var_group.add_argument("--status", action="store_true")
+    var_parser.add_argument("--question", choices=("Q1", "Q2", "Q3/Q4", "Q5", "Q6"),
+                            default=var_default_question,
+                            help="limit this operation to one question (Q3/Q4 are paired)")
     var_parser.add_argument("--repeat", default=5, type=int, help="Q2 repeats per arm (default 5)")
     var_parser.add_argument("--epochs", default=100, type=int, help="Q1/Q2 epochs (default 100)")
     var_parser.add_argument("--matrix_repeat", default=3, type=int, help="Q3/Q4 repeats (default 3)")
@@ -984,26 +1046,27 @@ def parse_args():
     var_parser.add_argument("--lor_max_per_room", default=200, type=int)
     var_parser.add_argument("--hwild_epochs", default=60, type=int)
     var_parser.add_argument("--hwild_repeat", default=3, type=int)
-    var_parser.add_argument("--include_blocked", action="store_true",
-                            help="keep the cells whose requested backbone is not honoured yet "
-                                 "(they are refused at run time by --preflight)")
     return var_parser.parse_args()
 
 
-def main():
+def main(var_default_question=None):
     """
     [description]
     : dispatch.
     """
-    var_args = parse_args()
+    var_args = parse_args(var_default_question)
     var_cells = build_cells(var_repeat=var_args.repeat, var_epochs=var_args.epochs,
                             var_matrix_repeat=var_args.matrix_repeat,
                             var_matrix_epochs=var_args.matrix_epochs,
                             var_lor_epochs=var_args.lor_epochs, var_lor_repeat=var_args.lor_repeat,
                             var_lor_max=var_args.lor_max_per_room,
                             var_hwild_epochs=var_args.hwild_epochs,
-                            var_hwild_repeat=var_args.hwild_repeat,
-                            var_include_blocked=var_args.include_blocked)
+                            var_hwild_repeat=var_args.hwild_repeat)
+    if var_args.question:
+        var_tags = {"Q3/Q4": {"Q3", "Q4"}}
+        var_accepted = var_tags.get(var_args.question, {var_args.question})
+        var_cells = [var_cell for var_cell in var_cells
+                     if var_accepted.intersection(var_cell["questions"])]
     if var_args.list:
         list_cells(var_cells)
         return
