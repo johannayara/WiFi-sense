@@ -27,14 +27,11 @@
                         --test_rooms meeting_room,classroom,empty_room \
                         --support_rooms classroom --few_shot_ratio 0.1 --kd_weight 0
 """
-#
-##
 
 import os
 import random
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -42,15 +39,26 @@ import torch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from configs.preset import preset
-from src.data.hwild import room_names as hwild_room_names, load_hwild_room, HWILD_ROOMS
-from src.data.unified_rooms import (load_wimans_room_targets, normalize_xy_meters,
-                                    wimans_room_names)
-from src.models.room_localization import run_few_shot_localization, format_few_shot_result
-from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
-                       build_parser, apply_hp_overrides)
-
-#
-##
+from src.data.hwild import HWILD_ROOMS, load_hwild_room
+from src.data.hwild import room_names as hwild_room_names
+from src.data.unified_rooms import (
+    load_wimans_room_targets,
+    normalize_xy_meters,
+    wimans_room_names,
+)
+from src.models.room_localization import (
+    format_few_shot_result,
+    run_few_shot_localization,
+)
+from src.utils import (
+    apply_hp_overrides,
+    build_parser,
+    build_run_stem,
+    join_envs,
+    reserve_viz_dir,
+    run_timestamp,
+    save_run_outputs,
+)
 
 
 def parse_args():
@@ -121,7 +129,6 @@ def load_room_set(var_room, var_args, var_load_kwargs, var_tag):
       frames are kept, since the localizer predicts one position.
     : return: (X, XY)
     """
-    #
     if var_room in hwild_room_names():
         var_x, var_y, var_meta = load_hwild_room(var_room, var_frame="tx", **var_load_kwargs)
         print(f"[{var_tag}]{var_room:12s} X {var_x.shape} XY {var_y.shape} "
@@ -144,13 +151,10 @@ def run():
     [description]
     : run the H-WILD -> WiMANS few-shot distillation
     """
-    #
-    ##
     SEED = 103
     random.seed(SEED)
     np.random.seed(SEED)
     torch.manual_seed(SEED)
-    #
     var_args = parse_args()
     var_hp_applied = apply_hp_overrides(var_args.hp)
     var_train_rooms = ([var_room.strip() for var_room in var_args.train_rooms.split(',')]
@@ -165,13 +169,12 @@ def run():
                                 if var_room in preset["data"]["environment"]]
         if len(var_real_query_rooms) != len(var_test_rooms):
             var_support_rooms = var_real_query_rooms
-    ## the teacher's data and the student's support/query pool must be disjoint
+    # the teacher's data and the student's support/query pool must be disjoint
     if set(var_train_rooms) & set(var_test_rooms):
         raise ValueError(f"train rooms {var_train_rooms} and test rooms {var_test_rooms} overlap")
     if var_support_rooms and set(var_train_rooms) & set(var_support_rooms):
         raise ValueError(f"train rooms {var_train_rooms} and support rooms {var_support_rooms} "
                          f"overlap")
-    #
     if var_args.window is not None:
         preset["hwild"]["window"] = var_args.window
     if var_args.stride is not None:
@@ -182,7 +185,7 @@ def run():
     var_interference = ([var_i.strip() for var_i in var_args.interference.split(',')]
                         if var_args.interference else None)
     #
-    ## --------------------------- load both datasets in the TX frame -------------------------------
+    # --------------------------- load both datasets in the TX frame -------------------------------
     var_load_kwargs = {"var_root": var_args.data_root, "var_users": var_users,
                        "var_interference": var_interference, "var_max_files": var_args.max_files}
     train_sets_by_room, test_sets_by_room, support_sets_by_room = {}, {}, {}
@@ -190,14 +193,14 @@ def run():
         train_sets_by_room[var_room] = load_room_set(var_room, var_args, var_load_kwargs, "train] ")
     for var_room in var_test_rooms:
         test_sets_by_room[var_room] = load_room_set(var_room, var_args, var_load_kwargs, "test]  ")
-    ## the support rooms are loaded even when they are not scored on, so the student can be given
-    ## data from a room the query set never touches
+    # the support rooms are loaded even when they are not scored on, so the student can be given
+    # data from a room the query set never touches
     for var_room in (var_support_rooms or []):
         if var_room in test_sets_by_room:
             continue
         support_sets_by_room[var_room] = load_room_set(var_room, var_args, var_load_kwargs, "support]")
     #
-    ## ------------------------------------ shared frame --------------------------------------------
+    # ------------------------------------ shared frame --------------------------------------------
     var_all_xy = np.concatenate([var_y for _, var_y in list(train_sets_by_room.values())
                                  + list(test_sets_by_room.values())
                                  + list(support_sets_by_room.values())])
@@ -207,7 +210,6 @@ def run():
     print(f"\nTransmitter-anchored frame rectangle (m): x [{var_rect[0]:.2f}, {var_rect[1]:.2f}], "
           f"y [{var_rect[2]:.2f}, {var_rect[3]:.2f}]  "
           f"(span {var_rect[1] - var_rect[0]:.2f} x {var_rect[3] - var_rect[2]:.2f} m)")
-    #
     if var_args.standardize == "window":
         for var_sets in (train_sets_by_room, test_sets_by_room, support_sets_by_room):
             for var_room, (var_x, var_y) in var_sets.items():
@@ -215,14 +217,13 @@ def run():
         print("CSI: per-window z-score (gain/AGC removed)")
     else:
         print("CSI: raw amplitude")
-    #
     for var_sets in (train_sets_by_room, test_sets_by_room, support_sets_by_room):
         for var_room, (var_x, var_y) in var_sets.items():
             var_sets[var_room] = (var_x, normalize_xy_meters(var_y, var_rect))
     #
-    ## --------------------------------------- run the model ----------------------------------------
-    ## one pool holding every loaded room; the runner is told which rooms are scored on and which
-    ## may supply the few-shot support, so a support room the query never scores can still be loaded
+    # --------------------------------------- run the model ----------------------------------------
+    # one pool holding every loaded room; the runner is told which rooms are scored on and which
+    # may supply the few-shot support, so a support room the query never scores can still be loaded
     var_pool_sets_by_room = {**test_sets_by_room, **support_sets_by_room}
     var_save_path = reserve_viz_dir(path=f"few_shot_hwild_to_wimans/{'_'.join(var_train_rooms)}")
     var_results = run_few_shot_localization(
@@ -233,7 +234,6 @@ def run():
         var_init_from_teacher=not var_args.no_init_from_teacher,
         var_bounds=var_rect, save_path=var_save_path,
         var_support_rooms=var_support_rooms, var_query_rooms=var_test_rooms)
-    #
     var_result = {
         "protocol": "train H-WILD (teacher) -> few-shot KD fine-tune on WiMANS -> test held-out WiMANS",
         "train_rooms": var_train_rooms,
@@ -266,7 +266,6 @@ def run():
         },
         "per_env": var_results,
     }
-    #
     var_formatted = format_few_shot_result(var_args.few_shot_ratio, var_args.kd_weight, var_results)
     var_stem = build_run_stem("few_shot_hwild_to_wimans", "localization",
                               f"train-{join_envs(var_train_rooms)}", f"test-{join_envs(var_test_rooms)}",
@@ -276,15 +275,12 @@ def run():
     var_json_path, var_txt_path = save_run_outputs(
         preset["path"].get("save_dir", "output"), "few_shot_hwild_to_wimans", var_stem,
         var_result, var_formatted)
-    #
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
 
 
 if __name__ == "__main__":
-    #
-    ##
     var_start = time.time()
     run()
     print("Total time: %s seconds" % (time.time() - var_start))

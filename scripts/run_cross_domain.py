@@ -2,8 +2,6 @@
 [file]          run.py
 [description]   run WiFi-based models
 """
-#
-##
 
 import os
 import random
@@ -25,13 +23,8 @@ from src.data.activity_transfer import (
     wimans_activities,
 )
 from src.data.csi_preprocess import RoomStatsAccumulator, resolve_preprocess_config
-from src.data.hwild import load_hwild_room, room_names as hwild_room_names
-from src.data.localization_domains import (
-    LOCALIZATION_PROFILES,
-    configure_localization_profiles,
-    localization_profile_rooms,
-)
-from src.data.localization_frame import shared_tx_frame_bounds_m
+from src.data.hwild import load_hwild_room
+from src.data.hwild import room_names as hwild_room_names
 from src.data.load_data import (
     accumulate_room_stats,
     encode_data_y,
@@ -42,6 +35,12 @@ from src.data.load_data import (
     wimans_room_names,
     wimans_room_source,
 )
+from src.data.localization_domains import (
+    LOCALIZATION_PROFILES,
+    configure_localization_profiles,
+    localization_profile_rooms,
+)
+from src.data.localization_frame import shared_tx_frame_bounds_m
 from src.data.unified_rooms import (
     WIMANS_BOUNDS,
     load_wimans_room_targets,
@@ -56,9 +55,9 @@ from src.models.room_localization import (
 from src.utils import *
 
 #
-## Models the cross-domain runner sends down the single-target (x, y) localizer path instead of the
-## classification / density path. "localizer"/"room_localizer" take the --backbone value; "that"/
-## "resnet1d" are shorthand that also select their own backbone, matching the few-shot runners' names.
+# Models the cross-domain runner sends down the single-target (x, y) localizer path instead of the
+# classification / density path. "localizer"/"room_localizer" take the --backbone value; "that"/
+# "resnet1d" are shorthand that also select their own backbone, matching the few-shot runners' names.
 LOCALIZER_MODELS = ("localizer", "room_localizer", "that", "resnet1d")
 
 
@@ -81,8 +80,6 @@ def _dataset_room_names(var_dataset, var_model="AMAR_WO_RVQ"):
     raise ValueError(f"unknown dataset {var_dataset!r}; choose hwild, wimans, or ntu")
 
 
-#
-##
 class LazyRoomArray:
     """
     [description]
@@ -93,8 +90,6 @@ class LazyRoomArray:
       .dtype, .reshape(...), len() and np.asarray(), so it drops into the code that expects the array
       load_wimans_room_x returns.
     """
-    #
-    ##
     def __init__(self, var_loader, var_shape):
         self._loader = var_loader
         self._shape = tuple(var_shape)
@@ -131,12 +126,10 @@ def _room_shape(var_data_x, var_label_list, var_length):
     : the shape LazyRoomArray will produce, without reading the whole room: the frame count and the
       window length are known from the annotation, and the trailing shape comes from reading one frame.
     """
-    #
-    ##
     if not var_label_list:
         return (0, var_length)
-    ## raw: the probe only needs the trailing shape, and a preprocessing pass here would have to see
-    ## the fitted room statistics, which are not computed yet at this point
+    # raw: the probe only needs the trailing shape, and a preprocessing pass here would have to see
+    # the fitted room statistics, which are not computed yet at this point
     var_probe, _ = load_wimans_room_x_raw(var_data_x, var_label_list[:1], var_length)
     return (len(var_label_list), var_length) + tuple(var_probe.shape[2:])
 
@@ -151,8 +144,6 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
     : var_room_stats: (mean, std) of the per_room_zscore statistic, fitted by master_splitter on the
       training rooms only and applied here to every room. A test room's own frames never enter it.
     """
-    #
-    ##
     var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
     data_pd_y = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
                             var_num_users=var_users)
@@ -170,9 +161,9 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
                                                      var_room_stats=var_room_stats),
                           _room_shape(var_data_x, var_label_list, preset["data"]["length"]))
     if var_model in ("density_map", "density_map_dem"):
-        ## Density-map group counting predicts per-location occupancy, so the label is the room's
-        ## occupancy vector rather than a task encoding. The simulated rooms reuse their base room's
-        ## layout -- same physical room -- so the layout is looked up by the base name.
+        # Density-map group counting predicts per-location occupancy, so the label is the room's
+        # occupancy vector rather than a task encoding. The simulated rooms reuse their base room's
+        # layout -- same physical room -- so the layout is looked up by the base name.
         var_y = encode_occupancy_y(data_pd_y, var_base)
     else:
         var_y = encode_data_y(data_pd_y, var_task)
@@ -297,13 +288,11 @@ def location_position_bank():
       frame: that is the frame the per-room position scatter draws, and it makes the rooms comparable.
     : return: (bank, bounds), bounds = (x_min, x_max, y_min, y_max) in meters of the WiMANS rectangle
     """
-    #
-    ##
     var_letters = {}
     for var_name, var_vector in preset["encoding"]["location"].items():
         var_vector = np.asarray(var_vector)
         if var_vector.sum():
-            ## "nan" is the all-zero no-location encoding, so every other key has its own index
+            # "nan" is the all-zero no-location encoding, so every other key has its own index
             var_letters[int(var_vector.argmax())] = var_name
     var_rooms = [var_room for var_room in wimans_room_names() if var_room in preset["layouts"]]
     var_bank = {var_room: {var_index: tuple(float(var_coord) * 10.0
@@ -338,11 +327,11 @@ def master_splitter(preset, var_task, var_model, var_users, var_train_envs,
         raise ValueError(f"training and test rooms overlap: {sorted(var_overlap)}")
     if not var_train_envs or not var_test_envs:
         raise ValueError("cross-domain location runs require non-empty train and test room sets")
-    ## per_room_zscore is fitted on the TRAINING rooms only, pooled, then applied to every room.
-    ## Pooling the training rooms is what keeps a held-out room's own frames out of the statistic: the
-    ## op then removes the training domain's gain/offset, and the test room's own offset stays in the
-    ## input. That is the honest cross-room setting -- a new room's gain is not known in advance -- and
-    ## fitting it per test room would put that room's frames into its own input preprocessing.
+    # per_room_zscore is fitted on the TRAINING rooms only, pooled, then applied to every room.
+    # Pooling the training rooms is what keeps a held-out room's own frames out of the statistic: the
+    # op then removes the training domain's gain/offset, and the test room's own offset stays in the
+    # input. That is the honest cross-room setting -- a new room's gain is not known in advance -- and
+    # fitting it per test room would put that room's frames into its own input preprocessing.
     var_room_stats = None
     if resolve_preprocess_config()["per_room_zscore"]:
         var_stats_acc = RoomStatsAccumulator()
@@ -416,8 +405,8 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
     for var_env in list(var_train_envs) + list(var_test_envs):
         if var_env not in var_all_envs:
             raise ValueError(f"room {var_env!r} is not one of {var_all_envs}")
-    ## per_room_zscore is a WiMANS-only transform; applying it to one side of a mixed-dataset run
-    ## would put the two domains on incompatible input scales.
+    # per_room_zscore is a WiMANS-only transform; applying it to one side of a mixed-dataset run
+    # would put the two domains on incompatible input scales.
     var_room_stats = None
     if resolve_preprocess_config()["per_room_zscore"] and any(
             var_env in hwild_room_names()
@@ -442,7 +431,7 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
     test_sets = {var_env: _load_localizer_room(var_env, var_features, var_room_stats,
                                                var_users, var_hwild_users)
                  for var_env in var_test_envs}
-    ## Fixed dataset geometry prevents held-out target labels from setting the model's output scale.
+    # Fixed dataset geometry prevents held-out target labels from setting the model's output scale.
     var_rect = shared_tx_frame_bounds_m()
     if var_standardize == "window":
         for var_sets in (train_sets, test_sets):
@@ -454,8 +443,8 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
     for var_sets in (train_sets, test_sets):
         for var_room, (var_x, var_y) in var_sets.items():
             var_sets[var_room] = (var_x, normalize_xy_meters(var_y, var_rect))
-    ## every room is normalised by the one rectangle, so its span (what the harness converts an error
-    ## back to meters with) is the rectangle's span
+    # every room is normalised by the one rectangle, so its span (what the harness converts an error
+    # back to meters with) is the rectangle's span
     var_span = (var_rect[1] - var_rect[0], var_rect[3] - var_rect[2])
     var_all_rooms = list(train_sets) + list(test_sets)
     var_spans = {var_room: var_span for var_room in var_all_rooms}
@@ -597,8 +586,8 @@ def format_result(var_model, var_task, result):
     lines = ["=" * 80]
 
     def _const_baseline_line(var_env_results):
-        ## shared by the density head (inside the mass block) and the coords head (which reports a
-        ## position error without the mass metrics), so both print one identical line
+        # shared by the density head (inside the mass block) and the coords head (which reports a
+        # position error without the mass metrics), so both print one identical line
         return (f"  Constant-position Baseline (m): "
                 f"{var_env_results['avg_const_position_error_m']:.4f} "
                 f"± {var_env_results.get('se_const_position_error_m', 0.0):.4f} (SE) "
@@ -613,7 +602,7 @@ def format_result(var_model, var_task, result):
         for env_key, env_results in per_env.items():
             lines.append(f"\n{env_key}:")
             if 'avg_mae' in env_results:
-                ## density-map group-count metrics
+                # density-map group-count metrics
                 lines.append("  GROUP-COUNT METRICS:")
                 lines.append(f"  Exact-count Accuracy: {env_results['avg_accuracy']:.4f} ± {env_results['se_accuracy']:.4f} (SE)")
                 if 'avg_balanced_accuracy' in env_results:
@@ -638,7 +627,7 @@ def format_result(var_model, var_task, result):
                                      f"{env_results['avg_position_false_positive_rate']:.4f} "
                                      f"± {env_results['se_position_false_positive_rate']:.4f} (SE)")
                 elif 'avg_position_error_m' in env_results:
-                    ## coords head: a position error with no density mass metrics
+                    # coords head: a position error with no density mass metrics
                     lines.append(f"  Position Error (m): {env_results['avg_position_error_m']:.4f} "
                                  f"± {env_results['se_position_error_m']:.4f} (SE)")
                     if 'avg_const_position_error_m' in env_results:
@@ -679,8 +668,6 @@ def format_result(var_model, var_task, result):
 
     return "\n".join(lines)
 
-#
-##
 def run():
     """
     [description]
@@ -695,7 +682,7 @@ def run():
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
     #
-    ## parse arguments from input
+    # parse arguments from input
     var_args = parse_args()
     var_task = var_args.task
     var_model = var_args.model
@@ -712,9 +699,9 @@ def run():
     if var_args.epochs is not None:
         preset["nn"]["epoch"] = var_args.epochs
     var_hp_applied = apply_hp_overrides(var_args.hp)
-    ## The localizer is a single-target (x, y) regressor with its own loading and metric pipeline, so
-    ## it takes a separate branch here; --model that / --model resnet1d select the backbone inline,
-    ## otherwise --backbone does.
+    # The localizer is a single-target (x, y) regressor with its own loading and metric pipeline, so
+    # it takes a separate branch here; --model that / --model resnet1d select the backbone inline,
+    # otherwise --backbone does.
     if var_model in LOCALIZER_MODELS:
         if var_task != "localization":
             raise ValueError(f"--model {var_model!r} supports --task localization only")
@@ -771,8 +758,8 @@ def run():
                                    var_train_envs, var_test_envs, var_users, var_repeat,
                                    var_hp_applied)
         return
-    ## The simulated rooms reuse their base room's layout (same physical room), so alias each
-    ## "<name><suffix>" key to it once the --hp overrides have enabled the source. 
+    # The simulated rooms reuse their base room's layout (same physical room), so alias each
+    # "<name><suffix>" key to it once the --hp overrides have enabled the source. 
     for var_room in _model_room_names(var_model):
         if var_room not in preset["layouts"]:
             var_base = wimans_room_source(var_room)[0]
@@ -783,11 +770,11 @@ def run():
     train_sets_by_env, test_sets_by_env = master_splitter(
         preset, var_task, var_model, var_users, var_train_envs, var_args.test_envs)
 
-    ## the run directory is named after the training rooms so one-room and leave-one-room-out runs
-    ## do not collide. The numeric leaf is claimed with mkdir() rather than an is_dir() check
-    ## followed by a create: concurrent runs (the LoR matrix starts several combos per fold at once)
-    ## would otherwise both see the same leaf free, both pick it, and both write their checkpoints and
-    ## figures into it. mkdir() is atomic at the OS level, so exactly one run wins a leaf.
+    # the run directory is named after the training rooms so one-room and leave-one-room-out runs
+    # do not collide. The numeric leaf is claimed with mkdir() rather than an is_dir() check
+    # followed by a create: concurrent runs (the LoR matrix starts several combos per fold at once)
+    # would otherwise both see the same leaf free, both pick it, and both write their checkpoints and
+    # figures into it. mkdir() is atomic at the OS level, so exactly one run wins a leaf.
     var_viz_root = Path(f'./visualizations/cross_domain/{"_".join(var_train_envs)}')
     var_viz_root.mkdir(parents=True, exist_ok=True)
     var_index = 1
@@ -799,10 +786,10 @@ def run():
         except FileExistsError:
             var_index += 1
     #
-    ## run WiFi-based model
-    ## The location runs also get the position scatter, which needs the metres-from-transmitter
-    ## coordinates each location class index stands for (the density heads draw their own spatial
-    ## figures: a density map and a coordinate heatmap).
+    # run WiFi-based model
+    # The location runs also get the position scatter, which needs the metres-from-transmitter
+    # coordinates each location class index stands for (the density heads draw their own spatial
+    # figures: a density map and a coordinate heatmap).
     var_location_positions, var_location_bounds = (location_position_bank()
                                                    if var_task == "location" else (None, None))
     if var_model == "density_map":
@@ -821,8 +808,6 @@ def run():
                                             var_repeat, var_task, var_train_envs, save_path,
                                             var_location_positions=var_location_positions,
                                             var_location_bounds=var_location_bounds)
-    #
-    ##
     result = {
     "per_env": all_envs_results,
     "model": var_model,
@@ -834,9 +819,9 @@ def run():
     "data": preset["data"],
     "nn": preset["nn"],
     "hp_overrides": var_hp_applied,
-    ## the metres-from-transmitter position of each location class index, per room: the input of the
-    ## per-room predictions_<room>.png scatter, kept so the figure can be read without guessing where a
-    ## predicted location index actually is
+    # the metres-from-transmitter position of each location class index, per room: the input of the
+    # per-room predictions_<room>.png scatter, kept so the figure can be read without guessing where a
+    # predicted location index actually is
     "location_positions_m": ({var_room: {str(var_index): list(var_xy)
                                          for var_index, var_xy in var_bank.items()}
                               for var_room, var_bank in var_location_positions.items()}
@@ -856,8 +841,6 @@ def run():
     print(f"Report saved to:  {var_txt_path}")
 
 if __name__ == "__main__":
-    #
-    ##
     start_time = time.time()
     run()
     print("Total time: %s seconds" % (time.time() - start_time))

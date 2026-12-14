@@ -3,23 +3,27 @@
 [description]   run WiFi-based models
 """
 
-import random
-from sklearn.model_selection import train_test_split
-import sys
 import os
+import random
+import sys
+
+from sklearn.model_selection import train_test_split
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from src.models import *
 from src.data.activity_transfer import build_task_set_labels
 from src.data.load_data import load_data_x_raw, load_data_y, encode_data_y, encode_occupancy_y
 from src.data.csi_preprocess import preprocess_index_split
+from src.data.load_data import (
+    encode_data_y,
+    encode_occupancy_y,
+    load_data_x_raw,
+    load_data_y,
+)
+from src.models import *
 from src.utils import *
-from configs.preset import preset
 
-import time
-import json
-from datetime import datetime
-from pathlib import Path
 
 def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_room", var_train_samples = 0):
 
@@ -27,18 +31,16 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
                             var_environment=[var_env],
                             var_wifi_band=preset["data"]["wifi_band"],
                             var_num_users=var_users)
-    #
     if len(data_pd_y) == 0:
         raise ValueError(
             f"no annotation rows for environment={var_env!r}, "
             f"wifi_band={preset['data']['wifi_band']}, users={var_users}. "
             f"Check the room name against dataset/annotation.csv and the preset['data'] filters.")
-    #
     var_label_list = data_pd_y["label"].to_list()
     #
-    ## load CSI amplitude raw: the split is an index split, so it is computed before any input
-    ## preprocessing. per_room_zscore is fitted on the training rows only and then applied to both
-    ## splits; fitting it on the whole room would put the test rows into the input scale.
+    # load CSI amplitude raw: the split is an index split, so it is computed before any input
+    # preprocessing. per_room_zscore is fitted on the training rows only and then applied to both
+    # splits; fitting it on the whole room would put the test rows into the input scale.
     X, var_lengths = load_data_x_raw(preset["path"]["data_x"], var_label_list)
 
 
@@ -52,7 +54,7 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
             y = build_task_set_labels(y, var_task, preset["nn"]["num_obj_queries"])
 
         elif var_model == "multi_senseX":
-            ## MultiSenseX location-only: binary presence of a person at each of the 5 locations.
+            # MultiSenseX location-only: binary presence of a person at each of the 5 locations.
             y = (encode_data_y(data_pd_y, "location").sum(axis=1) > 0).astype(np.float32)
 
     var_indices = np.arange(len(X))
@@ -61,7 +63,6 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
                                                    test_size=0.2,
                                                    shuffle=True,
                                                    random_state=103)
-    #
     if 0 < var_train_samples < len(var_idx_train):
         # ensure that the frequency of counts stays the same by using the stratify option on number of people.
         var_idx_train, _ = train_test_split(var_idx_train,
@@ -72,8 +73,8 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
 
     X_train, X_test = X[var_idx_train], X[var_idx_test]
     y_train, y_test = y[var_idx_train], y[var_idx_test]
-    ## the per-room statistic is fitted on the training rows and applied unchanged to the test rows, so
-    ## no test row enters the input scale
+    # the per-room statistic is fitted on the training rows and applied unchanged to the test rows, so
+    # no test row enters the input scale
     X_train, X_test = preprocess_index_split(X, var_lengths, var_idx_train, var_idx_test)
 
     return X_train, X_test, y_train, y_test
@@ -182,8 +183,6 @@ def format_result(var_model, var_task, result):
     return "\n".join(lines)
 
 
-#
-##
 def run():
     """
     [description]
@@ -198,38 +197,28 @@ def run():
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
     #
-    ## parse arguments from input
+    # parse arguments from input
     var_args = parse_args()
-    #
     var_task = var_args.task
     var_model = var_args.model
     var_repeat = var_args.repeat
     var_users = [u.strip() for u in var_args.users.split(',')]
     var_env = var_args.env
-    #
     if var_args.epochs is not None:
         preset["nn"]["epoch"] = var_args.epochs
     var_hp_applied = apply_hp_overrides(var_args.hp)
 
     # Ensuring there is no data leakage while doing splits.
     data_train_x, data_test_x, data_train_y, data_test_y = master_splitter(preset, var_task, var_model, var_users, var_env, var_args.train_samples)
-    #
 
-    #
-    if var_model == "BCE_ABLSTM": run_model = run_bce_ablstm
-    #
-    elif var_model == "DEM_ABLSTM": run_model = run_dem_ablstm
-    #
-    elif var_model == "BCE_THAT": run_model = run_bce_that
-    #    #
+    if   var_model == "BCE_THAT": run_model = run_bce_that
+
     elif var_model == "DEM_THAT": run_model = run_DEM_THAT
 
     elif var_model == "AMAR_WO_RVQ": run_model = run_AMAR_WO_RVQ
 
-    elif var_model == "AMAR": run_model = run_AMAR
-
-    elif var_model == "multi_senseX": run_model = run_multi_senseX
-
+    elif var_model == "resnet1d": run_model = run_resnet1d
+    
     elif var_model == "density_map": run_model = run_density_map
 
     elif var_model == "density_map_dem": run_model = run_density_map_dem
@@ -238,15 +227,15 @@ def run():
 
     else:
         raise Exception("Not valid name for model")
+
     var_backbone = str(preset["nn"].get("backbone", "default"))
     save_path = reserve_viz_dir(path = f"{var_model}/{var_backbone}/{var_env}")
 
     #
-    ## run WiFi-based model
+    # run WiFi-based model
     result = run_model(data_train_x, data_train_y,
                        data_test_x, data_test_y, var_repeat, var_task, var_env, save_path)
-    #
-    ##
+
     result["model"] = var_model
     result["task"] = var_task
     result["env"] = var_env
@@ -258,7 +247,7 @@ def run():
     result["density"] = preset["density"]
     result["hp_overrides"] = var_hp_applied
 
-    ## write the JSON and the human-readable report to auto-named files
+    # write the JSON and the human-readable report to auto-named files
     formatted = format_result(var_model, var_task, result)
     save_dir = preset["path"].get("save_dir", "output")
     sample_tag = "all" if not var_args.train_samples else str(var_args.train_samples)

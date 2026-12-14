@@ -23,14 +23,14 @@ import json
 import os
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 #
-## ---------------------------------------------------------------------------------------------------
-## Code-version timeline (commit dates, from git history). A result produced before a feature landed
-## cannot be compared on that feature against a current run.
-## ---------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------
+# Code-version timeline (commit dates, from git history). A result produced before a feature landed
+# cannot be compared on that feature against a current run.
+# ---------------------------------------------------------------------------------------------------
 FEATURE_DATES = {
     "balanced_metrics": "2026-10-05",   # b98b8eb: Balanced-count / Occupancy / MAE / eval_threshold
     "empty_gate": "2026-10-05",         # 701912c: staged_count / empty_threshold / predict_counts_staged
@@ -52,7 +52,7 @@ ROOMS = ("empty_room", "meeting_room", "classroom")
 DENSITY_MODELS = ("density_map", "density_map_dem")
 
 #
-## Report label -> internal metric key.
+# Report label -> internal metric key.
 DENSITY_LABELS = {
     "Exact-count Accuracy": "exact_count",
     "Balanced-count Accuracy": "balanced_count",
@@ -88,9 +88,9 @@ BLOCK_HEADERS = {"PER_ENV_RESULTS", "SINGLE MODEL RESULTS", "LAYERED MODEL RESUL
 
 
 #
-## ---------------------------------------------------------------------------------------------------
-## parsing helpers
-## ---------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------
+# parsing helpers
+# ---------------------------------------------------------------------------------------------------
 def _f(var_raw):
     try:
         var_value = float(var_raw)
@@ -124,7 +124,7 @@ def _metrics_from_lines(var_lines):
     var_metrics = {}
     var_text = var_lines if isinstance(var_lines, str) else "\n".join(var_lines)
     for var_label, var_key in DENSITY_LABELS.items():
-        var_match = re.search(rf"^\s*{re.escape(var_label)}:\s*{NUM}", var_text, re.M)
+        var_match = re.search(rf"^\s*{re.escape(var_label)}:\s*{NUM}", var_text, re.MULTILINE)
         if var_match:
             var_value = _f(var_match.group(1))
             if var_value is not None:
@@ -134,7 +134,7 @@ def _metrics_from_lines(var_lines):
 
 def _merge_avg_lines(var_text, var_env_metrics):
     """Fill position error / count metrics from the per-env 'avg over N repeats' line."""
-    for var_match in re.finditer(r"^\[(\w+)\] avg over \d+ repeats:\s*(.*)$", var_text, re.M):
+    for var_match in re.finditer(r"^\[(\w+)\] avg over \d+ repeats:\s*(.*)$", var_text, re.MULTILINE):
         var_env, var_tail = var_match.group(1), var_match.group(2)
         var_bucket = var_env_metrics.setdefault(var_env, {})
         for var_chunk in var_tail.split("|"):
@@ -145,18 +145,18 @@ def _merge_avg_lines(var_text, var_env_metrics):
             var_value = _f(var_pair.group(2))
             if var_key and var_value is not None:
                 var_bucket.setdefault(var_key, var_value)
-    ## coords head: "  [classroom] COUNT Acc X - Bal Y - MAE Z - PosErr W m"
+    # coords head: "  [classroom] COUNT Acc X - Bal Y - MAE Z - PosErr W m"
     for var_match in re.finditer(
-            rf"^\s*\[(\w+)\] COUNT Acc {NUM} - Bal {NUM} - MAE {NUM} - PosErr {NUM} m", var_text, re.M):
+            rf"^\s*\[(\w+)\] COUNT Acc {NUM} - Bal {NUM} - MAE {NUM} - PosErr {NUM} m", var_text, re.MULTILINE):
         var_bucket = var_env_metrics.setdefault(var_match.group(1), {})
         var_bucket.setdefault("exact_count", _f(var_match.group(2)))
         var_bucket.setdefault("balanced_count", _f(var_match.group(3)))
         var_bucket.setdefault("count_mae", _f(var_match.group(4)))
         var_bucket.setdefault("position_error_m", _f(var_match.group(5)))
-    ## density head single-room: "  [classroom] COUNT: Acc X - Bal Y - MAE Z - Occupancy Acc W - Occupancy F1 V"
+    # density head single-room: "  [classroom] COUNT: Acc X - Bal Y - MAE Z - Occupancy Acc W - Occupancy F1 V"
     for var_match in re.finditer(
             rf"^\s*\[(\w+)\] COUNT: Acc {NUM} - Bal {NUM} - MAE {NUM} - Occupancy Acc {NUM} - Occupancy F1 {NUM}",
-            var_text, re.M):
+            var_text, re.MULTILINE):
         var_bucket = var_env_metrics.setdefault(var_match.group(1), {})
         for var_key, var_group in (("exact_count", 2), ("balanced_count", 3), ("count_mae", 4),
                                    ("occupancy_accuracy", 5), ("occupancy_f1", 6)):
@@ -183,7 +183,7 @@ def parse_other_report(var_text):
     if not var_sections:
         var_metrics = {}
         for var_label, var_key in OTHER_LABELS.items():
-            var_match = re.search(rf"^\s*{re.escape(var_label)}:\s*{NUM}", var_text, re.M)
+            var_match = re.search(rf"^\s*{re.escape(var_label)}:\s*{NUM}", var_text, re.MULTILINE)
             if var_match:
                 var_value = _f(var_match.group(1))
                 if var_value is not None:
@@ -194,14 +194,14 @@ def parse_other_report(var_text):
     for var_layer, var_lines in var_sections.items():
         var_metrics = {}
         for var_label, var_key in OTHER_LABELS.items():
-            var_match = re.search(rf"^\s*{re.escape(var_label)}:\s*{NUM}", "\n".join(var_lines), re.M)
+            var_match = re.search(rf"^\s*{re.escape(var_label)}:\s*{NUM}", "\n".join(var_lines), re.MULTILINE)
             if var_match:
                 var_value = _f(var_match.group(1))
                 if var_value is not None:
                     var_metrics[var_key] = var_value
         if var_metrics:
             var_out[var_layer] = var_metrics
-    ## a layered report exposes the last decoder layer as the trained output
+    # a layered report exposes the last decoder layer as the trained output
     var_layer_keys = sorted((var_key for var_key in var_out if var_key and var_key.startswith("layer_")),
                             key=lambda var_key: int(var_key.split("_")[-1]))
     if var_layer_keys:
@@ -214,7 +214,7 @@ def parse_few_shot_report(var_text):
     var_out = {}
     for var_match in re.finditer(
             rf"^(\w+):\s*\n\s*Student\s+MDE\s+{NUM}[^\n]*\n\s*Teacher\s+MDE\s+{NUM}[^\n]*\n"
-            rf"\s*Constant\s+MDE\s+{NUM}", var_text, re.M):
+            rf"\s*Constant\s+MDE\s+{NUM}", var_text, re.MULTILINE):
         var_out[var_match.group(1)] = {"student_mde": _f(var_match.group(2)),
                                        "teacher_mde": _f(var_match.group(3)),
                                        "const_mde": _f(var_match.group(4))}
@@ -226,7 +226,7 @@ def parse_localization_report(var_text):
     var_out = {}
     for var_match in re.finditer(
             rf"^(\w+):\s*\n\s*Mean Distance Error:\s*{NUM}[^\n]*\n(?:[^\n]*\n)*?"
-            rf"\s*Constant-baseline:\s*{NUM}", var_text, re.M):
+            rf"\s*Constant-baseline:\s*{NUM}", var_text, re.MULTILINE):
         var_out[var_match.group(1)] = {"mean_error_m": _f(var_match.group(2)),
                                        "const_error_m": _f(var_match.group(3))}
     return var_out
@@ -263,9 +263,9 @@ def schema_of(var_env_metrics):
 
 
 #
-## ---------------------------------------------------------------------------------------------------
-## artifact record
-## ---------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------
+# artifact record
+# ---------------------------------------------------------------------------------------------------
 @dataclass
 class Record:
     path: str
@@ -323,10 +323,10 @@ def build_record(var_path, var_rel):
         var_rec.protocol = "matrix"
         var_rec.test_envs = [var_env]
     elif var_parts[0] == "lor_matrix" and len(var_parts) >= 6:
-        ## three on-disk layouts, so match tokens by name instead of by position:
-        ##   <model>/<head>/<backbone>/<encoder>/holdout_<room>   (run_lor_matrix.sh)
-        ##   lor_best_model/<model>/<head>/<backbone>/<encoder>/holdout_<room>   (the best-model rerun)
-        ##   <model>/<backbone>/<encoder>/holdout_<room>   (oldest runs, no head token)
+        # three on-disk layouts, so match tokens by name instead of by position:
+        #   <model>/<head>/<backbone>/<encoder>/holdout_<room>   (run_lor_matrix.sh)
+        #   lor_best_model/<model>/<head>/<backbone>/<encoder>/holdout_<room>   (the best-model rerun)
+        #   <model>/<backbone>/<encoder>/holdout_<room>   (oldest runs, no head token)
         var_rec.model = next((var_part for var_part in var_parts[1:] if var_part in DENSITY_MODELS), None)
         var_rec.head = next((var_part for var_part in var_parts[1:] if var_part in HEADS), None)
         var_rec.backbone = next((var_part for var_part in var_parts[1:] if var_part in BACKBONES), None)
@@ -398,7 +398,7 @@ def classify(var_rec, var_text):
     var_rec.metrics = parse_density_report(var_text)
     if var_rec.metrics:
         var_rec.schema = schema_of(var_rec.metrics)
-        ## the coords head is the only density-family model that prints a per-epoch "PosErr"
+        # the coords head is the only density-family model that prints a per-epoch "PosErr"
         if var_rec.head is None and re.search(r"\bPosErr\b", var_text):
             var_rec.head = "coords"
         var_has_mass = any("mass_accuracy" in var_metrics for var_metrics in var_rec.metrics.values())
@@ -407,7 +407,7 @@ def classify(var_rec, var_text):
                 var_rec.count_rule = "layout_free"
             elif var_rec.schema in ("S1", "S2") and var_rec.head == "density":
                 var_rec.count_rule = "template"
-        ## version bracket = newest feature the artifact demonstrably used
+        # version bracket = newest feature the artifact demonstrably used
         var_dates = [FEATURE_DATES["balanced_metrics"]] if var_rec.schema in ("S1", "S2", "S2c") else []
         if var_has_mass:
             var_dates.append(FEATURE_DATES["layout_free"])
@@ -418,7 +418,7 @@ def classify(var_rec, var_text):
         if var_rec.backbone == "cnn":
             var_dates.append(FEATURE_DATES["cnn_backbone"])
         var_rec.version = max(var_dates) if var_dates else "< 2026-10-05"
-        ## staleness relative to HEAD
+        # staleness relative to HEAD
         var_run = var_rec.run_time or "9999-99-99"
         if var_rec.model in DENSITY_MODELS:
             if var_rec.head == "coords":
@@ -441,9 +441,9 @@ def classify(var_rec, var_text):
 
 
 #
-## ---------------------------------------------------------------------------------------------------
-## discovery
-## ---------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------
+# discovery
+# ---------------------------------------------------------------------------------------------------
 def collect(var_output_dir):
     """Parse every report under one or more roots (e.g. the live output/ and old_results/output/)."""
     var_roots = [var_output_dir] if isinstance(var_output_dir, str) else list(var_output_dir)
@@ -473,9 +473,9 @@ def collect(var_output_dir):
 
 
 #
-## ---------------------------------------------------------------------------------------------------
-## analyzers
-## ---------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------
+# analyzers
+# ---------------------------------------------------------------------------------------------------
 def _mean(var_values):
     var_values = [var_value for var_value in var_values if var_value is not None]
     return sum(var_values) / len(var_values) if var_values else None
@@ -501,9 +501,9 @@ def _fold_of(var_rec):
 
 
 #
-## Config tuple order used by the attribution section. A "cell" is one config on one fold.
+# Config tuple order used by the attribution section. A "cell" is one config on one fold.
 CONFIG_FIELDS = ("protocol", "model", "head", "backbone", "encoder_norm", "fold")
-## knob -> (index in CONFIG_FIELDS, baseline value the deltas are measured against)
+# knob -> (index in CONFIG_FIELDS, baseline value the deltas are measured against)
 KNOBS = (("head", 2, "density"), ("backbone", 3, "thatv"), ("encoder_norm", 4, "batch"))
 
 
@@ -593,7 +593,7 @@ def analyze_calibration(var_output_dir, var_records, var_out):
                 var_rows[(var_room, var_rule, var_knob, var_variant)].append({
                     "value": _f(var_value), "metric": var_metric, "score": _f(var_score), "tie": _f(var_tie_score)})
 
-    var_out.append("## Q1 - staged count and its calibration\n")
+    var_out.append("# Q1 - staged count and its calibration\n")
     var_out.append("Source: output/sweep/density_map_<room>/thresholds{,_bis}/index.tsv, scored on the "
                    "VALIDATION split (never the reported one).\n")
     if not var_rows:
@@ -634,12 +634,12 @@ def analyze_calibration(var_output_dir, var_records, var_out):
 
 def analyze_heads(var_records, var_out):
     """Q3: coords head vs density head, matched on backbone/encoder/fold, against the noise floor."""
-    var_out.append("## Q3 - coords head vs density head\n")
-    ## one entry per execution, live only: an archived run predates the coords-decode and
-    ## gate-consistent fixes, so mixing it with a live one makes the delta meaningless
+    var_out.append("# Q3 - coords head vs density head\n")
+    # one entry per execution, live only: an archived run predates the coords-decode and
+    # gate-consistent fixes, so mixing it with a live one makes the delta meaningless
     var_cells = _config_cells(var_records, var_live_only=True)
     var_noise, var_count, var_p90, var_max = _noise_floor(var_cells)
-    ## fold kept in the key so the head delta is never confounded with the held-out room
+    # fold kept in the key so the head delta is never confounded with the held-out room
     var_means = {var_key: _mean(var_values) for var_key, var_values in var_cells.items()}
     var_pairs = _matched(var_means, 2, "density", (0, 1, 3, 4, 5))
     var_out.append(f"  Noise floor (same config re-executed, n seeds): {_fmt(var_noise, 2)} m mean spread"
@@ -670,7 +670,7 @@ def analyze_heads(var_records, var_out):
 
 def analyze_attribution(var_records, var_out):
     """Q7: how much has each change actually bought, and is that more than a reseed?"""
-    var_out.append("## Q7 - attribution: is each change distinguishable from noise?\n")
+    var_out.append("# Q7 - attribution: is each change distinguishable from noise?\n")
     var_live_cells = _config_cells(var_records, var_live_only=True)
     var_all_cells = _config_cells(var_records, var_live_only=False)
     var_noise, var_count, var_p90, var_max = _noise_floor(var_live_cells)
@@ -682,8 +682,8 @@ def analyze_attribution(var_records, var_out):
     var_single = sum(1 for var_values in var_live_cells.values() if len(var_values) == 1)
     var_out.append(f"  {var_single}/{len(var_live_cells)} cells were executed once, so most deltas below "
                    "carry no variance estimate of their own; treat the sign, not the last digit.\n")
-    ## fold is averaged out here: a config is scored by its mean over the folds it covers, so the
-    ## reported delta is the knob's effect over the room distribution rather than one lucky fold
+    # fold is averaged out here: a config is scored by its mean over the folds it covers, so the
+    # reported delta is the knob's effect over the room distribution rather than one lucky fold
     var_per_fold = {var_key: _mean(var_values) for var_key, var_values in var_all_cells.items()}
     var_per_config = defaultdict(dict)
     for var_key, var_value in var_per_fold.items():
@@ -712,7 +712,7 @@ def analyze_attribution(var_records, var_out):
         var_deltas = [var_pair[4] for var_pair in var_pairs]
         var_out.append(f"    n={len(var_deltas)} mean {_fmt(_mean(var_deltas), 2)} m "
                        f"| beyond noise in {_verified(var_deltas, var_noise)}/{len(var_deltas)}\n")
-    ## knobs with no controlled A/B anywhere on disk
+    # knobs with no controlled A/B anywhere on disk
     var_out.append("  Knobs with no controlled A/B in the artifacts, so no effect can be estimated:")
     var_out.append("    optimizer (SGD) - no launcher passes --hp nn.optimizer=sgd and no report records it")
     var_out.append("    preprocessing (static_removal / temporal_zscore / per_room_zscore) - diagnose logs only")
@@ -724,11 +724,11 @@ def analyze_attribution(var_records, var_out):
 
 def analyze_backbones(var_records, var_out):
     """Q4: which backbone transfers best? Matched on head/encoder/fold, live artifacts only."""
-    var_out.append("## Q4 - backbones\n")
+    var_out.append("# Q4 - backbones\n")
     var_cells = _config_cells(var_records, var_live_only=True)
     var_noise, var_count, _, _ = _noise_floor(var_cells)
     var_means = {var_key: _mean(var_values) for var_key, var_values in var_cells.items()}
-    ## fold stays fixed so the backbone delta is not the held-out room in disguise
+    # fold stays fixed so the backbone delta is not the held-out room in disguise
     var_pairs = _matched(var_means, 3, "thatv", (0, 1, 2, 4, 5))
     var_out.append(f"  Noise floor {_fmt(var_noise, 2)} m (re-execution spread, {var_count} cells). "
                    "delta is vs 'thatv' at the same head/encoder/fold.\n")
@@ -756,7 +756,7 @@ def analyze_backbones(var_records, var_out):
 
 def analyze_optimizer(var_records, var_out):
     """Q5: is SGD better?"""
-    var_out.append("## Q5 - SGD optimizer\n")
+    var_out.append("# Q5 - SGD optimizer\n")
     var_hits = [var_rec for var_rec in var_records
                 if "sgd" in var_rec.path.lower() or "momentum" in var_rec.path.lower()
                 or (var_rec.count_rule and "sgd" in str(var_rec.count_rule).lower())]
@@ -770,13 +770,13 @@ def analyze_optimizer(var_records, var_out):
 
 def analyze_preprocessing(var_records, var_out):
     """Q6: do the preprocessing steps help?"""
-    var_out.append("## Q6 - preprocessing\n")
+    var_out.append("# Q6 - preprocessing\n")
     var_few = {}
     for var_rec in var_records:
         if var_rec.protocol not in ("few_shot", "sweep_few_shot") or not var_rec.count_rule:
             continue
         if not var_rec.path.endswith(".txt"):
-            continue   ## one record per run: the .txt, not the duplicate run.log
+            continue   # one record per run: the .txt, not the duplicate run.log
         var_few[var_rec.count_rule] = var_rec.metrics
     for var_config, var_metrics in sorted(var_few.items()):
         var_out.append(f"  H-WILD->WiMANS few-shot  {var_config:30s} student MDE "
@@ -790,7 +790,7 @@ def analyze_preprocessing(var_records, var_out):
 
 def analyze_mapping(var_records, var_out):
     """Q2: did the coordinate-mapping change help?"""
-    var_out.append("## Q2 - coordinate mapping\n")
+    var_out.append("# Q2 - coordinate mapping\n")
     var_groups = defaultdict(list)
     for var_rec in var_records:
         if var_rec.protocol not in ("cross_domain", "cd_legacy", "lor_matrix", "single"):
@@ -820,7 +820,7 @@ def analyze_mapping(var_records, var_out):
 
 def analyze_staleness(var_records, var_out):
     """Which artifacts are from a different code version and must not be compared to current runs?"""
-    var_out.append("## Outdated artifacts (different code version than HEAD)\n")
+    var_out.append("# Outdated artifacts (different code version than HEAD)\n")
     var_out.append(f"HEAD = {HEAD_DATE}. An artifact is stale for an axis when it predates the feature that "
                    "axis depends on.\n")
     var_stale = [var_rec for var_rec in var_records if var_rec.stale]
@@ -849,7 +849,7 @@ def analyze_staleness(var_records, var_out):
 
 
 #
-## ---------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------
 def main():
     var_args = argparse.ArgumentParser()
     var_args.add_argument("--output-dir", default="output", type=str)
@@ -882,9 +882,9 @@ def main():
                "=" * 96 + "\n"]
     if var_args.list_artifacts:
         for var_rec in sorted(var_records, key=lambda var_rec: var_rec.path):
-            var_out.append(f"{var_rec.schema:5s} {str(var_rec.version):12s} {var_rec.protocol:14s} "
-                           f"{str(var_rec.model):13s} {str(var_rec.head):8s} {str(var_rec.backbone):14s} "
-                           f"{str(var_rec.encoder_norm):6s} {str(var_rec.count_rule):12s} {_disp(var_rec)}")
+            var_out.append(f"{var_rec.schema:5s} {var_rec.version!s:12s} {var_rec.protocol:14s} "
+                           f"{var_rec.model!s:13s} {var_rec.head!s:8s} {var_rec.backbone!s:14s} "
+                           f"{var_rec.encoder_norm!s:6s} {var_rec.count_rule!s:12s} {_disp(var_rec)}")
         var_out.append("")
     else:
         for var_name in ([var_args.section] if var_args.section else list(var_sections)):

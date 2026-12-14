@@ -44,7 +44,7 @@
                 frame, which is what lets its queries specialise (see --wimans_users).
 """
 #
-##
+#
 
 import os
 import random
@@ -66,7 +66,7 @@ from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestam
                        build_parser, apply_hp_overrides)
 
 #
-##
+#
 VAR_METRIC_NAMES = ("accuracy", "precision", "recall", "f1_score",
                     "perfect_prediction_percentage", "total_error",
                     "micro_f1", "present_f1", "present_recall")
@@ -132,7 +132,7 @@ def format_result(var_result, var_shared, var_majority_name):
     : human-readable report: student, teacher and majority-activity baseline per target room.
     """
     #
-    ##
+    #
     var_lines = ["=" * 80,
                  f"NTU-Fi HAR -> WiMANS FEW-SHOT ACTIVITY DISTILLATION "
                  f"(support {var_result['few_shot_ratio']:.2%}, kd_weight {var_result['kd_weight']}, "
@@ -158,8 +158,8 @@ def format_result(var_result, var_shared, var_majority_name):
                                         ("accuracy", "Acc(TN-inflated)"),
                                         ("perfect_prediction_percentage", "PPP"),
                                         ("total_error", "Total Error"))))
-        ## how many of the head's num_obj_queries slots the Hungarian matching actually assigns an
-        ## occupant to -- 1 means the set predictor has collapsed to a single-query classifier
+        # how many of the head's num_obj_queries slots the Hungarian matching actually assigns an
+        # occupant to -- 1 means the set predictor has collapsed to a single-query classifier
         var_clustering = var_env_result.get("clustering", {})
         if var_clustering:
             var_lines.append("  Slots    " + " | ".join(
@@ -181,7 +181,7 @@ def run():
     : run the NTU-Fi HAR -> WiMANS few-shot distillation.
     """
     #
-    ##
+    #
     SEED = 103
     random.seed(SEED)
     np.random.seed(SEED)
@@ -190,7 +190,7 @@ def run():
     var_args = parse_args()
     var_hp_applied = apply_hp_overrides(var_args.hp)
     #
-    ## ------------------------------- load the shared-activity task -------------------------------
+    # ------------------------------- load the shared-activity task -------------------------------
     var_task = prepare_transfer_task(
         var_wimans_rooms=([var_room.strip() for var_room in var_args.wimans_rooms.split(',')]
                           if var_args.wimans_rooms else None),
@@ -198,11 +198,11 @@ def run():
         var_standardize=var_args.standardize,
         var_few_shot_ratio=var_args.few_shot_ratio,
         var_vocabulary=var_args.activities,
-        ## the runner recomputes the same split internally from the room names and ratio and never
-        ## touches the per-room query tensors, whose copy of 80% of the pool would push the run past
-        ## the job's memory. It also streams the pool itself (var_stream_pool): the union vocabulary
-        ## at --wimans_users 1,2,3 is ~20 GiB of frames, which does not fit a 32 GB job once the
-        ## support/validation copies and the source data sit beside it.
+        # the runner recomputes the same split internally from the room names and ratio and never
+        # touches the per-room query tensors, whose copy of 80% of the pool would push the run past
+        # the job's memory. It also streams the pool itself (var_stream_pool): the union vocabulary
+        # at --wimans_users 1,2,3 is ~20 GiB of frames, which does not fit a 32 GB job once the
+        # support/validation copies and the source data sit beside it.
         var_with_query=False, var_stream_pool=True)
     var_shared = var_task["var_shared"]
     preset["nn"]["num_classes"] = var_task["var_num_classes"]
@@ -214,7 +214,7 @@ def run():
               f"it. Pass --activities walk_nothing to test it against WiMANS's idle frames, or "
               f"--activities union for every activity of both datasets.")
     #
-    ## --------------------------- the trivial always-majority baseline -----------------------------
+    # --------------------------- the trivial always-majority baseline -----------------------------
     var_majority = majority_activity(var_task["ntu_class_indices"])
     var_majority_name = var_shared[var_majority] if var_majority >= 0 else None
     var_baseline = {var_room: {f"majority_{var_name}": float(majority_query_metrics(
@@ -222,7 +222,7 @@ def run():
         for var_name in VAR_METRIC_NAMES}
         for var_room, var_query_classes in var_task["query_class_indices_by_env"].items()}
     #
-    ## ------------------------------------ run the distillation ------------------------------------
+    # ------------------------------------ run the distillation ------------------------------------
     var_save_path = reserve_viz_dir(path="few_shot_ntu_to_wimans/ntu_har")
     var_sep_weight = (preset["nn"]["loss"].get("separation_weight", 0.0)
                       if var_args.separation_weight is None else var_args.separation_weight)
@@ -299,7 +299,7 @@ def run():
 
 if __name__ == "__main__":
     #
-    ##
+    #
     var_start = time.time()
     run()
     print("Total time: %s seconds" % (time.time() - var_start))

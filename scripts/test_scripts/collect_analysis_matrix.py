@@ -27,8 +27,6 @@
                     python scripts/test_scripts/collect_analysis_matrix.py --section loc
                     python scripts/test_scripts/collect_analysis_matrix.py --csv /tmp/matrix.csv
 """
-#
-##
 
 import argparse
 import glob
@@ -37,7 +35,7 @@ import os
 import re
 
 #
-## metric tokens as the runners print them
+# metric tokens as the runners print them
 BEST_RE = re.compile(r"valid:\s*best\s*([0-9.]+)\s*m\s*@\s*step\s*(\d+)")
 CONST_RE = re.compile(r"constant baseline\s*:\s*([0-9.]+)\s*m")
 CENTROID_RE = re.compile(r"centroid baseline\s*:\s*([0-9.]+)\s*m")
@@ -52,12 +50,11 @@ def f(var_raw):
     [description]
     : float or None for a non-finite/missing token.
     """
-    #
     try:
         var_value = float(var_raw)
     except (TypeError, ValueError):
         return None
-    return var_value if var_value == var_value and abs(var_value) != float("inf") else None
+    return var_value if abs(var_value) != float("inf") else None
 
 
 def parse_args():
@@ -76,7 +73,6 @@ def cell_tags(var_dir, var_root):
       <family>/pp-<preprocess>/<target>[/anywhere-<with|without>][/bal-<bool>][/gate-<bool>]
     : return: dict or None when the path is not a cell
     """
-    #
     var_rel = os.path.relpath(var_dir, var_root).split(os.sep)
     if len(var_rel) < 3 or not var_rel[1].startswith("pp-"):
         return None
@@ -98,7 +94,6 @@ def read_loc_inroom(var_dir):
     : one diagnostic cell: its per-seed best validation error and the two baselines the script prints
       next to it. The diagnostic has no repeats, so the seeds ARE the repeats.
     """
-    #
     var_bests, var_step, var_const, var_centroid = [], [], None, None
     for var_path in sorted(glob.glob(os.path.join(var_dir, "seed_*.log"))):
         var_text = open(var_path, errors="ignore").read()
@@ -126,7 +121,6 @@ def read_loc_fold(var_dir):
       cell's own target; a cell that also scored other rooms (a fold trained on one room only) keeps
       just its own, so every row is comparable.
     """
-    #
     var_logs = sorted(glob.glob(os.path.join(var_dir, "run.log")))
     if not var_logs:
         return None
@@ -156,14 +150,13 @@ def read_count_cell(var_dir):
       columns that answer "did balancing / the gate / the preprocessing change the count".
     : return: {room: metrics} or None
     """
-    #
     var_jsons = sorted(glob.glob(os.path.join(var_dir, "**", "*.json"), recursive=True))
     var_jsons = [var_p for var_p in var_jsons if not os.path.basename(var_p).startswith("wandb")]
     if not var_jsons:
         return None
     with open(var_jsons[-1], errors="ignore") as var_file:
         var_data = json.load(var_file)
-    ## a single-room run is flat, a cross-domain one is {per_env: {room: {...}}}
+    # a single-room run is flat, a cross-domain one is {per_env: {room: {...}}}
     var_per_env = var_data.get("per_env")
     if isinstance(var_per_env, dict):
         var_blocks = var_per_env
@@ -193,13 +186,12 @@ def collect(var_root):
     : every cell under var_root as a flat list of records, one per (cell, room) where a cell covers
       several rooms.
     """
-    #
     var_dirs = [var_dir.rstrip(os.sep) for var_dir in
                 sorted(glob.glob(os.path.join(var_root, "**", ""), recursive=True))]
     var_cells = [var_dir for var_dir in var_dirs if cell_tags(var_dir, var_root) is not None]
-    ## A cell directory's evidence is read recursively (a runner writes single/*.json or
-    ## cross_domain/*.json one level down), so a parent that merely contains a cell would report the
-    ## same rows again. Keep only the deepest directory of each chain.
+    # A cell directory's evidence is read recursively (a runner writes single/*.json or
+    # cross_domain/*.json one level down), so a parent that merely contains a cell would report the
+    # same rows again. Keep only the deepest directory of each chain.
     var_cells = [var_dir for var_dir in var_cells
                  if not any(var_other != var_dir and
                             os.path.commonpath([var_dir, var_other]) == var_dir
@@ -228,7 +220,6 @@ def _cell(var_value, var_spec=".3f", var_width=9):
     [description]
     : format a possibly-None number for a fixed-width table column.
     """
-    #
     return f"{'-' if var_value is None else format(var_value, var_spec):>{var_width}}"
 
 
@@ -238,8 +229,7 @@ def format_loc(var_records):
     : the localization tables: the in-room ceiling per room/preprocessing, then the cross-room fold
       results with and without the anywhere source, each next to its constant baseline.
     """
-    #
-    var_lines = ["", "## Localization", ""]
+    var_lines = ["", "# Localization", ""]
     var_inroom = [var_r for var_r in var_records if var_r["family"] == "loc_inroom"]
     if var_inroom:
         var_lines.append("In-room ceiling (train/valid frame split, no transfer). "
@@ -269,7 +259,7 @@ def format_loc(var_records):
             var_ratio = (var_r["error"] / var_r["const"]
                          if var_r.get("error") and var_r.get("const") else None)
             var_lines.append(f"{var_r['room']:13s} {var_r['preprocess']:11s} "
-                             f"{str(var_r['anywhere']):9s} {_cell(var_r['error'])} "
+                             f"{var_r['anywhere']!s:9s} {_cell(var_r['error'])} "
                              f"{_cell(var_r.get('se'), '.3f', 6)} {_cell(var_r.get('const'))} "
                              f"{_cell(var_ratio, '.2f')} {_cell(var_r.get('occ'), '.3f', 6)} "
                              f"{_cell(var_r.get('const_occ'), '.3f', 8)}")
@@ -283,8 +273,7 @@ def format_count(var_records):
     : the counting tables: exact/balanced count accuracy and MAE with the two knobs crossed, so the
       effect of balancing and of the gate is read as a difference between adjacent rows.
     """
-    #
-    var_lines = ["", "## Counting", ""]
+    var_lines = ["", "# Counting", ""]
     for var_family, var_title in (("cnt_single", "In-room (layout_free count rule)"),
                                   ("cnt_fold", "Cross-room (layout_free count rule); held-out room only")):
         var_rows = [var_r for var_r in var_records
@@ -299,7 +288,7 @@ def format_count(var_records):
         for var_r in sorted(var_rows, key=lambda var_r: (var_r["target"], var_r["preprocess"],
                                                          str(var_r["balance"]), str(var_r["gate"]))):
             var_lines.append(f"{var_r['target']:13s} {var_r['preprocess']:11s} "
-                             f"{str(var_r['balance']):7s} {str(var_r['gate']):6s} "
+                             f"{var_r['balance']!s:7s} {var_r['gate']!s:6s} "
                              f"{_cell(var_r.get('exact'), '.3f', 7)} "
                              f"{_cell(var_r.get('balanced'), '.3f', 9)} "
                              f"{_cell(var_r.get('mae'), '.3f', 7)} "
@@ -328,7 +317,6 @@ def main():
         if var_args.section in (None, "all", "count"):
             var_lines += format_count(var_records)
     print("\n".join(var_lines))
-    #
     if var_args.csv:
         var_keys = ("family", "preprocess", "target", "anywhere", "balance", "gate", "room",
                     "error", "se", "const", "centroid", "occ", "const_occ",
@@ -336,10 +324,9 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(var_args.csv)), exist_ok=True)
         with open(var_args.csv, "w") as var_file:
             var_file.write(",".join(var_keys) + "\n")
-            for var_r in var_records:
-                var_file.write(",".join(
+            var_file.writelines(",".join(
                     "" if var_r.get(var_key) is None else str(var_r.get(var_key))
-                    for var_key in var_keys) + "\n")
+                    for var_key in var_keys) + "\n" for var_r in var_records)
         print(f"\nrows written to {var_args.csv}")
 
 

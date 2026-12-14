@@ -33,8 +33,6 @@
                     python scripts/test_scripts/questions_plan.py --run 7
                     python scripts/test_scripts/questions_plan.py --collect
 """
-#
-##
 
 import argparse
 import glob
@@ -47,27 +45,30 @@ import time
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-## the artifact readers are the repo's own, so the collector cannot drift from the report parser
+# the artifact readers are the repo's own, so the collector cannot drift from the report parser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from configs.preset import preset
 from localization_matrix_utils import TRANSFER_PAIRS, localization_folds
 
 #
-## -------------------------------------------------------------------------------------------- ##
-## --------------------------------------- experiment axes ---------------------------------- ##
-## -------------------------------------------------------------------------------------------- ##
+# -------------------------------------------------------------------------------------------- #
+# --------------------------------------- experiment axes ---------------------------------- #
+# -------------------------------------------------------------------------------------------- #
 #
-##
+#
 ROOMS = ("empty_room", "meeting_room", "classroom")
 HWILD_ROOMS = ("Conference", "Laboratory", "Office", "Lounge")
+# the backbone axis, in the order the HEAD density_map accepts it. "cnn" is the AMAR CNN Backbone
+# (0.19M params, no channel-norm axis), kept because it is the cheapest cross-room reference.
+BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn")
 ## the backbone axis shared by DensityMapNet and SetLocalizer. "cnn" is the AMAR CNN Backbone;
 ## ResNet1D is included for every cross-room head comparison.
 BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn",
              "resnet1d")
 HEADS = ("density", "coords")
-## the gate grid, anchored ABOVE peakThr: a gate at or below the calibrated peak threshold cannot
-## change a layout_free count (see the module docstring), so those values waste a whole run each
+# the gate grid, anchored ABOVE peakThr: a gate at or below the calibrated peak threshold cannot
+# change a layout_free count (see the module docstring), so those values waste a whole run each
 GATE_TOKENS = "off,calibrated,peakThr,q50,q60,q70,q75,q80,q85,q90,q95,q99"
 
 OUT_ROOT = os.path.join("output", "questions")
@@ -83,11 +84,11 @@ def fold_of(var_room):
 
 
 #
-## -------------------------------------------------------------------------------------------- ##
-## ------------------------------------------- cells ---------------------------------------- ##
-## -------------------------------------------------------------------------------------------- ##
+# -------------------------------------------------------------------------------------------- #
+# ------------------------------------------- cells ---------------------------------------- #
+# -------------------------------------------------------------------------------------------- #
 #
-##
+#
 def cell(var_name, var_questions, var_kind, var_knob, var_cmd, var_outputs=(), var_notes=""):
     """
     [description]
@@ -137,11 +138,11 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                           "sampler-only A/B with all other count settings pinned"))
 
     #
-    ## ---- Q1: does the empty gate help? ------------------------------------------------------------
-    ## One cell per held-out room: train a density checkpoint with the gate OFF and every other knob
-    ## pinned (that is the baseline the report already has), then sweep the gate on it. The sweep's
-    ## grid must start above peakThr, so the tokens are structural (peakThr, percentiles), not fixed
-    ## small numbers.
+    # ---- Q1: does the empty gate help? ------------------------------------------------------------
+    # One cell per held-out room: train a density checkpoint with the gate OFF and every other knob
+    # pinned (that is the baseline the report already has), then sweep the gate on it. The sweep's
+    # grid must start above peakThr, so the tokens are structural (peakThr, percentiles), not fixed
+    # small numbers.
     for var_room in ROOMS:
         var_train = fold_of(var_room)
         var_out = os.path.join(OUT_ROOT, "q1_gate", var_room)
@@ -162,10 +163,10 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                   f"--gates {GATE_TOKENS}; gate values at or below peakThr are no-ops"))
 
     #
-    ## ---- Q3/Q4: backbones and the coord head, cross-room ------------------------------------------
-    ## The full leave-one-room-out matrix. The encoder axis is dropped to "batch": the repo's own
-    ## ablation_report documents that nn.encoder_norm is a no-op in these runs, so its three values
-    ## were one measurement repeated three times.
+    # ---- Q3/Q4: backbones and the coord head, cross-room ------------------------------------------
+    # The full leave-one-room-out matrix. The encoder axis is dropped to "batch": the repo's own
+    # ablation_report documents that nn.encoder_norm is a no-op in these runs, so its three values
+    # were one measurement repeated three times.
     for var_room in ROOMS:
         var_train = fold_of(var_room)
         for var_backbone in BACKBONES:
@@ -192,10 +193,10 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                           "reads nn.backbone through SetLocalizer"))
 
     #
-    ## ---- Q6: mass vs peak, per frame -------------------------------------------------------------
-    ## The reports only carry means over repeats, and peak/mass are two decisions on the SAME map, so
-    ## the comparison must be paired per frame. The dumps reuse the q3 density-head checkpoints when
-    ## they exist; otherwise this trains one per fold.
+    # ---- Q6: mass vs peak, per frame -------------------------------------------------------------
+    # The reports only carry means over repeats, and peak/mass are two decisions on the SAME map, so
+    # the comparison must be paired per frame. The dumps reuse the q3 density-head checkpoints when
+    # they exist; otherwise this trains one per fold.
     var_cells.append(cell(
         "q6_baseline", ["Q6"], "count_baseline", "",
         [sys.executable, "scripts/test_scripts/count_frame_analysis.py", "baseline",
@@ -228,9 +229,9 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
         var_notes="paired McNemar on exact count + paired bootstrap on MAE, per fold and pooled"))
 
     #
-    ## ---- Q5: multi-user localization with the set head -------------------------------------------
-    ## run_lor_all pools the 7 rooms of both datasets and links count and position by construction.
-    ## max_per_room caps memory; --folds all is one cell per head because the runner loops the folds.
+    # ---- Q5: multi-user localization with the set head -------------------------------------------
+    # run_lor_all pools the 7 rooms of both datasets and links count and position by construction.
+    # max_per_room caps memory; --folds all is one cell per head because the runner loops the folds.
     for var_head in ("set", "density"):
         for var_backbone in ("default", "resnet1d"):
             var_tag = f"{var_head}-{var_backbone}"
@@ -246,7 +247,7 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                       "and the constant-position baseline per room"))
 
     #
-    ## ---- Q5: H-WILD, THAT vs ResNet1D ------------------------------------------------------------
+    # ---- Q5: H-WILD, THAT vs ResNet1D ------------------------------------------------------------
     for var_holdout in HWILD_ROOMS:
         for var_backbone in ("that", "resnet1d"):
             var_cells.append(cell(
@@ -300,11 +301,11 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
 
 
 #
-## -------------------------------------------------------------------------------------------- ##
-## --------------------------------------- preflight ---------------------------------------- ##
-## -------------------------------------------------------------------------------------------- ##
+# -------------------------------------------------------------------------------------------- #
+# --------------------------------------- preflight ---------------------------------------- #
+# -------------------------------------------------------------------------------------------- #
 #
-##
+#
 def backbone_actually_built(var_backbone, var_head):
     """
     [description]
@@ -366,9 +367,9 @@ def blocked_cells(var_cells, var_table=None):
     var_table = var_table or backbone_table()
     var_blocked = set()
     for var_cell in var_cells:
-        ## the knob string is "<nn.backbone=X> + <density.head=Y>"; split it so "thatv" cannot match
-        ## inside "thatv-nostats" (a substring test would block the wrong cells)
-        ## "density.head=coords (BLOCKED)" -> "coords": drop any trailing annotation
+        # the knob string is "<nn.backbone=X> + <density.head=Y>"; split it so "thatv" cannot match
+        # inside "thatv-nostats" (a substring test would block the wrong cells)
+        # "density.head=coords (BLOCKED)" -> "coords": drop any trailing annotation
         var_tokens = [var_token.strip().replace("(BLOCKED)", "").strip()
                       for var_token in var_cell["knob"].split("+")]
         var_head = next((var_token.split("=", 1)[1].strip() for var_token in var_tokens
@@ -410,11 +411,11 @@ def preflight(var_cells):
 
 
 #
-## -------------------------------------------------------------------------------------------- ##
-## ------------------------------------------ running --------------------------------------- ##
-## -------------------------------------------------------------------------------------------- ##
+# -------------------------------------------------------------------------------------------- #
+# ------------------------------------------ running --------------------------------------- #
+# -------------------------------------------------------------------------------------------- #
 #
-##
+#
 def append_manifest(var_record):
     """
     [description]
@@ -607,11 +608,11 @@ def _cell_train_envs(var_cell):
 
 
 #
-## -------------------------------------------------------------------------------------------- ##
-## ------------------------------------------ collect --------------------------------------- ##
-## -------------------------------------------------------------------------------------------- ##
+# -------------------------------------------------------------------------------------------- #
+# ------------------------------------------ collect --------------------------------------- #
+# -------------------------------------------------------------------------------------------- #
 #
-##
+#
 def _json_files(var_dir):
     """
     [description]
@@ -1000,11 +1001,11 @@ def collect(var_args):
     print(f"\nWrote {var_path}")
 
 
-## -------------------------------------------------------------------------------------------- ##
-## ------------------------------------------- listing -------------------------------------- ##
-## -------------------------------------------------------------------------------------------- ##
+# -------------------------------------------------------------------------------------------- #
+# ------------------------------------------- listing -------------------------------------- #
+# -------------------------------------------------------------------------------------------- #
 #
-##
+#
 def list_cells(var_cells):
     """
     [description]
@@ -1079,8 +1080,8 @@ def main(var_default_question=None):
         print("-" * 100)
         for var_cell in var_cells:
             var_record = var_manifest.get(var_cell["name"], {})
-            print(f"{var_cell['name']:34s} {str(var_record.get('ok', '-')):5s} "
-                  f"{str(var_record.get('finished', '-')):20s} "
+            print(f"{var_cell['name']:34s} {var_record.get('ok', '-')!s:5s} "
+                  f"{var_record.get('finished', '-')!s:20s} "
                   f"{var_record.get('checkpoint') or '-'}")
         return
     if var_args.collect:

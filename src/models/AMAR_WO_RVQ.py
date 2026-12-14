@@ -145,14 +145,13 @@ def run_AMAR_WO_RVQ(data_train_x,
     data_valid_x = data_valid_x.reshape(data_valid_x.shape[0], data_valid_x.shape[1], -1)
     data_train_x = data_train_x.reshape(data_train_x.shape[0], data_train_x.shape[1], -1)
     data_test_x = data_test_x.reshape(data_test_x.shape[0], data_test_x.shape[1], -1)
-    #
+    
     # shape for model
     var_x_shape = data_train_x[0].shape
     data_train_set = TensorDataset(torch.from_numpy(data_train_x), torch.from_numpy(data_train_y))
     data_valid_set = TensorDataset(torch.from_numpy(data_valid_x), torch.from_numpy(data_valid_y))
 
-    #
-    #
+    
     # ========================================= Train & Evaluate =========================================
     result_accuracy = []
     result_ppp = []
