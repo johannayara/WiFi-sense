@@ -997,7 +997,9 @@ def collect(var_args):
     var_text = "\n".join(var_out)
     print(var_text)
     os.makedirs(OUT_ROOT, exist_ok=True)
-    var_path = os.path.join(OUT_ROOT, "answers.txt")
+    var_name = ("answers.txt" if not var_question
+                else f"answers_{var_question.replace('/', '_')}.txt")
+    var_path = os.path.join(OUT_ROOT, var_name)
     with open(var_path, "w") as var_file:
         var_file.write(var_text + "\n")
     print(f"\nWrote {var_path}")
@@ -1018,7 +1020,8 @@ def list_cells(var_cells):
     for var_idx, var_cell in enumerate(var_cells):
         print(f"{var_idx:3d} {var_cell['name']:34s} {','.join(var_cell['questions']):12s} "
               f"{var_cell['knob'][:52]:52s}")
-    print(f"\n{len(var_cells)} cells -> sbatch --array=0-{len(var_cells) - 1} scripts/run_questions.sh")
+    print(f"\n{len(var_cells)} cells -> sbatch --array=0-{len(var_cells) - 1} "
+          f"scripts/run_questions.sh [Q1|Q2|Q3/Q4|Q5|Q6]")
     var_counts = {}
     for var_cell in var_cells:
         var_counts[var_cell["kind"]] = var_counts.get(var_cell["kind"], 0) + 1

@@ -5,6 +5,8 @@
 #SBATCH --qos normal
 #SBATCH --time 1:00:00
 #SBATCH --gres gpu:a100:1
+#SBATCH --output=output/logs/diagnose_density_%A_%a.out
+#SBATCH --error=output/logs/diagnose_density_%A_%a.err
 
 #
 ## SLURM wrapper for scripts/diagnose_density_input_dependence.py.
@@ -121,7 +123,7 @@ if [[ -n "${SOURCE_EMPTY_THRESHOLD}" ]]; then
 fi
 
 out_dir="output/diagnose/${TEST_ENV}"
-fig_dir="visualizations/diagnose/${TEST_ENV}"
+fig_dir="output/diagnose/${TEST_ENV}/figures"
 mkdir -p "${out_dir}" "${fig_dir}"
 stamp="$(date +%Y%m%d_%H%M%S)"
 var_run="$(basename "$(dirname "${CHECKPOINT}")")"

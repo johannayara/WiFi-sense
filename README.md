@@ -326,8 +326,10 @@ matrix over teacher initialization (on/off), support ratios (1%, 5%, 10%, 20%), 
 (0, 0.1, 0.3, 1, 3). It defaults to the ResNet1D localizer; `--backbones that,resnet1d` includes both.
 This matrix is large, so inspect it with `--list` and run selected cells or explicitly request
 `--run-all`. Question selection is handled by the planner itself:
-`python scripts/test_scripts/questions_plan.py --question Q1 --run-all` runs every Q1 cell, and
-`scripts/run_questions.sh` is the SLURM wrapper that calls the planner directly.
+`python scripts/test_scripts/questions_plan.py --question Q1 --run-all` runs every Q1 cell.
+`scripts/submit_question.sh` submits one question as an array with that question's resources, for
+example `scripts/submit_question.sh Q1 --time=06:00:00 --mem=32G --gres=gpu:a100:1`; it computes
+the array size from the planner and writes logs under `output/logs/`.
 
 ### Feasibility gates
 
@@ -387,7 +389,10 @@ side; the ranking itself is still on position error. The report also prints a se
 block per test profile (density variants only), so count and location each have a winner without
 pretending they share a scale.
 
-For the cluster, `run_search_cross_domain.sh` submits one array task per variant:
+The cluster workflow is in `CLUSTER_RUNBOOK.txt`. Most stages are direct commands with explicit
+`srun`/`sbatch` resource flags; only `scripts/submit_question.sh` and `scripts/run_questions.sh` add
+logic that flags cannot express (per-question array sizing). The underlying search launcher submits
+one array task per variant:
 
 ```bash
 sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh

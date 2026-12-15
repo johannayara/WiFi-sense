@@ -7,7 +7,8 @@
 #SBATCH --gres gpu:a100:1
 # 12 variants in the default VARIANTS list; size this to the list you actually submit.
 #SBATCH --array=0-11
-#SBATCH --output=slurm_hp_search_cd_%A_%a.out
+#SBATCH --output=output/logs/hp_search_cd_%A_%a.out
+#SBATCH --error=output/logs/hp_search_cd_%A_%a.err
 #
 ## One array task per model variant. Each task runs the nested WiMANS leave-one-room-out search for
 ## that variant (12 configs x 3 outer folds x 2 inner folds + 3 final runs) and writes
@@ -38,6 +39,7 @@ fi
 export WANDB_MODE=offline
 export PYTHONUNBUFFERED=1
 export AMAR_CSI_PREPROCESS="${AMAR_CSI_PREPROCESS:-none}"
+mkdir -p output/logs
 
 IFS=',' read -r -a variants <<< "${VARIANTS:-that,resnet1d,resnet_count,density,density_resnet1d,coords,coords_resnet1d,density_dem,density_dem_resnet1d,amar,amar_thatv,amar_count}"
 if [[ -z "${SLURM_ARRAY_TASK_ID:-}" ]]; then

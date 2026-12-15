@@ -7,12 +7,14 @@
 #SBATCH --gres gpu:a100:1
 ## 146 cells with the current axes; size it from `questions_plan.py --list` after any axis change
 #SBATCH --array=0-145
-#SBATCH --output=slurm_questions_%A_%a.out
+#SBATCH --output=output/logs/questions_%A_%a.out
+#SBATCH --error=output/logs/questions_%A_%a.err
 #
 ## Run the cells of scripts/test_scripts/questions_plan.py, one per array task.
 ##
 ## The cell list is owned by the python planner, not by this shell: the array index IS the cell index,
-## so `--array` must match `questions_plan.py --list`. Resize it after any axis change:
+## so `--array` must match `questions_plan.py --list` (or `--list --question Qn` when a question is
+## passed). Resize it after any axis change:
 ##
 ##     python scripts/test_scripts/questions_plan.py --list | tail -3
 ##     sbatch --array=0-<N-1> scripts/run_questions.sh
@@ -21,12 +23,18 @@
 ## manifest output/questions/manifest.jsonl; `--collect` reads that and prints the answer tables.
 ##
 ##   sbatch scripts/run_questions.sh                     # all cells
-##   sbatch --array=0-5 scripts/run_questions.sh         # only the Q2 balancing pairs
-##   sbatch --array=6-8 scripts/run_questions.sh         # only the Q1 empty-gate folds
-##   sbatch --array=45-49 scripts/run_questions.sh       # only the Q6 count comparison
+##   sbatch --array=0-5 scripts/run_questions.sh Q2      # only the Q2 balancing pairs
+##   sbatch --array=0-2 scripts/run_questions.sh Q1      # only the Q1 empty-gate folds
+##   sbatch --array=0-8 scripts/run_questions.sh Q6      # Q6 cells (includes the Q5 lor_all cells)
 ##
-##   python scripts/test_scripts/questions_plan.py --status    # what finished
-##   python scripts/test_scripts/questions_plan.py --collect   # the answer tables
+## When a question is given, --run IDs are relative to that question's filtered cell list. Size
+## --array from `questions_plan.py --list --question Qn`, or use scripts/submit_question.sh, which
+## computes the array for you and lets you request that question's resources:
+##
+##   scripts/submit_question.sh Q1 --time=06:00:00 --mem=32G --gres=gpu:a100:1
+##
+##   python scripts/test_scripts/questions_plan.py --status --question Q1
+##   python scripts/test_scripts/questions_plan.py --collect --question Q1
 ##
 ## Environment:
 ##     VENV          path of the uv venv to activate (default .venv)
@@ -36,8 +44,17 @@
 ##
 set -euo pipefail
 
+## The question is optional: with it, every --run index below is relative to that question's cells.
+var_question="${1:-${QUESTION:-}}"
+case "${var_question}" in
+    ""|Q1|Q2|Q3/Q4|Q5|Q6) ;;
+    *) echo "ERROR: unknown question '${var_question}' (use Q1, Q2, Q3/Q4, Q5, Q6 or omit)" >&2
+       exit 2 ;;
+esac
+
 ## uv venv relative to the repo root, so the wrapper works from any submit directory
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
+mkdir -p output/logs
 if [[ -f "${VENV:-.venv}/bin/activate" ]]; then
     source "${VENV:-.venv}/bin/activate"
 else
@@ -52,6 +69,7 @@ export PYTHONUNBUFFERED=1
 export AMAR_CSI_PREPROCESS="${AMAR_CSI_PREPROCESS:-none}"
 
 var_args=()
+[[ -n "${var_question}" ]] && var_args+=("--question" "${var_question}")
 [[ -n "${EPOCHS:-}" ]] && var_args+=("--epochs" "${EPOCHS}")
 [[ -n "${REPEAT:-}" ]] && var_args+=("--repeat" "${REPEAT}")
 [[ -n "${MATRIX_EPOCHS:-}" ]] && var_args+=("--matrix_epochs" "${MATRIX_EPOCHS}")
@@ -71,6 +89,17 @@ if [[ -n "${SLURM_ARRAY_TASK_COUNT:-}" && "${var_cell_count}" -ne "${SLURM_ARRAY
          "${var_cell_count} cells; cells outside the array range will not run" >&2
 fi
 
-echo "Start: $(date) | array task ${SLURM_ARRAY_TASK_ID:-none} | host $(hostname)"
+if [[ -z "${SLURM_ARRAY_TASK_ID:-}" ]]; then
+    echo "ERROR: SLURM_ARRAY_TASK_ID is unset; submit with sbatch, not bash" >&2
+    exit 1
+fi
+if (( SLURM_ARRAY_TASK_ID >= var_cell_count )); then
+    echo "SKIP: question '${var_question:-all}' has ${var_cell_count} cells; array task" \
+         "${SLURM_ARRAY_TASK_ID} is out of range"
+    exit 0
+fi
+
+echo "Start: $(date) | question ${var_question:-all} | array task ${SLURM_ARRAY_TASK_ID} |" \
+     "host $(hostname)"
 python scripts/test_scripts/questions_plan.py --run "${SLURM_ARRAY_TASK_ID}" "${var_args[@]}"
 echo "Done: $(date)"
