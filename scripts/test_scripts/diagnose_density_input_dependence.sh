@@ -84,10 +84,15 @@ SOURCE_EMPTY_THRESHOLD="${SOURCE_EMPTY_THRESHOLD:-}"
 ## highest index is the most recent run.
 if [[ -z "${CHECKPOINT}" ]]; then
     var_slug="${TRAIN_ENVS//,/_}"
+    var_direct="output/density_checkpoints/${var_slug}/model.pth"
     var_root="visualizations/cross_domain/${var_slug}"
-    CHECKPOINT="$(ls -1d "${var_root}"/*/model.pth 2>/dev/null | sort -V | tail -1 || true)"
+    if [[ -f "${var_direct}" ]]; then
+        CHECKPOINT="${var_direct}"
+    else
+        CHECKPOINT="$(ls -1d "${var_root}"/*/model.pth 2>/dev/null | sort -V | tail -1 || true)"
+    fi
     if [[ -z "${CHECKPOINT}" ]]; then
-        echo "No density checkpoint under ${var_root} for TRAIN_ENVS=${TRAIN_ENVS}." >&2
+        echo "No density checkpoint under ${var_direct} or ${var_root} for TRAIN_ENVS=${TRAIN_ENVS}." >&2
         echo "Train one first with scripts/run_cross_domain.py --model density_map (see" >&2
         echo "questions_plan._train_density_checkpoint) or pass CHECKPOINT=... explicitly." >&2
         exit 1

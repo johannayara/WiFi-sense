@@ -490,14 +490,16 @@ def run_density_map_cross_domain(train_sets_by_env,
     # and labels alone -- so it can be printed next to any configuration's Position Error (m). A model
     # whose cross-domain position error matches it has not learned a transferable mapping; it is the
     # reference the report must carry (mirrors src/models/room_density.run_room_density_cross_domain).
-    var_train_positions = []
+    var_train_positions, var_train_counts = [], []
     for var_env_name, (_, var_y_train) in train_sets_by_env.items():
-        var_train_positions.extend(occupancy_to_positions(np.asarray(var_y_train),
-                                                          preset["layouts"][var_env_name]))
-    from src.models.dummy_model import DUMMY
-    var_const_model = (DUMMY.from_labels(np.concatenate(var_train_positions)).to(device)
-                       if var_train_positions
-                       else DUMMY((1,), (2,), np.zeros(2, dtype=np.float32)).to(device))
+        var_y_train = np.asarray(var_y_train)
+        var_train_positions.extend(occupancy_to_positions(var_y_train, preset["layouts"][var_env_name]))
+        # one count per training frame: people are not observable in the occupancy vector when two
+        # share a location, so this is the same distinct-occupied-cell count the metrics score
+        var_train_counts.extend(
+            var_y_train.sum(axis=tuple(range(1, var_y_train.ndim))).round().astype(int).tolist())
+    from src.models.dummy_model import DUMMYSet
+    var_const_model = DUMMYSet.from_labels(var_train_positions, var_train_counts).to(device)
     #
     # one unit-mass kernel bank per training room; each sample is rendered and read out with its own
     # room's kernels, which is what lets several rooms share one model
@@ -619,8 +621,9 @@ def run_density_map_cross_domain(train_sets_by_env,
                        "empty_threshold": var_empty_threshold_log,
                        "peak_threshold": _finite_or_nan(var_peak_threshold),
                        "per_person_mass": _finite_or_nan(var_mass),
+                       "const_count": float(var_const_model.count),
                        "const_position_error_m": position_error_metrics(
-                           [var_const_pred[var_i][None, :] for var_i in range(len(var_y_env))],
+                           [var_const_pred[var_i] for var_i in range(len(var_y_env))],
                            occupancy_to_positions(var_y_env,
                                                   preset["layouts"][var_env_name]))["position_error_m"]}
             env_rep_metrics.setdefault(var_env_name, []).append(var_rep)
@@ -669,7 +672,7 @@ def run_density_map_cross_domain(train_sets_by_env,
     var_metric_names = ("accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
                         "position_error_m", "position_miss_rate", "position_false_positive_rate",
-                        "const_position_error_m",
+                        "const_position_error_m", "const_count",
                         "occupancy_accuracy", "occupancy_f1")
     results = {}
     for var_env_name, var_rep_list in env_rep_metrics.items():
@@ -1187,14 +1190,14 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
     # TX-anchored frame (meters). Model-independent, so it is the same reference next to any config's
     # Position Error (m) (mirrors run_density_map_cross_domain above and room_density's constant
     # baseline).
-    var_train_positions = []
+    var_train_positions, var_train_counts = [], []
     for var_name, (_, var_y) in train_sets_by_env.items():
-        var_train_positions.extend(occupancy_to_positions(np.asarray(var_y),
-                                                          preset["layouts"][var_name]))
-    from src.models.dummy_model import DUMMY
-    var_const_model = (DUMMY.from_labels(np.concatenate(var_train_positions)).to(device)
-                       if var_train_positions
-                       else DUMMY((1,), (2,), np.zeros(2, dtype=np.float32)).to(device))
+        var_y = np.asarray(var_y)
+        var_train_positions.extend(occupancy_to_positions(var_y, preset["layouts"][var_name]))
+        var_train_counts.extend(
+            var_y.sum(axis=tuple(range(1, var_y.ndim))).round().astype(int).tolist())
+    from src.models.dummy_model import DUMMYSet
+    var_const_model = DUMMYSet.from_labels(var_train_positions, var_train_counts).to(device)
     var_train_sets, var_valid_sets = [], []
     for var_name in var_train_envs:
         var_x, var_y = train_sets_by_env[var_name]
@@ -1247,8 +1250,9 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
             var_metrics["threshold"] = var_threshold
             var_metrics["empty_threshold"] = _finite_or_nan(var_empty_threshold)
             var_const_pred = var_const_model(len(var_pos)).cpu().numpy()
+            var_metrics["const_count"] = float(var_const_model.count)
             var_metrics["const_position_error_m"] = position_error_metrics(
-                [var_const_pred[var_i][None, :] for var_i in range(len(var_pos))],
+                [var_const_pred[var_i] for var_i in range(len(var_pos))],
                 [normalized_to_meters(var_pos[var_i][var_mask[var_i] > 0.5].numpy())
                  for var_i in range(len(var_pos))])["position_error_m"]
             var_env_metrics.setdefault(var_name, []).append(var_metrics)
@@ -1293,7 +1297,7 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
     var_num_classes = preset["nn"]["num_count_classes"]
     var_metric_names = ("accuracy", "balanced_accuracy", "mae", "occupancy_accuracy", "occupancy_f1",
                         "position_error_m", "position_miss_rate", "position_false_positive_rate",
-                        "const_position_error_m")
+                        "const_position_error_m", "const_count")
     results = {}
     for var_name, var_rep_list in var_env_metrics.items():
         var_env_result = {}

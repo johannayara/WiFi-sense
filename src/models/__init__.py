@@ -25,7 +25,8 @@ from .density_map_dem import (
                           run_density_map_dem_cross_domain,
                           run_density_map_dem_few_shot,
 )
-from .dummy_model import DUMMY, run_DUMMY, run_dummy_cross_domain, run_dummy_few_shot
+from .dummy_model import (DUMMY, DUMMYSet, run_DUMMY, run_dummy_cross_domain,
+                          run_dummy_few_shot)
 from .resnet1d import ResNet1D, ResNet1DLocalizer
 from .resnet_count import (ResNet1DCountRegressor, ResNet1DMultiLabelClassifier,
                            run_resnet1d, run_resnet_count_cross_domain)
@@ -62,6 +63,7 @@ __all__ = [
                           "run_DEM_THAT",
                           "run_DUMMY",
                           "DUMMY",
+                          "DUMMYSet",
                           "run_bce_that",
                           "run_density_map",
                           "run_density_map_cross_domain",

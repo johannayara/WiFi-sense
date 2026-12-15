@@ -7,6 +7,7 @@
                                   map's position error is reported next to the count metrics)
                   density_map_dem occupancy map, DEM (smooth-L1) objective: same count + location
                   AMAR_WO_RVQ     task-specific set prediction (activity or occupied locations)
+                  dummy_model     constant baseline: support mean and training mean, count and position
 
                 The teacher is trained on the selected source dataset; the student is trained on a
                 small fraction of the target support pool while being distilled from the frozen
@@ -54,6 +55,7 @@ from src.data.unified_rooms import (
 from src.models.AMAR_WO_RVQ import run_AMAR_WO_RVQ_few_shot
 from src.models.density_map import run_density_map_few_shot
 from src.models.density_map_dem import run_density_map_dem_few_shot
+from src.models.dummy_model import run_dummy_few_shot
 from src.models.room_localization import (
     localizer_class,
     run_few_shot_localization,
@@ -69,7 +71,8 @@ from src.utils import (
 )
 
 # the model families this runner can dispatch to; any other --model value is a plain run label
-MODEL_FAMILIES = ("room_localizer", "density_map", "density_map_dem", "AMAR", "AMAR_WO_RVQ")
+MODEL_FAMILIES = ("room_localizer", "density_map", "density_map_dem", "AMAR", "AMAR_WO_RVQ",
+                  "dummy_model")
 TASKS_BY_MODEL_FAMILY = {
     "room_localizer": ("localization",),
     # the density map is trained on the occupancy grid and reports both the count read off that grid
@@ -79,6 +82,7 @@ TASKS_BY_MODEL_FAMILY = {
     "density_map_dem": ("location", "count"),
     "AMAR": ("activity", "location"),
     "AMAR_WO_RVQ": ("activity", "location"),
+    "dummy_model": ("location", "count"),
 }
 DEFAULT_TASK_BY_MODEL_FAMILY = {
     "room_localizer": "localization",
@@ -86,6 +90,7 @@ DEFAULT_TASK_BY_MODEL_FAMILY = {
     "density_map_dem": "location",
     "AMAR": "location",
     "AMAR_WO_RVQ": "location",
+    "dummy_model": "location",
 }
 
 
@@ -315,6 +320,21 @@ def _dataset_rooms(var_dataset, var_family="room_localizer"):
     raise ValueError(f"unknown dataset {var_dataset!r}")
 
 
+def position_bank(var_rooms):
+    """
+    [description]
+    : build the {room: {class index: (x, y)}} bank the constant baselines use to turn occupancy
+      labels into positions. The index order is sorted(layout), the same order the density and dummy
+      loaders write their occupancy columns in.
+    """
+    var_bank = {}
+    for var_room in var_rooms:
+        var_layout = room_layout(var_room)
+        var_bank[var_room] = {var_idx: tuple(var_layout[var_name])
+                              for var_idx, var_name in enumerate(sorted(var_layout))}
+    return var_bank
+
+
 def room_slot_classes(var_pos, var_mask, var_layout):
     """
     [description]
@@ -346,7 +366,8 @@ def load_room_targets(var_room, var_args, var_tag, var_family="room_localizer",
           (only one position can be regressed, so multi-occupant frames are dropped);
         density_map / density_map_dem -- every frame as (X, occupancy), one 0/1 column per location
           in the sorted layout order, i.e. the label encode_occupancy_y builds;
-        AMAR_WO_RVQ -- every frame as (X, set labels), using the selected activity or location task.
+        AMAR_WO_RVQ -- every frame as (X, set labels), using the selected activity or location task;
+        dummy_model -- scalar count for --task count, per-user one-hot locations for --task location.
       load_wimans_room routes a synthetic key to the simulated source through wimans_room_source
       (preset["data"]["synth_wimans"]) while keeping its real room's layout and physical frame.
       --features picks the CSI layout: 270 (full 3 x 3 grid, the default for this WiMANS-only run)
@@ -382,7 +403,27 @@ def load_room_targets(var_room, var_args, var_tag, var_family="room_localizer",
                                                 var_length=preset["hwild"]["window"],
                                                 var_users=var_users,
                                                 var_antennas=var_args.features)
-    if var_family in ("density_map", "density_map_dem"):
+    if var_family == "dummy_model":
+        if var_task == "count":
+            # scalar count, so the dummy's output is the mean number of people (the same target
+            # encode_count gives the single-room and cross-domain count baselines)
+            var_y = var_mask.sum(axis=1).astype(np.int64)
+            print(f"[{var_tag}]{var_room:12s} X {var_x.shape} COUNT {var_y.shape} "
+                  f"(counts {np.bincount(var_y)})")
+        else:
+            # per-user one-hot, so summing the user axis gives the number of people, not just the
+            # number of occupied cells; the position constant can then repeat the mean people count
+            var_layout = room_layout(var_room)
+            var_slot_class, _, var_names = room_slot_classes(var_pos, var_mask, var_layout)
+            var_y = np.zeros((len(var_x), var_slot_class.shape[1], len(var_names)), dtype=np.float32)
+            for var_slot in range(var_slot_class.shape[1]):
+                var_valid = ((var_mask[:, var_slot] > 0)
+                             & (var_slot_class[:, var_slot] < len(var_names)))
+                var_y[np.arange(len(var_x))[var_valid], var_slot,
+                      var_slot_class[var_valid, var_slot]] = 1.0
+            print(f"[{var_tag}]{var_room:12s} X {var_x.shape} LOC {var_y.shape} "
+                  f"(counts {np.bincount(var_y.sum(axis=(1, 2)).astype(int))})")
+    elif var_family in ("density_map", "density_map_dem"):
         var_layout = room_layout(var_room)
         var_slot_class, _, var_names = room_slot_classes(var_pos, var_mask, var_layout)
         var_y = np.zeros((len(var_x), len(var_names)), dtype=np.float32)
@@ -479,6 +520,7 @@ def run():
     var_model_family = var_args.model if var_args.model in MODEL_FAMILIES else "room_localizer"
     var_model = var_args.model or f"room_localizer-{var_args.backbone}"
     var_task = resolve_task(var_model_family, var_args.task)
+    var_load_family = var_model_family
     var_repeat = var_args.repeat
     var_users = ([u.strip() for u in var_args.users.split(',')]
                  if var_args.users else preset["data"]["num_users"])
@@ -611,17 +653,17 @@ def run():
             var_args.features = "avg"
         for var_room in var_train_rooms:
             train_sets_by_room[var_room] = load_room_targets(
-                var_room, var_args, "train] ", var_model_family, var_task)
+                var_room, var_args, "train] ", var_load_family, var_task)
         for var_room in var_test_rooms:
             test_sets_by_room[var_room] = load_room_targets(
-                var_room, var_args, "test]  ", var_model_family, var_task)
+                var_room, var_args, "test]  ", var_load_family, var_task)
     # the support rooms are loaded even when they are not scored on, so the student can be given
     # data from a room the query set never touches
     for var_room in (var_support_rooms or []):
         if var_room in test_sets_by_room:
             continue
         support_sets_by_room[var_room] = load_room_targets(
-            var_room, var_args, "support]", var_model_family, var_task)
+            var_room, var_args, "support]", var_load_family, var_task)
     if var_model_family in ("AMAR", "AMAR_WO_RVQ"):
         if var_task == "location":
             var_class_names = sorted(room_layout(var_train_rooms[0]))
@@ -654,6 +696,11 @@ def run():
                 var_sets[var_room] = (var_x, normalize_xy_meters(var_y, var_rect))
 
     var_pool_sets_by_room = {**test_sets_by_room, **support_sets_by_room}
+    var_position_bank = None
+    if var_model_family == "dummy_model" and var_task == "location":
+        var_all_rooms = list(dict.fromkeys(var_train_rooms + var_test_rooms
+                                          + (var_support_rooms or [])))
+        var_position_bank = position_bank(var_all_rooms)
     var_save_path = reserve_viz_dir(
         path=f"few_shot_{var_train_dataset}_to_{var_test_dataset}/{'_'.join(var_train_rooms)}")
     match var_model_family:
@@ -702,6 +749,19 @@ def run():
                 var_repeat=var_repeat, var_task=var_task, var_env=var_train_rooms,
                 save_path=var_save_path, var_class_names=var_class_names,
                 var_support_rooms=var_support_rooms, var_query_rooms=var_test_rooms)
+        case "dummy_model":
+            var_results = run_dummy_few_shot(
+                train_sets_by_room, var_pool_sets_by_room,
+                var_few_shot_ratio=var_args.few_shot_ratio,
+                var_kd_weight=var_args.kd_weight,
+                var_kd_temperature=var_args.kd_temperature,
+                var_teacher_epochs=var_args.teacher_epochs,
+                var_student_epochs=var_args.student_epochs,
+                var_compile=not var_args.no_compile,
+                var_repeat=var_repeat, var_task=var_task, var_env=var_train_rooms,
+                save_path=var_save_path, var_support_envs=var_support_rooms,
+                var_query_envs=var_test_rooms,
+                var_location_positions=var_position_bank)
     
 
     # run few-shot distillation

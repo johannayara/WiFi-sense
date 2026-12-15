@@ -183,6 +183,16 @@ def format_result(var_model, var_task, result):
                 var_decision = format_decision(result)
                 if var_decision:
                     lines.append(f"  Decision: {var_decision}")
+            if 'const_position_error_m' in result:
+                lines.append("  CONSTANT-POSITION BASELINE:")
+                lines.append(f"  Count: {result.get('const_count', 'n/a')} | "
+                             f"Position Error (m): {result['const_position_error_m']:.4f}")
+                if 'const_position_miss_rate' in result:
+                    lines.append(f"  Miss Rate: {result['const_position_miss_rate']:.4f} | "
+                                 f"False Positive Rate: "
+                                 f"{result['const_position_false_positive_rate']:.4f}")
+                if 'constant_position_m' in result:
+                    lines.append(f"  Mean Position (m): {result['constant_position_m']}")
 
     return "\n".join(lines)
 
@@ -239,8 +249,17 @@ def run():
 
     #
     # run WiFi-based model
-    result = run_model(data_train_x, data_train_y,
-                       data_test_x, data_test_y, var_repeat, var_task, var_env, save_path)
+    if var_model == "dummy_model":
+        # the constant position needs the class-index -> metres map; pass the shared bank so the
+        # single-room baseline and the cross-domain/few-shot dummies report the same quantity
+        var_location_positions = (location_position_bank()[0]
+                                  if var_task == "location" else None)
+        result = run_model(data_train_x, data_train_y,
+                           data_test_x, data_test_y, var_repeat, var_task, var_env, save_path,
+                           var_location_positions=var_location_positions)
+    else:
+        result = run_model(data_train_x, data_train_y,
+                           data_test_x, data_test_y, var_repeat, var_task, var_env, save_path)
 
     result["model"] = var_model
     result["task"] = var_task

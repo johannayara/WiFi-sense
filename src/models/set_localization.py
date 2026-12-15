@@ -220,7 +220,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
     var_span_bank = torch.tensor([var_spans[var_room] for var_room in var_train_rooms], dtype=torch.float32)
     #
     # ------------------------------------------ data prep -------------------------------------------
-    var_train_datasets, var_valid_datasets, var_train_pos = [], [], []
+    var_train_datasets, var_valid_datasets, var_train_pos, var_train_counts = [], [], [], []
     for var_room in var_train_rooms:
         var_x_room, var_pos_room, var_mask_room = train_sets_by_room[var_room]
         var_x_room = np.asarray(var_x_room, dtype=np.float32).reshape(len(var_x_room), var_x_room.shape[1], -1)
@@ -236,11 +236,12 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
         var_train_datasets.append(torch.utils.data.Subset(var_dataset, var_train_idx.tolist()))
         var_valid_datasets.append(torch.utils.data.Subset(var_dataset, var_valid_idx.tolist()))
         var_train_pos.append(var_pos_room[var_mask_room > 0.5])
+        var_train_counts.extend(var_mask_room.sum(axis=1).round().astype(int).tolist())
     data_train_set = torch.utils.data.ConcatDataset(var_train_datasets)
     data_valid_set = torch.utils.data.ConcatDataset(var_valid_datasets)
     var_x_shape = tuple(var_train_datasets[0].dataset.tensors[0].shape[1:])
-    from src.models.dummy_model import DUMMY
-    var_const_model = DUMMY.from_labels(np.concatenate(var_train_pos)).to(device)
+    from src.models.dummy_model import DUMMYSet
+    var_const_model = DUMMYSet.from_labels(np.concatenate(var_train_pos), var_train_counts).to(device)
     print(f"Training rooms: {var_train_rooms} ({len(data_train_set)} train / "
           f"{len(data_valid_set)} valid) | Test rooms: {list(test_sets_by_room)}")
     #
@@ -286,8 +287,9 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
                              for i in range(len(var_pos_room))]
             var_metrics = set_localization_metrics(var_pred_sets, var_true_sets, var_spans[var_room])
             var_const_pred = var_const_model(len(var_true_sets)).cpu().numpy()
+            var_metrics["const_count"] = float(var_const_model.count)
             var_metrics["const_mean_error_m"] = set_localization_metrics(
-                [var_const_pred[var_i][None, :] for var_i in range(len(var_true_sets))],
+                [var_const_pred[var_i] for var_i in range(len(var_true_sets))],
                 var_true_sets, var_spans[var_room])["mean_error_m"]
             var_metrics["objectness_threshold"] = var_threshold
             var_env_rep_metrics.setdefault(var_room, []).append(var_metrics)
@@ -313,7 +315,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
     #
     # ---------------------------------------- aggregate ---------------------------------------------
     var_metric_names = ("mean_error_m", "mde_matched_m", "count_mae", "exact_count_acc",
-                        "detection_precision", "detection_recall", "detection_f1")
+                        "detection_precision", "detection_recall", "detection_f1", "const_count")
     results = {}
     for var_room, var_rep_list in var_env_rep_metrics.items():
         var_env_result = {}

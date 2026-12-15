@@ -770,6 +770,33 @@ def location_label_positions(var_labels, var_positions, var_mode="sets", var_thr
     return np.array([var_positions[var_idx] for var_idx in var_ids], dtype=float).reshape(-1, 2)
 
 
+def location_position_bank():
+    """
+    [description]
+    : {room: {class index: (x, y)}} in meters for the location task, built from
+      preset["encoding"]["location"] (the class index each location letter is) and preset["layouts"]
+      (where each letter sits in that room). Layout values are in units of 1000 cm, i.e. 10 m, with
+      the origin at the transmitter, so multiplying by 10 puts every room in one metres-from-the-
+      transmitter frame.
+    : return: (bank, bounds), bounds = (x_min, x_max, y_min, y_max) in meters of the WiMANS rectangle
+    """
+    # imported lazily: src.data imports configs, and this module is imported by model code
+    from src.data.load_data import wimans_room_names
+    from src.data.localization_frame import WIMANS_BOUNDS
+    var_letters = {}
+    for var_name, var_vector in preset["encoding"]["location"].items():
+        var_vector = np.asarray(var_vector)
+        if var_vector.sum():
+            # "nan" is the all-zero no-location encoding, so every other key has its own index
+            var_letters[int(var_vector.argmax())] = var_name
+    var_rooms = [var_room for var_room in wimans_room_names() if var_room in preset["layouts"]]
+    var_bank = {var_room: {var_index: tuple(float(var_coord) * 10.0
+                                            for var_coord in preset["layouts"][var_room][var_letter])
+                           for var_index, var_letter in var_letters.items()}
+                for var_room in var_rooms}
+    return var_bank, WIMANS_BOUNDS
+
+
 def location_mean_position(var_counts, var_positions):
     """
     [description]

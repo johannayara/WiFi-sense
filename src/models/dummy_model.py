@@ -10,6 +10,10 @@
                 linear map, whose least-squares solution is the mean only when the CSI carries no
                 linear signal.
 
+                DUMMYSet is the set-valued counterpart used by the position runners: it emits the
+                mean training position round(mean training count) times, so the baseline is a
+                constant predictor without assuming a fixed room layout or dataset position count.
+
                 Three runners, matching the density-map dispatch:
                     run_DUMMY                -- single-room (scripts/run_main.py)
                     run_dummy_cross_domain   -- training rooms -> held-out rooms
@@ -27,6 +31,7 @@ import wandb
 from src.data.activity_transfer import split_target_pool
 from src.models.checkpoints import save_dummy_checkpoint
 from src.utils import *
+from src.utils_density import position_error_metrics
 
 
 class DUMMY(nn.Module):
@@ -89,8 +94,65 @@ class DUMMY(nn.Module):
         else:
             var_batch = len(var_input)
         return self.constant.unsqueeze(0).expand(var_batch, -1)
+
+
+class DUMMYSet(DUMMY):
+    """
+    [description]
+    : the set-valued constant predictor: every frame emits the mean training position repeated
+      var_count times. var_count is the nearest integer to the mean training frame count, so the
+      baseline is independent of the room's layout, dataset, and number of classes. Unlike a
+      one-point dummy, it never pays the full-frame miss penalty for the second and later people;
+      unlike a top-k layout prior, it never assumes a fixed number of positions.
+    """
+
+    def __init__(self, var_position, var_count):
+        #
+        var_position = np.asarray(var_position, dtype=np.float32).reshape(1, 2)
+        # the inherited constant buffer carries the mean position; num_classes is the position
+        # width, not a count class, so super() is only used for the module/buffer plumbing
+        super().__init__((1,), (2,), var_constant=var_position.reshape(-1))
+        self.count = max(0, int(var_count))
+
+    @classmethod
+    def from_labels(cls, var_positions, var_counts):
+        """
+        [description]
+        : build the constant from the training labels. var_positions is a list of (M, 2) arrays
+          (one per frame) or one (P, 2) array; var_counts is one count per training frame. The
+          position is the mean of every occupied position, so frames with more people contribute
+          more points. The count is round(mean training count), because a set must emit an integer
+          number of points and no fractional set exists.
+        : return: DUMMYSet
+        """
+        if isinstance(var_positions, (list, tuple)):
+            var_rows = [np.asarray(var_p, dtype=np.float32).reshape(-1, 2)
+                        for var_p in var_positions if len(var_p)]
+            var_all = (np.concatenate(var_rows, axis=0) if var_rows
+                       else np.zeros((0, 2), dtype=np.float32))
+        else:
+            var_all = np.asarray(var_positions, dtype=np.float32).reshape(-1, 2)
+        var_position = var_all.mean(axis=0) if len(var_all) else np.zeros(2, dtype=np.float32)
+        var_counts = np.asarray(var_counts, dtype=np.float64).reshape(-1)
+        var_count = int(round(float(var_counts.mean()))) if len(var_counts) else 0
+        return cls(var_position, var_count)
+
+    def forward(self, var_input):
+        """
+        [parameter]
+        : var_input: a batch tensor, a batch size, or anything with len().
+        [return]
+        : (batch, count, 2) the same mean position, count times, for every row.
+        """
+        if torch.is_tensor(var_input):
+            var_batch = var_input.size(0)
+        elif isinstance(var_input, (int, np.integer)):
+            var_batch = int(var_input)
+        else:
+            var_batch = len(var_input)
+        return self.constant.reshape(1, 1, 2).repeat(var_batch, self.count, 1)
 #
-# ---------------------------------------------------------------------------------------------- #
+## ---------------------------------------------------------------------------------------------- #
 # ---------------------------------------- target helpers -------------------------------------- #
 #
 def _summed_target(var_y):
@@ -110,6 +172,74 @@ def _summed_target(var_y):
 
 _COUNT_METRICS = ("total_error", "perfect_prediction_percentage", "accuracy",
                   "mean_count_error", "precision", "recall", "f1_score")
+
+
+def _label_position_sets(var_labels, var_positions):
+    """
+    [description]
+    : per-frame occupied positions and counts from labels and a class-index -> (x, y) map. The
+      labels are (N, users, C) one-hot sets or (N, C) occupancy scores. The position is one point
+      per occupied class (duplicate users at one location collapse to one position), while the
+      count is the label row sum, so a (N, users, C) label counts people exactly like the DUMMY
+      count vector.
+    : return: (list of (M, 2) arrays, list of M counts), both empty when no position map is given
+    """
+    if not var_positions:
+        return [], []
+    var_labels = np.asarray(var_labels)
+    var_occ = var_labels.sum(axis=1) if var_labels.ndim == 3 else var_labels
+    if var_occ.ndim == 1:
+        var_occ = var_occ[:, None]
+    var_sets, var_counts = [], []
+    for var_row in var_occ:
+        var_ids = [int(var_idx) for var_idx in np.where(var_row > 0.5)[0]
+                   if int(var_idx) in var_positions]
+        var_sets.append(np.asarray([var_positions[var_idx] for var_idx in var_ids],
+                                   dtype=np.float32).reshape(-1, 2))
+        var_counts.append(int(round(float(var_row.sum()))))
+    return var_sets, var_counts
+
+
+def _room_position_map(var_location_positions, var_env):
+    """
+    [description]
+    : accept either the full {room: {class: (x, y)}} bank or one room's {class: (x, y)} map.
+    """
+    if not var_location_positions:
+        return None
+    if var_env in var_location_positions:
+        return var_location_positions[var_env]
+    return var_location_positions
+
+
+def _room_position_sets(sets_by_env, var_location_positions):
+    """
+    [description]
+    : pool the per-frame position sets and counts of several rooms, mapping each room's labels
+      through its own layout so one constant can average across rooms.
+    """
+    var_sets, var_counts = [], []
+    for var_env, (_, var_y) in sets_by_env.items():
+        var_positions = (var_location_positions or {}).get(var_env)
+        var_room_sets, var_room_counts = _label_position_sets(var_y, var_positions)
+        var_sets.extend(var_room_sets)
+        var_counts.extend(var_room_counts)
+    return var_sets, var_counts
+
+
+def _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets):
+    """
+    [description]
+    : score the set-valued constant on a test room's position sets. Returns None when there is no
+      test position at all, so a count-only run keeps its old shape.
+    """
+    if not var_test_sets:
+        return None
+    var_const = DUMMYSet.from_labels(var_train_sets, var_train_counts)
+    var_pred = var_const(len(var_test_sets)).cpu().numpy()
+    var_metrics = position_error_metrics([var_pred[var_i] for var_i in range(len(var_test_sets))],
+                                         var_test_sets)
+    return var_const, var_metrics
 
 
 def _evaluate_constant(var_true, var_constant):
@@ -158,14 +288,17 @@ def run_DUMMY(data_train_x,
               data_train_y,
               data_test_x,
               data_test_y,
-              var_repeat=10, var_task="location", var_env="empty_room", save_path="./visualizations/temp"):
+              var_repeat=10, var_task="location", var_env="empty_room", save_path="./visualizations/temp",
+              var_location_positions=None, var_location_bounds=None):
     """
     [description]
     : single-room constant baseline. The output is the training labels' mean count vector, printed
       and returned; the CSI is not read and nothing is trained.
     : var_repeat: kept for interface compatibility. The output is deterministic, so the repeats are
       identical and their SE is zero.
-    : return: dict, count metrics plus the constant and the training mean target.
+    : var_location_positions: optional {room: {class index: (x, y)}} bank (or one room's map) used
+      to add the set-valued position constant: mean training position repeated round(mean count).
+    : return: dict, count metrics plus the constants and the training mean target.
     """
     var_train_target = _summed_target(data_train_y)
     var_test_target = _summed_target(data_test_y)
@@ -186,6 +319,21 @@ def run_DUMMY(data_train_x,
         "train_mean_target": np.asarray(var_train_target.mean(axis=0), dtype=float).tolist(),
         "dummy_mean_output": np.round(var_pred.mean(axis=0), 6).tolist(),
     })
+    var_positions = _room_position_map(var_location_positions, var_env)
+    if var_task == "location" and var_positions:
+        var_train_sets, var_train_counts = _label_position_sets(data_train_y, var_positions)
+        var_test_sets, _ = _label_position_sets(data_test_y, var_positions)
+        var_position = _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets)
+        if var_position is not None:
+            var_const_set, var_position_metrics = var_position
+            var_result.update({
+                "const_count": int(var_const_set.count),
+                "constant_position_m": var_const_set.constant_np().round(6).tolist(),
+                "const_position_error_m": var_position_metrics["position_error_m"],
+                "const_position_miss_rate": var_position_metrics["position_miss_rate"],
+                "const_position_false_positive_rate":
+                    var_position_metrics["position_false_positive_rate"],
+            })
 
     if wandb.run is not None:
         wandb.log({
@@ -236,6 +384,10 @@ def run_dummy_cross_domain(train_sets_by_env,
     # how many training frames mark each location class: the weight of the constant's position
     var_location_counts = ((np.concatenate(var_train_targets, axis=0) > 0).sum(axis=0)
                            if var_location_positions is not None else None)
+    # the set-valued constant averages physical positions across the training rooms, each room's
+    # labels mapped through its own layout, so it does not assume a shared class->position map
+    var_train_position_sets, var_train_position_counts = _room_position_sets(
+        train_sets_by_env, var_location_positions)
 
     results = {}
     for var_env_name, (var_x_env, var_y_env) in test_sets_by_env.items():
@@ -249,11 +401,26 @@ def run_dummy_cross_domain(train_sets_by_env,
             "train_constant": np.asarray(var_train_constant, dtype=float).tolist(),
             "train_mean_output": np.asarray(var_train_constant, dtype=float).tolist(),
         })
-        if var_location_positions is not None and var_env_name in var_location_positions:
+        if (var_task == "location" and var_location_positions is not None
+                and var_env_name in var_location_positions):
             var_room_positions = var_location_positions[var_env_name]
-            var_const_position = location_mean_position(var_train_constant, var_room_positions)
+            var_test_position_sets, _ = _label_position_sets(var_y_env, var_room_positions)
+            var_position = _position_constant_metrics(
+                var_train_position_sets, var_train_position_counts, var_test_position_sets)
+            var_const_position = (var_position[0].constant_np()
+                                  if var_position is not None
+                                  else location_mean_position(var_train_constant, var_room_positions))
             var_env_result["constant_position_m"] = np.asarray(
                 var_const_position, dtype=float).reshape(-1).tolist()
+            if var_position is not None:
+                var_const_set, var_position_metrics = var_position
+                var_env_result.update({
+                    "const_count": int(var_const_set.count),
+                    "const_position_error_m": var_position_metrics["position_error_m"],
+                    "const_position_miss_rate": var_position_metrics["position_miss_rate"],
+                    "const_position_false_positive_rate":
+                        var_position_metrics["position_false_positive_rate"],
+                })
             # the constant's cloud is the training prior; the marker is the mean training location
             visualize_location_position_scatter(
                 location_label_positions(var_true, var_room_positions, var_mode="counts"),
@@ -292,7 +459,8 @@ def run_dummy_few_shot(train_sets_by_env,
                        var_compile=True,
                        var_repeat=10, var_task="location", var_env="empty_room",
                        save_path="./visualizations/temp",
-                       var_support_envs=None, var_query_envs=None, var_seed=39):
+                       var_support_envs=None, var_query_envs=None, var_seed=39,
+                       var_location_positions=None, var_location_bounds=None):
     """
     [description]
     : multi-room few-shot constant baseline, following run_few_shot_localization /
@@ -311,7 +479,9 @@ def run_dummy_few_shot(train_sets_by_env,
       query room has its support/validation frames removed from the query set.
     : var_seed: seed of the support / validation / query split
     : var_repeat: kept for interface compatibility; the output is deterministic (SE zero).
-    : return: dict, per-query-room count metrics, the support and training constants.
+    : var_location_positions: optional {room: {class index: (x, y)}} bank; when given, each query
+      room also reports the support-position constant and the training-position constant.
+    : return: dict, per-query-room count/metrics, the support and training constants.
     """
     var_train_constant = DUMMY.from_labels(
         *[_summed_target(var_y) for _, var_y in train_sets_by_env.values()]).constant_np()
@@ -342,6 +512,17 @@ def run_dummy_few_shot(train_sets_by_env,
     var_pool_counts = np.concatenate(var_pool_counts, axis=0)
     var_support_constant = DUMMY.from_labels(var_pool_counts[var_support_idx]).constant_np()
     var_num_classes = len(var_support_constant)
+    var_use_positions = var_task == "location" and var_location_positions is not None
+    if var_use_positions:
+        var_pool_position_sets, var_pool_position_counts = _room_position_sets(
+            pool_sets_by_env, var_location_positions)
+        var_support_position_sets = [var_pool_position_sets[var_i] for var_i in var_support_idx]
+        var_support_position_counts = [var_pool_position_counts[var_i] for var_i in var_support_idx]
+        var_train_position_sets, var_train_position_counts = _room_position_sets(
+            train_sets_by_env, var_location_positions)
+    else:
+        var_support_position_sets = var_support_position_counts = None
+        var_train_position_sets = var_train_position_counts = None
     var_pool_room = np.concatenate([np.full(var_size, var_room_idx, dtype=np.int64)
                                     for var_room_idx, var_size in enumerate(var_pool_sizes)])
     var_x_ref = pool_sets_by_env[var_pool_names[0]][0]
@@ -362,6 +543,7 @@ def run_dummy_few_shot(train_sets_by_env,
         if len(var_sel) == 0:
             continue
         var_true = var_pool_counts[var_sel]
+        var_y_env = pool_sets_by_env[var_env_name][1]
         var_support_metrics, var_support_pred = _evaluate_constant(var_true, var_support_constant)
         var_train_metrics, _ = _evaluate_constant(var_true, var_train_constant)
         var_env_result = _aggregate_count_metrics([var_support_metrics])
@@ -372,6 +554,33 @@ def run_dummy_few_shot(train_sets_by_env,
             "train_constant": np.asarray(var_train_constant, dtype=float).tolist(),
             "dummy_mean_output": np.round(var_support_pred.mean(axis=0), 6).tolist(),
         })
+        var_room_positions = _room_position_map(var_location_positions, var_env_name)
+        if var_use_positions and var_room_positions:
+            var_query_position_sets, _ = _label_position_sets(var_y_env, var_room_positions)
+            var_support_position = _position_constant_metrics(
+                var_support_position_sets, var_support_position_counts, var_query_position_sets)
+            var_train_position = _position_constant_metrics(
+                var_train_position_sets, var_train_position_counts, var_query_position_sets)
+            if var_support_position is not None:
+                var_support_set, var_support_pos_metrics = var_support_position
+                var_env_result.update({
+                    "const_count": int(var_support_set.count),
+                    "constant_position_m": var_support_set.constant_np().round(6).tolist(),
+                    "const_position_error_m": var_support_pos_metrics["position_error_m"],
+                    "const_position_miss_rate": var_support_pos_metrics["position_miss_rate"],
+                    "const_position_false_positive_rate":
+                        var_support_pos_metrics["position_false_positive_rate"],
+                })
+            if var_train_position is not None:
+                var_train_set, var_train_pos_metrics = var_train_position
+                var_env_result.update({
+                    "const_train_count": int(var_train_set.count),
+                    "const_train_position_m": var_train_set.constant_np().round(6).tolist(),
+                    "const_train_position_error_m": var_train_pos_metrics["position_error_m"],
+                    "const_train_position_miss_rate": var_train_pos_metrics["position_miss_rate"],
+                    "const_train_position_false_positive_rate":
+                        var_train_pos_metrics["position_false_positive_rate"],
+                })
         # the teacher-side constant scored on the same query frames, so the few-shot gain over it is
         # visible; it is a training-only quantity, like the one the other few-shot runners report
         for var_key in _COUNT_METRICS:

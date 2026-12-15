@@ -658,6 +658,16 @@ def format_result(var_model, var_task, result):
                     if avg_key in env_results:
                         se = env_results.get(se_key, float("nan"))
                         lines.append(f"  {label}: {env_results[avg_key]:.4f} ± {se:.4f} (SE)")
+                if 'const_position_error_m' in env_results:
+                    lines.append("  CONSTANT-POSITION BASELINE:")
+                    lines.append(f"  Count: {env_results.get('const_count', 'n/a')} | "
+                                 f"Position Error (m): {env_results['const_position_error_m']:.4f}")
+                    if 'const_position_miss_rate' in env_results:
+                        lines.append(f"  Miss Rate: {env_results['const_position_miss_rate']:.4f} | "
+                                     f"False Positive Rate: "
+                                     f"{env_results['const_position_false_positive_rate']:.4f}")
+                    if 'constant_position_m' in env_results:
+                        lines.append(f"  Mean Position (m): {env_results['constant_position_m']}")
     elif isinstance(result, dict):
         lines.append("SINGLE MODEL RESULTS:")
         has_aggregated = any(avg_key in result for avg_key, _, _ in metric_specs)
