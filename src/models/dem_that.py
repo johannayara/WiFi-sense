@@ -239,7 +239,7 @@ def run_DEM_THAT(data_train_x,
              data_train_y,
              data_test_x,
              data_test_y,
-             var_repeat = 10):
+             var_repeat = 10, var_task=None, var_env=None, save_path=None):
     """
     [description]
     : run WiFi-based model THAT_ENCODER
@@ -413,7 +413,7 @@ def run_DEM_THAT(data_train_x,
         y_pred=predict_test_y,
         y_true=data_test_y_c,
         var_mode=loss_mode,
-        save_dir=f'./visualizations/experiment__{loss_mode}'
+        save_dir=save_path or f'./visualizations/experiment__{loss_mode}'
     )
 
     # Print additional statistics

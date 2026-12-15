@@ -3,8 +3,9 @@
 [description]   Multi-room few-shot knowledge distillation across H-WILD, WiMANS, and NTU-Fi HAR:
 
                   room_localizer  (default) continuous position regression, single-occupant frames
-                  density_map     group-count / occupancy map, BCE objective
-                  density_map_dem group-count / occupancy map, DEM (smooth-L1) objective
+                  density_map     occupancy map, BCE objective: it answers count AND location (the
+                                  map's position error is reported next to the count metrics)
+                  density_map_dem occupancy map, DEM (smooth-L1) objective: same count + location
                   AMAR_WO_RVQ     task-specific set prediction (activity or occupied locations)
 
                 The teacher is trained on the selected source dataset; the student is trained on a
@@ -71,15 +72,18 @@ from src.utils import (
 MODEL_FAMILIES = ("room_localizer", "density_map", "density_map_dem", "AMAR", "AMAR_WO_RVQ")
 TASKS_BY_MODEL_FAMILY = {
     "room_localizer": ("localization",),
-    "density_map": ("count",),
-    "density_map_dem": ("count",),
+    # the density map is trained on the occupancy grid and reports both the count read off that grid
+    # and the position error of its peak, so it localizes as well as it counts; the task string only
+    # selects which metrics the report highlights
+    "density_map": ("location", "count"),
+    "density_map_dem": ("location", "count"),
     "AMAR": ("activity", "location"),
     "AMAR_WO_RVQ": ("activity", "location"),
 }
 DEFAULT_TASK_BY_MODEL_FAMILY = {
     "room_localizer": "localization",
-    "density_map": "count",
-    "density_map_dem": "count",
+    "density_map": "location",
+    "density_map_dem": "location",
     "AMAR": "location",
     "AMAR_WO_RVQ": "location",
 }

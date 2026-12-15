@@ -61,6 +61,21 @@ from src.utils import *
 LOCALIZER_MODELS = ("localizer", "room_localizer", "that", "resnet1d")
 
 
+def _resolve_run_dir(var_run_dir, var_default):
+    """
+    [description]
+    : the checkpoint/figure directory of one run. An explicit --run_dir is used exactly, so a later
+      diagnostic can name the checkpoint instead of globbing for it; otherwise the historical
+      auto-incrementing visualizations/<var_default>/<leaf> is claimed atomically.
+    : return: Path
+    """
+    if var_run_dir:
+        var_path = Path(var_run_dir)
+        var_path.mkdir(parents=True, exist_ok=True)
+        return var_path
+    return reserve_viz_dir(path=var_default)
+
+
 def _model_room_names(var_model):
     """
     [description]
@@ -167,7 +182,7 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
         var_y = encode_occupancy_y(data_pd_y, var_base)
     else:
         var_y = encode_data_y(data_pd_y, var_task)
-        if var_model in ("AMAR_WO_RVQ", "AMAR"):
+        if var_model in ("AMAR_WO_RVQ", "AMAR") and var_task in ("activity", "location"):
             var_y = build_task_set_labels(var_y, var_task, preset["nn"]["num_obj_queries"])
     return var_x, var_y
 
@@ -235,16 +250,8 @@ def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
         raise ValueError("activity transfer requires non-empty training and test datasets")
     var_num_classes = len(var_activity_classes) + 1
     preset["nn"]["num_classes"] = var_num_classes
-    var_viz_root = Path(f'./visualizations/cross_domain/{var_train_dataset}_to_{var_test_dataset}')
-    var_viz_root.mkdir(parents=True, exist_ok=True)
-    var_run_index = 1
-    while True:
-        var_save_path = var_viz_root / str(var_run_index)
-        try:
-            var_save_path.mkdir()
-            break
-        except FileExistsError:
-            var_run_index += 1
+    var_save_path = _resolve_run_dir(
+        var_args.run_dir, f"cross_domain/{var_train_dataset}_to_{var_test_dataset}")
     var_results = run_AMAR_WO_RVQ_cross_domain(
         train_sets_by_env, test_sets_by_env, var_repeat, "activity",
         list(train_sets_by_env), var_save_path, var_class_names=var_activity_classes)
@@ -454,7 +461,8 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
 
 def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs, var_features,
                   var_standardize, var_epochs, var_test_envs=None, var_users=None,
-                  var_hwild_users=None, var_train_profile=None, var_test_profile=None):
+                  var_hwild_users=None, var_train_profile=None, var_test_profile=None,
+                  var_run_dir=None):
     """
     [description]
     : the localizer cross-domain protocol: train the single-target (x, y) regressor on the selected
@@ -483,7 +491,8 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
     print(f"\nShared transmitter-anchored frame rectangle (m): "
           f"x [{var_rect[0]:.2f}, {var_rect[1]:.2f}], y [{var_rect[2]:.2f}, {var_rect[3]:.2f}]  "
           f"(span {var_rect[1] - var_rect[0]:.2f} x {var_rect[3] - var_rect[2]:.2f} m)")
-    var_save_path = reserve_viz_dir(path=f"cross_domain/{join_envs(var_train_envs)}")
+    var_save_path = _resolve_run_dir(var_run_dir,
+                                     f"cross_domain/{join_envs(var_train_envs)}")
     var_results = run_localization_cross_domain(
         train_sets, test_sets, var_repeat=var_repeat, save_path=str(var_save_path),
         var_spans=var_spans, var_bounds=var_bounds, var_model_factory=localizer_class(var_backbone))
@@ -538,6 +547,11 @@ def parse_args():
     var_args.add_argument("--test_envs", default=None, type=str,
                           help="comma-separated target rooms; defaults to all target-dataset rooms "
                                "not used for training")
+    var_args.add_argument("--run_dir", default=None, type=str,
+                          help="explicit directory for this run's checkpoints and figures. Default: "
+                               "visualizations/cross_domain/<train_envs>/<next index>. Use this when "
+                               "a later step needs a fixed checkpoint path, e.g. "
+                               "--run_dir visualizations/density_checkpoints/meeting_room_classroom")
     var_args.add_argument("--train_dataset", default="wimans",
                           choices=("hwild", "wimans", "wimans_synth", "anywhere", "mix", "ntu"),
                           help="source domain profile for localization; activity accepts wimans or ntu")
@@ -734,7 +748,8 @@ def run():
         var_backbone = var_model if var_model in ("that", "resnet1d") else var_args.backbone
         run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
                       var_args.features, var_args.standardize, var_args.epochs, var_test_envs,
-                      var_users, var_hwild_users, var_train_dataset, var_test_dataset)
+                      var_users, var_hwild_users, var_train_dataset, var_test_dataset,
+                      var_args.run_dir)
         return
     if var_task == "activity":
         if var_train_dataset not in ("wimans", "ntu") or var_test_dataset not in ("wimans", "ntu"):
@@ -767,24 +782,17 @@ def run():
                 preset["layouts"][var_room] = preset["layouts"][var_base]
 
     # Ensuring there is no data leakage while doing splits.
+    var_test_envs = ([var_env.strip() for var_env in var_args.test_envs.split(',')]
+                     if var_args.test_envs else None)
     train_sets_by_env, test_sets_by_env = master_splitter(
-        preset, var_task, var_model, var_users, var_train_envs, var_args.test_envs)
+        preset, var_task, var_model, var_users, var_train_envs, var_test_envs)
 
-    # the run directory is named after the training rooms so one-room and leave-one-room-out runs
-    # do not collide. The numeric leaf is claimed with mkdir() rather than an is_dir() check
-    # followed by a create: concurrent runs (the LoR matrix starts several combos per fold at once)
-    # would otherwise both see the same leaf free, both pick it, and both write their checkpoints and
-    # figures into it. mkdir() is atomic at the OS level, so exactly one run wins a leaf.
-    var_viz_root = Path(f'./visualizations/cross_domain/{"_".join(var_train_envs)}')
-    var_viz_root.mkdir(parents=True, exist_ok=True)
-    var_index = 1
-    while True:
-        save_path = var_viz_root / str(var_index)
-        try:
-            save_path.mkdir()
-            break
-        except FileExistsError:
-            var_index += 1
+    # Without --run_dir the leaf is claimed with mkdir() rather than an is_dir() check followed by a
+    # create: concurrent runs (the LoR matrix starts several combos per fold at once) would otherwise
+    # both see the same leaf free, both pick it, and both write their checkpoints and figures into it.
+    # mkdir() is atomic at the OS level, so exactly one run wins a leaf.
+    save_path = _resolve_run_dir(var_args.run_dir,
+                                 f'cross_domain/{"_".join(var_train_envs)}')
     #
     # run WiFi-based model
     # The location runs also get the position scatter, which needs the metres-from-transmitter
@@ -798,6 +806,9 @@ def run():
     elif var_model == "density_map_dem":
         all_envs_results = run_density_map_dem_cross_domain(train_sets_by_env, test_sets_by_env,
                                                             var_repeat, var_task, save_path)
+    elif var_model == "resnet_count":
+        all_envs_results = run_resnet_count_cross_domain(train_sets_by_env, test_sets_by_env,
+                                                         var_repeat, var_task, save_path)
     elif var_model == "dummy_model":
         all_envs_results = run_dummy_cross_domain(train_sets_by_env, test_sets_by_env,
                                                   var_repeat, var_task, var_train_envs, save_path,

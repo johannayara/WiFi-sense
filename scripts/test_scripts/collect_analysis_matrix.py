@@ -31,6 +31,7 @@
 import argparse
 import glob
 import json
+import math
 import os
 import re
 
@@ -54,7 +55,7 @@ def f(var_raw):
         var_value = float(var_raw)
     except (TypeError, ValueError):
         return None
-    return var_value if abs(var_value) != float("inf") else None
+    return var_value if math.isfinite(var_value) else None
 
 
 def parse_args():

@@ -6,14 +6,15 @@
 import os
 import random
 import sys
+import time
 
 from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
+from configs.preset import preset
 from src.models import *
 from src.data.activity_transfer import build_task_set_labels
-from src.data.load_data import load_data_x_raw, load_data_y, encode_data_y, encode_occupancy_y
 from src.data.csi_preprocess import preprocess_index_split
 from src.data.load_data import (
     encode_data_y,
@@ -21,7 +22,6 @@ from src.data.load_data import (
     load_data_x_raw,
     load_data_y,
 )
-from src.models import *
 from src.utils import *
 
 
@@ -50,7 +50,7 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
     else:
         y = encode_data_y(data_pd_y, var_task)
 
-        if var_model == "AMAR_WO_RVQ" or var_model=="AMAR": # here we pad with zeros
+        if var_model in ("AMAR_WO_RVQ", "AMAR") and var_task in ("activity", "location"):
             y = build_task_set_labels(y, var_task, preset["nn"]["num_obj_queries"])
 
         elif var_model == "multi_senseX":
@@ -157,8 +157,12 @@ def format_result(var_model, var_task, result):
                     lines.append(f"  Balanced-count Accuracy: {result['avg_balanced_accuracy']:.4f} "
                                  f"± {result['se_balanced_accuracy']:.4f} (SE)")
                 lines.append(f"  Count MAE: {result['avg_mae']:.4f} ± {result['se_mae']:.4f} (SE)")
-                lines.append(f"  Occupancy Accuracy: {result['avg_occupancy_accuracy']:.4f} ± {result['se_occupancy_accuracy']:.4f} (SE)")
-                lines.append(f"  Occupancy F1: {result['avg_occupancy_f1']:.4f} ± {result['se_occupancy_f1']:.4f} (SE)")
+                var_occ_acc = result.get('avg_occupancy_accuracy')
+                if var_occ_acc is not None and var_occ_acc == var_occ_acc:
+                    lines.append(f"  Occupancy Accuracy: {var_occ_acc:.4f} "
+                                 f"± {result['se_occupancy_accuracy']:.4f} (SE)")
+                    lines.append(f"  Occupancy F1: {result['avg_occupancy_f1']:.4f} "
+                                 f"± {result['se_occupancy_f1']:.4f} (SE)")
                 if 'avg_mass_accuracy' in result:
                     lines.append(f"  Layout-free Mass Accuracy: {result['avg_mass_accuracy']:.4f} "
                                  f"± {result['se_mass_accuracy']:.4f} (SE)")
@@ -211,20 +215,22 @@ def run():
     # Ensuring there is no data leakage while doing splits.
     data_train_x, data_test_x, data_train_y, data_test_y = master_splitter(preset, var_task, var_model, var_users, var_env, var_args.train_samples)
 
-    if   var_model == "BCE_THAT": run_model = run_bce_that
-
-    elif var_model == "DEM_THAT": run_model = run_DEM_THAT
-
-    elif var_model == "AMAR_WO_RVQ": run_model = run_AMAR_WO_RVQ
-
-    elif var_model == "resnet1d": run_model = run_resnet1d
-    
-    elif var_model == "density_map": run_model = run_density_map
-
-    elif var_model == "density_map_dem": run_model = run_density_map_dem
-
-    elif var_model == "dummy_model": run_model = run_DUMMY
-
+    if var_model == "BCE_THAT":
+        run_model = run_bce_that
+    elif var_model == "DEM_THAT":
+        run_model = run_DEM_THAT
+    elif var_model in ("AMAR", "AMAR_WO_RVQ"):
+        # AMAR_WO_RVQ is the implemented AMAR variant; both names dispatch to it so the activity
+        # branch (`--task activity`) keeps working under either model label.
+        run_model = run_AMAR_WO_RVQ
+    elif var_model in ("resnet1d", "resnet_count"):
+        run_model = run_resnet1d
+    elif var_model == "density_map":
+        run_model = run_density_map
+    elif var_model == "density_map_dem":
+        run_model = run_density_map_dem
+    elif var_model == "dummy_model":
+        run_model = run_DUMMY
     else:
         raise Exception("Not valid name for model")
 

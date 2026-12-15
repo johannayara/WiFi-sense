@@ -1,4 +1,12 @@
-"""Nested WiMANS room-holdout hyperparameter search for localization models."""
+"""
+Nested WiMANS room-holdout hyperparameter search for localization models.
+
+Each variant selects its learning rate / weight decay / batch size on inner REAL rooms, then runs
+the selected config once on an untouched outer target. --test-profile chooses that target:
+    real      the held-out real WiMANS room
+    synth     that room's <room><suffix> synthetic counterpart (same layout, simulated source)
+    anywhere  the synthetic anywhere room (localizer variants only; it has no occupancy layout)
+"""
 
 import argparse
 import itertools
@@ -9,6 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
+
+from configs.preset import preset  # noqa: E402
 
 ROOMS = ("empty_room", "meeting_room", "classroom")
 SEARCH_GRID = {
@@ -22,6 +32,8 @@ VARIANTS = {
     "resnet1d": {"model": "localizer", "task": "localization",
                  "localizer_backbone": "resnet1d",
                  "metric": "avg_mean_error_m", "prefix": "hwild"},
+    "resnet_count": {"model": "resnet_count", "task": "count", "metric": "avg_mae",
+                     "prefix": "nn"},
     "density": {"model": "density_map", "task": "location", "metric": "avg_position_error_m",
                 "prefix": "nn", "head": "density"},
     "density_resnet1d": {"model": "density_map", "task": "location",
@@ -41,6 +53,23 @@ VARIANTS = {
              "prefix": "nn"},
     "amar_thatv": {"model": "AMAR_WO_RVQ", "task": "location",
                    "metric": "avg_total_error", "prefix": "nn", "nn_backbone": "thatv"},
+    "amar_count": {"model": "AMAR_WO_RVQ", "task": "count", "metric": "avg_mae",
+                   "prefix": "nn"},
+}
+
+## How the untouched outer room is evaluated. Selection always stays on the real inner rooms, so
+## changing the profile changes only the final target, not which hyperparameters win.
+##   real      the held-out real WiMANS room
+##   synth     that room's synthetic counterpart "<room><suffix>" (same layout, simulated source)
+##   anywhere  the synthetic anywhere room; it has no per-room layout, so the localizer only
+TEST_PROFILES = {
+    "real": {"test_dataset": "wimans", "suffix": "", "enable_synth": False, "anywhere": False,
+             "localizer_only": False},
+    "synth": {"test_dataset": "wimans_synth",
+              "suffix": (preset["data"].get("synth_wimans") or {}).get("suffix", "_synth"),
+              "enable_synth": True, "anywhere": False, "localizer_only": False},
+    "anywhere": {"test_dataset": "anywhere", "suffix": "", "enable_synth": False,
+                 "anywhere": True, "localizer_only": True},
 }
 
 
@@ -72,20 +101,52 @@ def _metric(var_result, var_room, var_variant):
     return float(var_value)
 
 
+def test_room_for(var_test_profile, var_outer_room):
+    """
+    [description]
+    : the room key the final outer run scores. The anywhere source is one room with no per-layout
+      counterpart; the synth source keeps the held-out room's identity so the profiles stay paired.
+    """
+    var_target = TEST_PROFILES[var_test_profile]
+    if var_target["anywhere"]:
+        return "anywhere"
+    return f"{var_outer_room}{var_target['suffix']}"
+
+
+def search_output_dir(var_variant_name, var_test_profile="real"):
+    """
+    [description]
+    : real keeps the historical output/hyperparameter_search/<variant>/search.json path; the other
+      profiles get their own tree so a synth run cannot overwrite the real run it is compared to.
+    """
+    var_root = Path("output", "hyperparameter_search")
+    return var_root / var_variant_name if var_test_profile == "real" else (
+        var_root / var_test_profile / var_variant_name)
+
+
 def _run(var_variant_name, var_variant, var_config, var_train_rooms, var_test_room,
-         var_save_dir, var_epochs, var_repeat):
+         var_save_dir, var_epochs, var_repeat, var_test_profile="real"):
+    var_target = TEST_PROFILES[var_test_profile]
+    if var_target["localizer_only"] and not var_variant.get("localizer_backbone"):
+        raise ValueError(f"--test-profile anywhere is localizer-only; {var_variant_name} uses "
+                         f"{var_variant['model']}")
+    var_scored_room = test_room_for(var_test_profile, var_test_room)
     var_prefix = var_variant["prefix"]
     var_cmd = [
         sys.executable, "scripts/run_cross_domain.py",
         "--model", var_variant["model"], "--task", var_variant["task"],
-        "--train_dataset", "wimans", "--test_dataset", "wimans",
-        "--train_envs", ",".join(var_train_rooms), "--test_envs", var_test_room,
+        "--train_dataset", "wimans", "--test_dataset", var_target["test_dataset"],
+        "--train_envs", ",".join(var_train_rooms), "--test_envs", var_scored_room,
         "--repeat", str(var_repeat), "--epochs", str(var_epochs),
         "--hp", f"{var_prefix}.lr={var_config['lr']}",
         "--hp", f"{var_prefix}.weight_decay={var_config['weight_decay']}",
         "--hp", f"{var_prefix}.batch_size={var_config['batch_size']}",
         "--hp", f"path.save_dir={var_save_dir}",
     ]
+    if var_target["enable_synth"]:
+        var_cmd.extend(["--hp", "data.synth_wimans.enabled=true"])
+    if var_target["anywhere"]:
+        var_cmd.extend(["--hp", "data.synth_wimans.anywhere=true"])
     if var_variant.get("localizer_backbone"):
         var_cmd.extend(["--backbone", var_variant["localizer_backbone"], "--features", "avg",
                         "--standardize", "window"])
@@ -96,21 +157,31 @@ def _run(var_variant_name, var_variant, var_config, var_train_rooms, var_test_ro
     print(f"Running {var_variant_name} {var_config}: {' '.join(var_cmd)}")
     subprocess.run(var_cmd, check=True)
     var_result, var_result_path = _read_result(var_save_dir)
-    var_score = _metric(var_result, var_test_room, var_variant)
+    var_score = _metric(var_result, var_scored_room, var_variant)
     return {"score": var_score, "result_path": var_result_path,
-            "train_rooms": var_train_rooms, "test_room": var_test_room}
+            "train_rooms": var_train_rooms, "test_room": var_scored_room,
+            "test_profile": var_test_profile}
 
 
-def run_search(var_variant_name, var_epochs=60, var_search_repeat=1, var_final_repeat=3):
+def run_search(var_variant_name, var_epochs=60, var_search_repeat=1, var_final_repeat=3,
+               var_test_profile="real"):
     var_variant = VARIANTS[var_variant_name]
     var_grid = configurations()
-    var_root = os.path.join("output", "hyperparameter_search", var_variant_name)
+    var_target = TEST_PROFILES[var_test_profile]
+    if var_target["localizer_only"] and not var_variant.get("localizer_backbone"):
+        raise ValueError(f"--test-profile anywhere is localizer-only; {var_variant_name} uses "
+                         f"{var_variant['model']}")
+    var_root = str(search_output_dir(var_variant_name, var_test_profile))
     os.makedirs(var_root, exist_ok=True)
     var_report = {
-        "protocol": "nested WiMANS leave-one-room-out; inner room selection only, outer room untouched",
+        "protocol": ("nested WiMANS leave-one-room-out; inner real-room selection, outer room "
+                     "untouched; final target profile " + var_test_profile),
         "variant": var_variant_name,
         "model": var_variant["model"],
         "task": var_variant["task"],
+        "selection_profile": "real",
+        "test_profile": var_test_profile,
+        "test_dataset": var_target["test_dataset"],
         "selection_metric": var_variant["metric"],
         "epochs": var_epochs,
         "search_repeat": var_search_repeat,
@@ -130,7 +201,8 @@ def run_search(var_variant_name, var_epochs=60, var_search_repeat=1, var_final_r
                 var_tag = f"outer_{var_outer_room}/inner_{var_inner_room}/config_{var_idx:02d}"
                 var_save_dir = os.path.join(var_root, var_tag)
                 var_run = _run(var_variant_name, var_variant, var_config, var_inner_train,
-                               var_inner_room, var_save_dir, var_epochs, var_search_repeat)
+                               var_inner_room, var_save_dir, var_epochs, var_search_repeat,
+                               var_test_profile="real")
                 var_scores[str(var_idx)].append(var_run["score"])
                 var_inner_results.append({**var_run, "config_index": var_idx})
             var_report["outer_folds"][var_outer_room] = {
@@ -149,11 +221,13 @@ def run_search(var_variant_name, var_epochs=60, var_search_repeat=1, var_final_r
         var_best_config = var_grid[var_best_idx]
         var_final_dir = os.path.join(var_root, f"outer_{var_outer_room}", "final")
         var_final_result = _run(var_variant_name, var_variant, var_best_config, var_outer_train,
-                                var_outer_room, var_final_dir, var_epochs, var_final_repeat)
+                                var_outer_room, var_final_dir, var_epochs, var_final_repeat,
+                                var_test_profile=var_test_profile)
         var_report["outer_folds"][var_outer_room].update({
             "selected_config": var_best_config,
             "selection_score": sum(var_scores[str(var_best_idx)]) / len(var_scores[str(var_best_idx)]),
             "final_outer_score": var_final_result["score"],
+            "final_test_room": var_final_result["test_room"],
             "final_result_path": var_final_result["result_path"],
         })
         _write_report(var_root, var_report)
@@ -194,15 +268,20 @@ def main(var_default_variant=None):
     var_parser.add_argument("--epochs", type=int, default=60)
     var_parser.add_argument("--search-repeat", type=int, default=1)
     var_parser.add_argument("--final-repeat", type=int, default=3)
+    var_parser.add_argument("--test-profile", choices=tuple(TEST_PROFILES), default="real",
+                            help="final outer target: real held-out room, its synth counterpart, "
+                                 "or the anywhere source (localizer only)")
     var_args = var_parser.parse_args()
     if var_args.list:
         for var_name, var_spec in VARIANTS.items():
             print(f"{var_name:12s} {var_spec['model']:16s} "
                   f"metric={var_spec['metric']} configs={len(configurations())}")
+        print(f"test profiles: {', '.join(TEST_PROFILES)} (anywhere is localizer-only)")
         return
     if not var_args.variant:
         var_parser.error("--variant is required unless --list is used")
-    run_search(var_args.variant, var_args.epochs, var_args.search_repeat, var_args.final_repeat)
+    run_search(var_args.variant, var_args.epochs, var_args.search_repeat, var_args.final_repeat,
+               var_args.test_profile)
 
 
 if __name__ == "__main__":

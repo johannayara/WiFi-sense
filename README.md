@@ -325,16 +325,79 @@ python scripts/test_scripts/cross_domain_matrix.py --collect
 matrix over teacher initialization (on/off), support ratios (1%, 5%, 10%, 20%), and KD weights
 (0, 0.1, 0.3, 1, 3). It defaults to the ResNet1D localizer; `--backbones that,resnet1d` includes both.
 This matrix is large, so inspect it with `--list` and run selected cells or explicitly request
-`--run-all`. The question-specific entrypoints are `q1_empty_gate.py`, `q2_empty_balance.py`,
-`q3_q4_backbones.py`, `q5_localization.py`, and `q6_count_rules.py`; Q3/Q4 intentionally share a
-paired script.
+`--run-all`. Question selection is handled by the planner itself:
+`python scripts/test_scripts/questions_plan.py --question Q1 --run-all` runs every Q1 cell, and
+`scripts/run_questions.sh` is the SLURM wrapper that calls the planner directly.
+
+### Feasibility gates
+
+Before a search or matrix, check whether the CSI carries the target signal at all.
+
+- `scripts/test_scripts/diagnose_localizer_fit.py` tests the continuous regression heads
+  (`that`, `resnet1d`): constant position, nearest-centroid baseline, trained error, and untrained
+  output spread.
+- `scripts/test_scripts/diagnose_count_fit.py` tests the scalar count heads (`resnet_count`,
+  `amar_count`): constant-mean count, best-fixed-count, nearest-per-count-centroid baselines,
+  trained MAE, untrained output spread, and a per-true-count breakdown.
+- The ResNet1D count head lives in `src/models/resnet_count.py`; run it through `run_main` with
+  `--model resnet_count --task count`. AMAR's `--task count` uses the same scalar-count protocol
+  through `AMARCountRegressor`.
+
+```bash
+python scripts/test_scripts/diagnose_localizer_fit.py \
+    --room meeting_room --backbone resnet1d --steps 400
+python scripts/test_scripts/diagnose_count_fit.py \
+    --room meeting_room --model resnet_count --steps 600
+python scripts/test_scripts/diagnose_count_fit.py \
+    --room meeting_room --model amar_count --steps 600
+```
 
 The nested WiMANS→WiMANS hyperparameter searches live in
 `scripts/test_scripts/hyperparameter_search/`. Each search tunes learning rate, weight decay, and
 batch size on inner room folds, then reports on an untouched outer room. Available variants include
-THAT/ResNet1D localizers, density and coordinate heads (including ResNet1D), density-map DEM, and
-AMAR_WO_RVQ. Each model variant has a dedicated `search_*.py` entrypoint and writes its selected
-configs and outer-fold results to `output/hyperparameter_search/<variant>/search.json`.
+THAT/ResNet1D localizers, the scalar count heads (`resnet_count`, `amar_count`), density and coordinate heads (including
+ResNet1D), density-map DEM, and AMAR_WO_RVQ.
+Each model variant has a dedicated `search_*.py` entrypoint and writes its selected configs and
+outer-fold results to `output/hyperparameter_search/<variant>/search.json`.
+
+To run several variants and rank their untouched outer-fold scores, use the orchestrator:
+
+```bash
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py --list
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py --run \
+    --variants density,density_resnet1d,coords,coords_resnet1d,resnet_count,amar_count,that,resnet1d
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py --collect
+```
+
+It skips completed variants unless `--force` is given. `--test-profile` selects the final outer
+target:
+
+| profile | target | output |
+|---|---|---|
+| `real` | held-out real WiMANS room | `output/hyperparameter_search/<variant>/search.json` |
+| `synth` | `<room>_synth`, same layout, simulated source | `output/hyperparameter_search/synth/<variant>/search.json` |
+| `anywhere` | synthetic anywhere room; localizer variants only | `output/hyperparameter_search/anywhere/<variant>/search.json` |
+| `all` | run/collect all three | `output/hyperparameter_search/cross_domain_ranking_all.{json,md}` |
+
+Inner selection always stays on the real rooms, so the real/synth/anywhere runs differ only in the
+untouched outer target. Position-error variants are ranked in metres; AMAR_WO_RVQ's set total error
+is reported separately because the two are different scales. Density variants also show count MAE
+and count accuracy from the same final run, so count quality and position quality are visible side by
+side; the ranking itself is still on position error. The report also prints a separate best-count
+block per test profile (density variants only), so count and location each have a winner without
+pretending they share a scale.
+
+For the cluster, `run_search_cross_domain.sh` submits one array task per variant:
+
+```bash
+sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+# same array, synthetic target:
+TEST_PROFILE=synth sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+# after both arrays complete:
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py --collect --test-profile all
+```
+
+Set `VARIANTS=density,density_resnet1d` and `--array=0-1` to search a subset.
 
 ### 5. H-WILD → WiMANS transfer in a shared transmitter-anchored frame
 
@@ -352,6 +415,8 @@ configs and outer-fold results to `output/hyperparameter_search/<variant>/search
 | `BCE_THAT` | Baseline | Two-stream Transformer + BCE loss | [Li et al., AAAI'21](https://ojs.aaai.org/index.php/AAAI/article/view/16103) |
 | `DEM_ABLSTM` | Baseline | Attention-based Bi-directional LSTM + Smooth L1 | [Chen et al., TMC'19](https://doi.org/10.1109/TMC.2018.2878233) |
 | `DEM_THAT` | Baseline | Two-stream Transformer + Smooth L1 | [Li et al., AAAI'21](https://ojs.aaai.org/index.php/AAAI/article/view/16103) |
+| `resnet1d` | Baseline | ResNet1D encoder over the CSI window + linear head (`scripts/run_main.py`, single-room location / activity) | [WiMANS / ResNet1D design](https://arxiv.org/abs/2402.09430) |
+| `resnet_count` | Baseline | ResNet1D encoder + scalar count-regression head (`scripts/run_main.py --task count`) | [WiMANS / ResNet1D design](https://arxiv.org/abs/2402.09430) |
 
 **Note:** BCE variants follow the WiMANS dataset formulation [[Huang et al., arXiv'24]](https://arxiv.org/abs/2402.09430) for multi-label classification. DEM variants use regression to predict activity counts directly.
 

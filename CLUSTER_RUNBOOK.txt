@@ -1,0 +1,322 @@
+# WiFi-sense cluster runbook
+#
+# Run every command from the repository root, after activating the project environment:
+#
+#     cd /path/to/WiFi-sense
+#     source .venv/bin/activate
+#     export WANDB_MODE=offline
+#     export AMAR_CSI_PREPROCESS=none
+#
+# The stage order is:
+#
+#     feasibility diagnostics -> hyperparameter search -> apply selected HP -> questions -> collect
+#
+# Nothing applies search results automatically. Questions do not read search.json.
+# Do not start a search for a model whose diagnostic failed; the search will not fix an
+# input-invariant or unlearnable model.
+#
+# The Python diagnostics below use `srun` as a generic way to get a GPU allocation. If your
+# cluster prefers an interactive allocation, run the same `.venv/bin/python ...` command inside it.
+#
+# =================================================================================================
+# 0. FREEZE THE QUESTION PLAN
+# =================================================================================================
+#
+# Run this after any change to question axes. It prints the cell count and flags blocked cells.
+# `--list` must be the source of truth for the SLURM array size.
+#
+python scripts/test_scripts/questions_plan.py --preflight
+python scripts/test_scripts/questions_plan.py --list
+python scripts/test_scripts/questions_plan.py --list | tail -3
+#
+# What it tells you:
+#   - how many question cells exist today (the current default launcher assumes 146)
+#   - the exact cell index -> command -> knob mapping
+#   - whether a requested encoder would never be built
+#
+# Do not edit the question axes after this until the run is collected.
+#
+#
+# =================================================================================================
+# 1. FEASIBILITY DIAGNOSTICS
+# =================================================================================================
+#
+# Run these per task, per room, per model. They are independent of each other and can run in
+# parallel on separate GPU allocations.
+#
+# A diagnostic tells you whether the CSI carries the target signal at all. If the trained model
+# does not beat the trivial baselines, stop; do not spend a search on it.
+#
+#
+# -------------------------------------------------------------------------------------------------
+# 1a. Localization regression heads: THAT and ResNet1D
+# -------------------------------------------------------------------------------------------------
+#
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
+  .venv/bin/python scripts/test_scripts/diagnose_localizer_fit.py \
+    --room meeting_room --backbone resnet1d --steps 400
+#
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
+  .venv/bin/python scripts/test_scripts/diagnose_localizer_fit.py \
+    --room meeting_room --backbone that --steps 400
+#
+# For the synthetic rooms, use the room name directly:
+#
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
+  .venv/bin/python scripts/test_scripts/diagnose_localizer_fit.py \
+    --room meeting_room_synth --backbone resnet1d --steps 400
+#
+# What it tells you:
+#   constant baseline  - mean training position; a model that cannot beat this learned nothing
+#   centroid baseline  - nearest per-position CSI centroid; the real signal floor
+#   trained error      - the network after the short run; compare with the two above
+#   untrained std      - ~0 means the backbone was input-invariant before training
+#   confusion table    - whether the room's positions are separable from the CSI at all
+#
+# If `trained` is not below both baselines, the CSI or the backbone is the problem, not the
+# hyperparameters.
+#
+#
+# -------------------------------------------------------------------------------------------------
+# 1b. Scalar count heads: ResNet1D and AMAR
+# -------------------------------------------------------------------------------------------------
+#
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
+  .venv/bin/python scripts/test_scripts/diagnose_count_fit.py \
+    --room meeting_room --model resnet_count --steps 600
+#
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
+  .venv/bin/python scripts/test_scripts/diagnose_count_fit.py \
+    --room meeting_room --model amar_count --steps 600
+#
+# Synthetic room:
+#
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
+  .venv/bin/python scripts/test_scripts/diagnose_count_fit.py \
+    --room meeting_room_synth --model resnet_count --steps 600
+#
+# What it tells you:
+#   constant mean      - predict the training mean count
+#   best fixed         - best single integer count on the training split
+#   centroid           - nearest per-count CSI centroid; the trivial signal baseline
+#   trained MAE        - the scalar count head after the short run
+#   per-count table    - where the count error lives (empty, single, crowded)
+#   feasible PASS/FAIL - trained beats every baseline and the head reads the input
+#
+# A FAIL here means count is not countable from this room with this head, regardless of search.
+#
+#
+# -------------------------------------------------------------------------------------------------
+# 1c. Density checkpoint, then density input-dependence diagnostic
+# -------------------------------------------------------------------------------------------------
+#
+# The density diagnostic needs a checkpoint. `--run_dir` makes that path explicit.
+# This is the one density checkpoint run. Repeat it for the other folds by changing
+# --train_envs/--test_envs and the final path component.
+#
+# Fold: train meeting_room + classroom -> test empty_room
+srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=06:00:00 \
+  .venv/bin/python scripts/run_cross_domain.py \
+    --model density_map --task location \
+    --train_envs meeting_room,classroom \
+    --test_envs empty_room \
+    --repeat 1 --epochs 70 \
+    --hp density.head=density \
+    --hp density.count_rule=layout_free \
+    --hp density.staged_count=false \
+    --hp density.eval_threshold=0.5 \
+    --hp nn.backbone=default \
+    --run_dir visualizations/density_checkpoints/meeting_room_classroom
+#
+# Checkpoint written to:
+#   visualizations/density_checkpoints/meeting_room_classroom/model.pth
+#
+# Other two leave-one-room-out folds:
+#   train empty_room,meeting_room -> test classroom
+#   train empty_room,classroom   -> test meeting_room
+#
+# Then diagnose the checkpoint:
+#
+CHECKPOINT=visualizations/density_checkpoints/meeting_room_classroom/model.pth \
+TEST_ENV=empty_room \
+PREPROCESS=none \
+sbatch scripts/test_scripts/diagnose_density_input_dependence.sh
+#
+# The wrapper only auto-discovers checkpoints under visualizations/cross_domain/<train_envs>/.
+# Because the run above uses an explicit --run_dir, pass CHECKPOINT explicitly as shown, or point
+# the wrapper at each checkpoint separately. The three-index array form assumes the default
+# auto-incrementing visualizations/cross_domain layout:
+#   sbatch --array=0-2 scripts/test_scripts/diagnose_density_input_dependence.sh
+#
+# What it tells you:
+#   - real vs shuffled vs zeroed input: if the map barely changes, the decoder ignores the CSI
+#   - empty-gate behavior: whether the source EmptyThr fires on the target room
+#   - calibrated vs Otsu thresholds: whether the room can self-calibrate its empty gate
+#
+# Near-zero shuffled/zeroed change means fix input dependence before running a density search.
+#
+#
+# =================================================================================================
+# 2. HYPERPARAMETER SEARCH
+# =================================================================================================
+#
+# Search variants:
+#   location: that, resnet1d, density, density_resnet1d, coords, coords_resnet1d,
+#             density_dem, density_dem_resnet1d, amar, amar_thatv
+#   count:    resnet_count, amar_count
+#
+# The search protocol is WiMANS -> WiMANS leave-one-room-out. It does not tune
+# H-WILD/NTU transfer, few-shot, activity, or the count rules.
+#
+# Launch only variants whose diagnostics passed.
+#
+# Default: all 12 variants, real held-out rooms, one array task per variant.
+sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+#
+# Count-only search:
+VARIANTS=resnet_count,amar_count \
+  sbatch --array=0-1 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+#
+# Location-only search example (six density/coord variants):
+VARIANTS=density,density_resnet1d,coords,coords_resnet1d,density_dem,density_dem_resnet1d \
+  sbatch --array=0-5 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+#
+# Synthetic held-out rooms (same layout, simulated source):
+TEST_PROFILE=synth \
+  sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+#
+# Synthetic anywhere source; localizer variants only:
+TEST_PROFILE=anywhere VARIANTS=that,resnet1d \
+  sbatch --array=0-1 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+#
+# Wait for the entire array, not each task. Check the queue:
+squeue -u "$USER" -o "%.18i %.12j %.8T %.10M %.6D %R"
+#
+# After the queue is empty (or all tasks are COMPLETED), collect:
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
+  --collect --test-profile real
+#
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
+  --collect --test-profile synth
+#
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
+  --collect --test-profile anywhere
+#
+# Compare all completed profiles:
+python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
+  --collect --test-profile all
+#
+# What it tells you:
+#   - per-variant mean +/- SE of the untouched outer-fold score
+#   - constant-position baseline and gain for position variants
+#   - count MAE and count accuracy for count-capable variants
+#   - best position model and best count model per profile
+#   - the selected lr, weight_decay, batch_size to apply next
+#
+# Re-running a completed variant is skipped unless --force is passed.
+# Do not run --collect while the array is still running; incomplete variants are not ranked.
+#
+#
+# =================================================================================================
+# 3. APPLY THE SELECTED HYPERPARAMETERS
+# =================================================================================================
+#
+# This is a manual gate. Search output does not modify the question planner.
+#
+# For density / count / AMAR variants, edit configs/preset.py:
+#   nn.lr
+#   nn.weight_decay
+#   nn.batch_size
+#
+# For localizer / H-WILD variants, edit:
+#   hwild.lr
+#   hwild.weight_decay
+#   hwild.batch_size
+#
+# Or pass the chosen values as --hp in the question cell commands.
+#
+# Do not start questions until this edit is saved; otherwise every question cell uses the old
+# preset defaults and you will have to rerun the lr-sensitive cells.
+#
+#
+# =================================================================================================
+# 4. QUESTIONS
+# =================================================================================================
+#
+# Re-check the plan after the HP edit if any axis changed:
+python scripts/test_scripts/questions_plan.py --list | tail -3
+#
+# Run all cells. The default array is 146 cells; resize it from --list if that changed.
+sbatch scripts/run_questions.sh
+#
+# If you changed the cell axes:
+#   sbatch --array=0-<N-1> scripts/run_questions.sh
+#
+# Q5 is the longest question. If the per-question wrapper would exceed 12 h, use the cell-level
+# launcher above rather than running all Q5 cells in one task.
+#
+# Wait for the entire question array:
+squeue -u "$USER" -o "%.18i %.12j %.8T %.10M %.6D %R"
+#
+# Then inspect what actually completed:
+python scripts/test_scripts/questions_plan.py --status
+#
+# Produce the answer tables:
+python scripts/test_scripts/questions_plan.py --collect
+#
+# What it tells you:
+#   Q1  - did the empty threshold help?
+#   Q2  - did balancing the empty class help?
+#   Q3/Q4 - did the backbones / coordinate head help?
+#   Q5  - cross-domain localization, diagnostics, H-WILD holdouts
+#   Q6  - can the model count, and is mass or peak more useful?
+#
+# The collector reads whatever finished. A missing cell is reported as missing, not silently
+# treated as a result.
+#
+#
+# =================================================================================================
+# 5. OPTIONAL POST-RUN CHECKS
+# =================================================================================================
+#
+# Rank completed cross-domain runs against the constant and dummy-prior baselines:
+python scripts/test_scripts/rank_cross_domain.py
+#
+# Count-only replay of a density checkpoint under each count rule:
+python scripts/test_scripts/reeval_density_checkpoint.py --help
+#
+# Density checkpoint gate sweep:
+python scripts/test_scripts/sweep_gate_checkpoint.py --help
+#
+#
+# =================================================================================================
+# 6. LAUNCH-NOW VS WAIT
+# =================================================================================================
+#
+# LAUNCH NOW, IN PARALLEL:
+#   - the density checkpoint run in 1c
+#   - count diagnostics for every room/model in 1b
+#   - localizer diagnostics for every room/backbone in 1a
+#   - a search variant whose own diagnostic already passed
+#
+# WAIT FOR:
+#   - density diagnostic: wait for the model.pth from 1c
+#   - density search: wait for the density diagnostic
+#   - count search: wait for the count diagnostic
+#   - location search: wait for the localizer diagnostic
+#   - --collect: wait for the entire search array
+#   - editing configs/preset.py: wait for --collect
+#   - questions: wait for the preset edit
+#   - questions --collect: wait for the entire question array
+#
+# DO NOT WAIT FOR:
+#   - individual search array tasks (wait for the array, not each index)
+#   - individual question cells (wait for the array, not each index)
+#   - Q3 before Q6 (Q6 reuses a Q3 checkpoint if present, otherwise trains one)
+#   - standalone localizer diagnostics if Q5 will run them again
+#   - real vs synth searches (separate output trees; run concurrently if GPUs allow)
+#
+# ACTIVITY:
+#   There is no activity diagnostic and no activity search variant in this pipeline.
+#   The current question planner also has no activity cells. Do not put activity in this queue
+#   unless you add a dedicated diagnostic/variant/cell.

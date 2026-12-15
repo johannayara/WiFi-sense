@@ -31,7 +31,11 @@
                     python scripts/test_scripts/questions_plan.py --list
                     python scripts/test_scripts/questions_plan.py --preflight
                     python scripts/test_scripts/questions_plan.py --run 7
+                    python scripts/test_scripts/questions_plan.py --run-all
+                    python scripts/test_scripts/questions_plan.py --question Q1 --run-all
                     python scripts/test_scripts/questions_plan.py --collect
+
+                `scripts/run_questions.sh` is the SLURM wrapper and calls this planner directly.
 """
 
 import argparse
@@ -59,11 +63,9 @@ from localization_matrix_utils import TRANSFER_PAIRS, localization_folds
 #
 ROOMS = ("empty_room", "meeting_room", "classroom")
 HWILD_ROOMS = ("Conference", "Laboratory", "Office", "Lounge")
-# the backbone axis, in the order the HEAD density_map accepts it. "cnn" is the AMAR CNN Backbone
-# (0.19M params, no channel-norm axis), kept because it is the cheapest cross-room reference.
-BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn")
-## the backbone axis shared by DensityMapNet and SetLocalizer. "cnn" is the AMAR CNN Backbone;
-## ResNet1D is included for every cross-room head comparison.
+# the backbone axis shared by DensityMapNet and SetLocalizer. "cnn" is the AMAR CNN Backbone
+# (0.19M params, no channel-norm axis), kept because it is the cheapest cross-room reference;
+# ResNet1D is included for every cross-room head comparison.
 BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn",
              "resnet1d")
 HEADS = ("density", "coords")
@@ -1023,20 +1025,21 @@ def list_cells(var_cells):
     print("kinds: " + ", ".join(f"{var_kind}={var_count}" for var_kind, var_count in sorted(var_counts.items())))
 
 
-def parse_args(var_default_question=None):
+def parse_args():
     """
     [description]
     : CLI. The axes that change cost are explicit so a smoke test and a full run use the same code.
     """
     var_parser = argparse.ArgumentParser(description=__doc__.splitlines()[1] if __doc__ else None)
-    var_group = var_parser.add_mutually_exclusive_group(required=True)
+    var_group = var_parser.add_mutually_exclusive_group()
     var_group.add_argument("--list", action="store_true")
     var_group.add_argument("--preflight", action="store_true")
     var_group.add_argument("--run", type=int, metavar="IDX")
+    var_group.add_argument("--run-all", action="store_true", help="run every selected cell in order")
     var_group.add_argument("--collect", action="store_true")
     var_group.add_argument("--status", action="store_true")
     var_parser.add_argument("--question", choices=("Q1", "Q2", "Q3/Q4", "Q5", "Q6"),
-                            default=var_default_question,
+                            default=None,
                             help="limit this operation to one question (Q3/Q4 are paired)")
     var_parser.add_argument("--repeat", default=5, type=int, help="Q2 repeats per arm (default 5)")
     var_parser.add_argument("--epochs", default=100, type=int, help="Q1/Q2 epochs (default 100)")
@@ -1047,15 +1050,21 @@ def parse_args(var_default_question=None):
     var_parser.add_argument("--lor_max_per_room", default=200, type=int)
     var_parser.add_argument("--hwild_epochs", default=60, type=int)
     var_parser.add_argument("--hwild_repeat", default=3, type=int)
-    return var_parser.parse_args()
+    var_args = var_parser.parse_args()
+    var_has_action = (var_args.list or var_args.preflight or var_args.run is not None
+                      or var_args.run_all or var_args.collect or var_args.status)
+    if not var_has_action:
+        var_parser.error("one of --list, --preflight, --run, --run-all, --collect, --status "
+                         "is required")
+    return var_args
 
 
-def main(var_default_question=None):
+def main():
     """
     [description]
     : dispatch.
     """
-    var_args = parse_args(var_default_question)
+    var_args = parse_args()
     var_cells = build_cells(var_repeat=var_args.repeat, var_epochs=var_args.epochs,
                             var_matrix_repeat=var_args.matrix_repeat,
                             var_matrix_epochs=var_args.matrix_epochs,
@@ -1087,6 +1096,14 @@ def main(var_default_question=None):
     if var_args.collect:
         collect(var_args)
         return
+    if not var_cells:
+        raise SystemExit("no cells selected" + (f" for question {var_args.question}"
+                                                if var_args.question else ""))
+    if var_args.run_all:
+        var_failed = 0
+        for var_cell in var_cells:
+            var_failed += int(run_cell(var_cell) != 0)
+        sys.exit(1 if var_failed else 0)
     if 0 <= var_args.run < len(var_cells):
         sys.exit(run_cell(var_cells[var_args.run]))
     raise SystemExit(f"--run {var_args.run} is out of range (0..{len(var_cells) - 1})")

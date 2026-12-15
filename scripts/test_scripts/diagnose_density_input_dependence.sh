@@ -86,7 +86,8 @@ if [[ -z "${CHECKPOINT}" ]]; then
     CHECKPOINT="$(ls -1d "${var_root}"/*/model.pth 2>/dev/null | sort -V | tail -1 || true)"
     if [[ -z "${CHECKPOINT}" ]]; then
         echo "No density checkpoint under ${var_root} for TRAIN_ENVS=${TRAIN_ENVS}." >&2
-        echo "Train one first (scripts/cross_domain_density_map.sh) or pass CHECKPOINT=... explicitly." >&2
+        echo "Train one first with scripts/run_cross_domain.py --model density_map (see" >&2
+        echo "questions_plan._train_density_checkpoint) or pass CHECKPOINT=... explicitly." >&2
         exit 1
     fi
 fi

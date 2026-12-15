@@ -5,7 +5,8 @@
 #SBATCH --qos normal
 #SBATCH --time 12:00:00
 #SBATCH --gres gpu:a100:1
-#SBATCH --array=0-63
+## 146 cells with the current axes; size it from `questions_plan.py --list` after any axis change
+#SBATCH --array=0-145
 #SBATCH --output=slurm_questions_%A_%a.out
 #
 ## Run the cells of scripts/test_scripts/questions_plan.py, one per array task.
@@ -29,7 +30,7 @@
 ##
 ## Environment:
 ##     VENV          path of the uv venv to activate (default .venv)
-##     EXTRA_ARGS    passed to questions_plan.py, e.g. "epochs=20" for a smoke test on every cell
+##     EXTRA_ARGS    passed to questions_plan.py, e.g. "--epochs 20" for a smoke test on every cell
 ##     EPOCHS / REPEAT / MATRIX_EPOCHS / MATRIX_REPEAT / LOR_EPOCHS / LOR_REPEAT
 ##                   override the planner's cost knobs by name
 ##
@@ -63,7 +64,12 @@ var_args=()
 [[ -n "${EXTRA_ARGS:-}" ]] && var_args+=(${EXTRA_ARGS})
 
 ## the planner prints the cell list; a mismatched --array silently skips cells otherwise
-python scripts/test_scripts/questions_plan.py --list "${var_args[@]}" > /dev/null
+var_cell_count=$(python scripts/test_scripts/questions_plan.py --list "${var_args[@]}" \
+    | awk '/^[[:space:]]*[0-9]+ / && $2 != "cells" {n++} END{print n+0}')
+if [[ -n "${SLURM_ARRAY_TASK_COUNT:-}" && "${var_cell_count}" -ne "${SLURM_ARRAY_TASK_COUNT}" ]]; then
+    echo "WARNING: --array has ${SLURM_ARRAY_TASK_COUNT} tasks but the planner lists" \
+         "${var_cell_count} cells; cells outside the array range will not run" >&2
+fi
 
 echo "Start: $(date) | array task ${SLURM_ARRAY_TASK_ID:-none} | host $(hostname)"
 python scripts/test_scripts/questions_plan.py --run "${SLURM_ARRAY_TASK_ID}" "${var_args[@]}"
