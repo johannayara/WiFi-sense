@@ -21,10 +21,34 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from configs.preset import preset  # noqa: E402
 
 ROOMS = ("empty_room", "meeting_room", "classroom")
+
+
+def _grid_values(var_name, var_default, var_cast):
+    """
+    [description]
+    : the search grid axis, overridable per launch so an extended sweep (for example batch 64) does
+      not require editing the file. Unset keeps the historical grid, which is what already-launched
+      searches must continue to use.
+    : var_name: environment variable holding a comma-separated list
+    """
+    var_raw = os.environ.get(var_name)
+    if not var_raw:
+        return var_default
+    try:
+        var_values = tuple(var_cast(var_item.strip()) for var_item in var_raw.split(",")
+                           if var_item.strip())
+    except ValueError as var_error:
+        raise SystemExit(f"{var_name}={var_raw!r} is not a comma-separated list of "
+                         f"{var_cast.__name__}") from var_error
+    if not var_values:
+        raise SystemExit(f"{var_name}={var_raw!r} is empty")
+    return var_values
+
+
 SEARCH_GRID = {
-    "lr": (0.0003, 0.0012, 0.003),
-    "weight_decay": (0.0, 0.0001),
-    "batch_size": (16, 32),
+    "lr": _grid_values("SEARCH_LRS", (0.0003, 0.0012, 0.003), float),
+    "weight_decay": _grid_values("SEARCH_WEIGHT_DECAYS", (0.0, 0.0001), float),
+    "batch_size": _grid_values("SEARCH_BATCHES", (16, 32), int),
 }
 VARIANTS = {
     "that": {"model": "localizer", "task": "localization", "localizer_backbone": "that",

@@ -72,6 +72,23 @@ sbatch scripts/density_diagnostic.sh meeting_room empty_room,classroom
 #
 # Outputs: output/diagnose/<room>/*, output/logs/density_diagnostic_*.log
 #
+# 1e. Few-shot teacher x student lr/batch diagnosis. This is the only diagnostic that sweeps the
+#     teacher: hwild.teacher_lr / hwild.teacher_batch_size, not the student keys.
+sbatch scripts/diagnose_lr_batch.sh --protocol few_shot \
+    --lrs 1e-3 --batches 32 \
+    --teacher_lrs "3e-4 1e-3 3e-3" --teacher_batches "16 32" \
+    --train_rooms "meeting_room, empty_room, anywhere" \
+    --test_rooms "classroom, meeting_room_synth, empty_room_synth, classroom_synth" \
+    --support_rooms classroom
+#
+# Outputs:
+#   output/diagnose/few_shot_<timestamp>.txt and .csv
+#   output/logs/diagnose_lr_batch_<timestamp>.log
+#
+# What it tells you: mean student MDE per (student lr, student batch, teacher lr, teacher batch),
+# the support constant and the teacher reference, and whether the winning teacher clears noise.
+# Keep student lr/batch fixed when the question is "does the teacher move the student?".
+#
 #
 # =================================================================================================
 # 2. HYPERPARAMETER SEARCH
@@ -82,7 +99,7 @@ sbatch scripts/density_diagnostic.sh meeting_room empty_room,classroom
 # Logs:    output/logs/hp_search_cd_<variant>_<profile>_<timestamp>.log
 #
 # 12 variants:
-sbatch --array=0-11 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+  sbatch --array=0-11 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 #
 # Count-only:
 VARIANTS=resnet_count,amar_count \

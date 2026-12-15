@@ -32,6 +32,13 @@
                         --train_rooms "meeting_room, empty_room, anywhere" \
                         --test_rooms "classroom, meeting_room_synth, empty_room_synth, classroom_synth" \
                         --support_rooms classroom
+                    # sweep the teacher as well as the student
+                    python scripts/diagnose_lr_batch.py --protocol few_shot \
+                        --lrs 1e-3 --batches 32 \
+                        --teacher_lrs "3e-4 1e-3 3e-3" --teacher_batches "16 32" \
+                        --train_rooms "meeting_room, empty_room, anywhere" \
+                        --test_rooms "classroom, meeting_room_synth, empty_room_synth, classroom_synth" \
+                        --support_rooms classroom
 """
 
 import argparse
@@ -90,6 +97,17 @@ def parse_args():
                           help="the current lr, for the 'did the sweep help?' comparison")
     var_args.add_argument("--baseline_batch", default="32", type=int,
                           help="the current batch size, for the 'did the sweep help?' comparison")
+    var_args.add_argument("--teacher_lrs", default="1e-3", type=str,
+                          help="few_shot: space-separated teacher learning rates; the teacher is "
+                               "otherwise pinned at the preset default")
+    var_args.add_argument("--teacher_batches", default="32", type=str,
+                          help="few_shot: space-separated teacher batch sizes; the teacher is "
+                               "otherwise pinned at the preset default")
+    var_args.add_argument("--baseline_teacher_lr", default="1e-3", type=str,
+                          help="few_shot: current teacher lr, for the 'did the sweep help?' comparison")
+    var_args.add_argument("--baseline_teacher_batch", default=32, type=int,
+                          help="few_shot: current teacher batch size, for the 'did the sweep help?' "
+                               "comparison")
     var_args.add_argument("--out", default=None, type=str,
                           help="diagnosis file (default output/diagnose/<protocol>_<timestamp>.txt; a "
                                "matching .csv is written beside it)")
@@ -212,7 +230,7 @@ def run_cross_domain_cell(var_lr, var_bs, var_args, var_hp):
     return _summarize(var_lr, var_bs, var_per_room, "error", "const")
 
 
-def run_few_shot_cell(var_lr, var_bs, var_args, var_hp):
+def run_few_shot_cell(var_lr, var_bs, var_args, var_hp, var_teacher_lr, var_teacher_bs):
     """
     [description]
     : few_shot protocol: teacher on --train_rooms, student on --support_rooms, scored on --test_rooms;
@@ -226,7 +244,9 @@ def run_few_shot_cell(var_lr, var_bs, var_args, var_hp):
                "--student_epochs", str(var_args.student_epochs),
                "--few_shot_ratio", str(var_args.few_shot_ratio),
                "--kd_weight", str(var_args.kd_weight),
-               "--hp", f"hwild.lr={var_lr}", "--hp", f"hwild.batch_size={var_bs}"]
+               "--hp", f"hwild.lr={var_lr}", "--hp", f"hwild.batch_size={var_bs}",
+               "--hp", f"hwild.teacher_lr={var_teacher_lr}",
+               "--hp", f"hwild.teacher_batch_size={var_teacher_bs}"]
     for var_item in var_hp:
         var_cmd += ["--hp", var_item]
     var_out, _var_rc = run_process(var_cmd)
@@ -246,10 +266,12 @@ def run_few_shot_cell(var_lr, var_bs, var_args, var_hp):
             "teacher": float(var_teacher.group(1)) if var_teacher else None}
     if not var_per_room:
         return None
-    return _summarize(var_lr, var_bs, var_per_room, "error", "const_support", "teacher")
+    return _summarize(var_lr, var_bs, var_per_room, "error", "const_support", "teacher",
+                      var_teacher_lr, var_teacher_bs)
 
 
-def _summarize(var_lr, var_bs, var_per_room, var_key, var_const_key, var_teacher_key=None):
+def _summarize(var_lr, var_bs, var_per_room, var_key, var_const_key, var_teacher_key=None,
+               var_teacher_lr=None, var_teacher_batch=None):
     """
     [description]
     : the mean metric over the scored rooms plus a per-room record, for a real-protocol cell.
@@ -268,6 +290,8 @@ def _summarize(var_lr, var_bs, var_per_room, var_key, var_const_key, var_teacher
               if len(var_ses) == len(var_per_room) else None)
     return {
         "lr": str(var_lr), "batch": int(var_bs), "per_room": var_per_room,
+        "teacher_lr": None if var_teacher_lr is None else str(var_teacher_lr),
+        "teacher_batch": (None if var_teacher_batch is None else int(var_teacher_batch)),
         "mean_error": sum(var_errors) / len(var_errors),
         "se_error": var_se,
         "mean_const": (sum(var_consts) / len(var_consts)) if var_consts else None,
@@ -299,15 +323,22 @@ def format_real_table(var_rows, var_has_teacher):
     """
     var_rooms = sorted({var_room for var_r in var_rows for var_room in var_r["per_room"]})
     var_title = "student" if var_has_teacher else "MDE"
-    var_head = f"{'lr':>7} {'batch':>6} {var_title:>9} {'±se':>6} {'const':>9}"
+    var_head = f"{'lr':>7} {'batch':>6}"
+    if var_has_teacher:
+        var_head += f" {'t_lr':>7} {'t_bs':>5}"
+    var_head += f" {var_title:>9} {'±se':>6} {'const':>9}"
     if var_has_teacher:
         var_head += f" {'teacher':>9}"
     var_head += "  " + " ".join(f"{var_room[:10]:>10}" for var_room in var_rooms)
     var_lines = [var_head]
     for var_r in var_rows:
-        var_line = (f"{var_r['lr']:>7} {var_r['batch']:>6} {var_r['mean_error']:>9.3f} "
-                    f"{_fmt(var_r.get('se_error'), '.3f'):>6} "
-                    f"{_fmt(var_r['mean_const'], '.3f'):>9}")
+        var_line = f"{var_r['lr']:>7} {var_r['batch']:>6}"
+        if var_has_teacher:
+            var_line += (f" {str(var_r.get('teacher_lr', '-')):>7} "
+                         f"{str(var_r.get('teacher_batch', '-')):>5}")
+        var_line += (f" {var_r['mean_error']:>9.3f} "
+                     f"{_fmt(var_r.get('se_error'), '.3f'):>6} "
+                     f"{_fmt(var_r['mean_const'], '.3f'):>9}")
         if var_has_teacher:
             var_line += f" {_fmt(var_r['mean_teacher'], '.3f'):>9}"
         var_line += "  " + " ".join(
@@ -315,6 +346,29 @@ def format_real_table(var_rows, var_has_teacher):
             else f"{'-':>10}" for var_room in var_rooms)
         var_lines.append(var_line)
     return "\n".join(var_lines)
+
+
+def _same_lr(var_left, var_right):
+    """
+    [description]
+    : compare two learning-rate strings numerically, so 1e-3 and 0.001 are the same baseline.
+    """
+    try:
+        return float(var_left) == float(var_right)
+    except (TypeError, ValueError):
+        return False
+
+
+def _row_config(var_r, var_has_teacher):
+    """
+    [description]
+    : one row's full config, including the teacher when the sweep varies it.
+    """
+    var_text = f"lr={var_r['lr']} batch={var_r['batch']}"
+    if var_has_teacher and var_r.get("teacher_lr") is not None:
+        var_text += (f" teacher_lr={var_r['teacher_lr']} "
+                     f"teacher_batch={var_r['teacher_batch']}")
+    return var_text
 
 
 def _fmt(var_value, var_spec):
@@ -359,7 +413,8 @@ def room_diagnosis(var_rows, var_baseline_lr, var_baseline_batch):
     return "\n".join(var_lines)
 
 
-def real_diagnosis(var_rows, var_baseline_lr, var_baseline_batch, var_has_teacher):
+def real_diagnosis(var_rows, var_baseline_lr, var_baseline_batch, var_has_teacher,
+                   var_baseline_teacher_lr=None, var_baseline_teacher_batch=None):
     """
     [description]
     : the real-protocol verdict: the winning config, whether its lead is larger than the cell noise,
@@ -371,8 +426,11 @@ def real_diagnosis(var_rows, var_baseline_lr, var_baseline_batch, var_has_teache
     var_best_row = min(var_rows, key=lambda var_r: var_r["mean_error"])
     var_base_row = next((var_r for var_r in var_rows
                          if var_r["lr"] == str(var_baseline_lr)
-                         and var_r["batch"] == var_baseline_batch), None)
-    var_lines = [(f"  best config: lr={var_best_row['lr']} batch={var_best_row['batch']} -> "
+                         and var_r["batch"] == var_baseline_batch
+                         and (not var_has_teacher
+                              or (_same_lr(var_r.get("teacher_lr"), var_baseline_teacher_lr)
+                                  and var_r.get("teacher_batch") == var_baseline_teacher_batch))), None)
+    var_lines = [(f"  best config: {_row_config(var_best_row, var_has_teacher)} -> "
                  f"mean MDE {var_best_row['mean_error']:.3f} m")]
     if var_best_row.get("se_error") is not None:
         var_lines.append(f"  cell SE ±{var_best_row['se_error']:.3f} m over "
@@ -389,14 +447,14 @@ def real_diagnosis(var_rows, var_baseline_lr, var_baseline_batch, var_has_teache
             var_sigma = math.sqrt(2.0) * var_best_row["se_error"]
             var_verdict = ("a finding" if var_gap > 2.0 * var_sigma else
                            "below noise" if var_gap > var_sigma else "well inside noise")
-            var_lines.append(f"  gap to runner-up (lr={var_runner_up['lr']} batch={var_runner_up['batch']}) "
+            var_lines.append(f"  gap to runner-up ({_row_config(var_runner_up, var_has_teacher)}) "
                              f"{var_gap:+.3f} m = {var_gap / var_sigma:.2f} sigma -> {var_verdict}")
         else:
-            var_lines.append(f"  gap to runner-up (lr={var_runner_up['lr']} "
-                             f"batch={var_runner_up['batch']}) {var_gap:+.3f} m (no SE in the report)")
+            var_lines.append(f"  gap to runner-up ({_row_config(var_runner_up, var_has_teacher)}) "
+                             f"{var_gap:+.3f} m (no SE in the report)")
     if var_base_row is not None:
         var_gain = var_base_row["mean_error"] - var_best_row["mean_error"]
-        var_lines.append(f"  current lr={var_baseline_lr} batch={var_baseline_batch} -> "
+        var_lines.append(f"  current {_row_config(var_base_row, var_has_teacher)} -> "
                          f"mean MDE {var_base_row['mean_error']:.3f} m "
                          f"(sweep {'improves' if var_gain > 0 else 'does not improve'}: "
                          f"{var_gain:+.3f} m)")
@@ -420,6 +478,8 @@ def main():
     var_args = parse_args()
     var_lrs = var_args.lrs.split()
     var_batches = [int(var_b) for var_b in var_args.batches.split()]
+    var_teacher_lrs = var_args.teacher_lrs.split()
+    var_teacher_batches = [int(var_b) for var_b in var_args.teacher_batches.split()]
     var_hp = list(var_args.hp or [])
     if not var_args.no_synth and var_args.protocol in ("cross_domain", "few_shot"):
         var_hp.append("data.synth_wimans.enabled=true")
@@ -432,6 +492,9 @@ def main():
                   "backbone {} | lr swept: {} | batch swept: {}".format(var_args.backbone, ", ".join(var_lrs),
                      ", ".join(str(var_b) for var_b in var_batches)),
                   "=" * 78]
+    if var_args.protocol == "few_shot":
+        var_header.insert(-1, "teacher lr swept: {} | teacher batch swept: {}".format(
+            ", ".join(var_teacher_lrs), ", ".join(str(var_b) for var_b in var_teacher_batches)))
     var_all_rows = []
     if var_args.protocol == "diag":
         var_rows_by_room = {var_room: [] for var_room in var_args.rooms.split()}
@@ -466,18 +529,33 @@ def main():
                         "ema", "acc_centroid", "acc_model")
     else:
         var_is_few_shot = var_args.protocol == "few_shot"
-        var_runner = run_few_shot_cell if var_is_few_shot else run_cross_domain_cell
+        if var_is_few_shot and (not var_teacher_lrs or not var_teacher_batches):
+            raise SystemExit("--teacher_lrs and --teacher_batches must both list at least one value")
         for var_lr in var_lrs:
             for var_bs in var_batches:
-                print("[%s] lr=%s batch=%s ..." % (var_args.protocol, var_lr, var_bs), flush=True)
-                var_row = var_runner(var_lr, var_bs, var_args, var_hp)
-                if var_row is None:
-                    print("[%s] lr=%s batch=%s FAILED" % (var_args.protocol, var_lr, var_bs))
-                    continue
-                print("[%s] lr=%s batch=%s -> mean MDE %.3f m (const %s, teacher %s)"
-                      % (var_args.protocol, var_lr, var_bs, var_row["mean_error"],
-                         _fmt(var_row["mean_const"], ".3f"), _fmt(var_row["mean_teacher"], ".3f")))
-                var_all_rows.append(var_row)
+                var_teacher_grid = ([(var_teacher_lr, var_teacher_bs)
+                                     for var_teacher_lr in var_teacher_lrs
+                                     for var_teacher_bs in var_teacher_batches]
+                                    if var_is_few_shot else [(None, None)])
+                for var_teacher_lr, var_teacher_bs in var_teacher_grid:
+                    var_label = f"lr={var_lr} batch={var_bs}"
+                    if var_is_few_shot:
+                        var_label += (f" teacher_lr={var_teacher_lr} "
+                                      f"teacher_batch={var_teacher_bs}")
+                    print("[%s] %s ..." % (var_args.protocol, var_label), flush=True)
+                    if var_is_few_shot:
+                        var_row = run_few_shot_cell(var_lr, var_bs, var_args, var_hp,
+                                                    var_teacher_lr, var_teacher_bs)
+                    else:
+                        var_row = run_cross_domain_cell(var_lr, var_bs, var_args, var_hp)
+                    if var_row is None:
+                        print("[%s] %s FAILED" % (var_args.protocol, var_label))
+                        continue
+                    print("[%s] %s -> mean MDE %.3f m (const %s, teacher %s)"
+                          % (var_args.protocol, var_label, var_row["mean_error"],
+                             _fmt(var_row["mean_const"], ".3f"),
+                             _fmt(var_row["mean_teacher"], ".3f")))
+                    var_all_rows.append(var_row)
         var_metric_label = ("mean student MDE" if var_is_few_shot else "mean MDE")
         var_lines = var_header + [
             "", f"How to read it: {var_metric_label} is the metric the protocol reports, averaged over the scored",
@@ -486,16 +564,19 @@ def main():
             "'const' is Constant(support) for the few-shot protocol (the support labels are legitimately",
             "available) and the mean training position for cross_domain; 'teacher' is the few-shot run's",
             "same-protocol non-few-shot reference. A cross-room number below 'const' is the only",
-            "evidence of transfer. NOTE the teacher is pinned by hwild.teacher_lr / teacher_batch_size,",
-            "so a cell changes the student only.",
+            "evidence of transfer. In few_shot, 't_lr'/'t_bs' show the teacher config: when those",
+            "columns vary, each cell retrains that teacher; when fixed, a cell changes the student only.",
         ]
         if var_all_rows:
             var_lines += ["", format_real_table(var_all_rows, var_is_few_shot)]
-            var_lines.append(real_diagnosis(var_all_rows, var_args.baseline_lr,
-                                            var_args.baseline_batch, var_is_few_shot))
+            var_lines.append(real_diagnosis(
+                var_all_rows, var_args.baseline_lr, var_args.baseline_batch, var_is_few_shot,
+                var_args.baseline_teacher_lr if var_is_few_shot else None,
+                var_args.baseline_teacher_batch if var_is_few_shot else None))
         else:
             var_lines.append("  no successful cell")
-        var_csv_keys = ("lr", "batch", "room", "error", "se", "const_support", "teacher")
+        var_csv_keys = ("lr", "batch", "teacher_lr", "teacher_batch", "room", "error", "se",
+                        "const_support", "teacher")
     var_text = "\n".join(var_lines) + "\n"
     with open(var_out, "w") as var_file:
         var_file.write(var_text)
@@ -513,7 +594,10 @@ def main():
             for var_row in var_all_rows:
                 for var_room, var_record in sorted(var_row["per_room"].items()):
                     var_file.write(",".join((
-                        var_row["lr"], str(var_row["batch"]), var_room,
+                        var_row["lr"], str(var_row["batch"]),
+                        "" if var_row.get("teacher_lr") is None else str(var_row["teacher_lr"]),
+                        "" if var_row.get("teacher_batch") is None else str(var_row["teacher_batch"]),
+                        var_room,
                         _fmt(var_record.get("error"), ".4f"),
                         _fmt(var_record.get("se"), ".4f"),
                         _fmt(var_record.get("const_support", var_record.get("const")), ".4f"),

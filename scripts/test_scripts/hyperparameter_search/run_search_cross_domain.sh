@@ -7,8 +7,10 @@
 #SBATCH --gres gpu:a100:1
 # 12 variants in the default VARIANTS list; size this to the list you actually submit.
 #SBATCH --array=0-11
-#SBATCH --output=/dev/null
-#SBATCH --error=/dev/null
+# Slurm-level logs. These capture errors written by slurmstepd (notably OOM kills) that the
+# in-process tee cannot see. output/logs must exist when sbatch runs.
+#SBATCH --output=output/logs/slurm_hp_search_cd_%A_%a.out
+#SBATCH --error=output/logs/slurm_hp_search_cd_%A_%a.err
 #
 ## One array task per model variant. Each task runs the nested WiMANS leave-one-room-out search for
 ## that variant (12 configs x 3 outer folds x 2 inner folds + 3 final runs) and writes
@@ -26,9 +28,26 @@
 ## To run a subset, override VARIANTS with the same comma-separated names and size --array to match:
 ##     VARIANTS=density,density_resnet1d sbatch --array=0-1 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 ##
+## The default grid is 18 configs (lr 3e-4,1.2e-3,3e-3 x weight_decay 0,1e-4 x batch 16,32).
+## Override an axis per launch without editing search.py:
+##     SEARCH_BATCHES=16,32,64 sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+##     SEARCH_LRS=3e-4,1e-3,1.2e-3,3e-3 SEARCH_BATCHES=16,32,64 SEARCH_WEIGHT_DECAYS=0,1e-4 \
+##         sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+## Unset variables keep the historical grid, so jobs submitted before an override stay comparable.
+##
 set -euo pipefail
 
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
+
+## Start the task log before the venv and array checks: a missing venv or a bad
+## SLURM_ARRAY_TASK_ID otherwise exits before the redirect and leaves no log at all (Slurm
+## output is /dev/null). The filename is per task, not per variant, because the variant is not
+## known until the array index has been validated.
+mkdir -p output/logs
+log="output/logs/hp_search_cd_task${SLURM_ARRAY_JOB_ID:-local}_${SLURM_ARRAY_TASK_ID:-local}_${TEST_PROFILE:-real}_$(date +%Y%m%d_%H%M%S).log"
+exec > >(tee -a "${log}") 2>&1
+echo "Log: ${log}"
+
 if [[ -f "${VENV:-.venv}/bin/activate" ]]; then
     source "${VENV:-.venv}/bin/activate"
 else
@@ -39,7 +58,6 @@ fi
 export WANDB_MODE=offline
 export PYTHONUNBUFFERED=1
 export AMAR_CSI_PREPROCESS="${AMAR_CSI_PREPROCESS:-none}"
-mkdir -p output/logs
 
 IFS=',' read -r -a variants <<< "${VARIANTS:-that,resnet1d,resnet_count,density,density_resnet1d,coords,coords_resnet1d,density_dem,density_dem_resnet1d,amar,amar_thatv,amar_count}"
 if [[ -z "${SLURM_ARRAY_TASK_ID:-}" ]]; then
@@ -52,11 +70,6 @@ if (( SLURM_ARRAY_TASK_ID < 0 || SLURM_ARRAY_TASK_ID >= ${#variants[@]} )); then
     exit 1
 fi
 variant=${variants[$SLURM_ARRAY_TASK_ID]}
-
-mkdir -p output/logs
-log="output/logs/hp_search_cd_${variant}_${TEST_PROFILE:-real}_$(date +%Y%m%d_%H%M%S).log"
-exec > >(tee -a "${log}") 2>&1
-echo "Log: ${log}"
 
 echo "Start: $(date) | array task ${SLURM_ARRAY_TASK_ID} | variant ${variant} | profile ${TEST_PROFILE:-real} | host $(hostname)"
 python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
