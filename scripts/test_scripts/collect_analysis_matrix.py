@@ -71,16 +71,19 @@ def cell_tags(var_dir, var_root):
     """
     [description]
     : the tags encoded in a cell path by scripts/analysis_matrix.sh:
-      <family>/pp-<preprocess>/<target>[/anywhere-<with|without>][/bal-<bool>][/gate-<bool>]
+      <family>/pp-<preprocess>/<target>[/bb-<backbone>][/anywhere-<with|without>]
+      [/bal-<bool>][/gate-<bool>]
     : return: dict or None when the path is not a cell
     """
     var_rel = os.path.relpath(var_dir, var_root).split(os.sep)
     if len(var_rel) < 3 or not var_rel[1].startswith("pp-"):
         return None
     var_tags = {"family": var_rel[0], "preprocess": var_rel[1][len("pp-"):], "target": var_rel[2],
-                "anywhere": None, "balance": None, "gate": None}
+                "backbone": None, "anywhere": None, "balance": None, "gate": None}
     for var_part in var_rel[3:]:
-        if var_part.startswith("anywhere-"):
+        if var_part.startswith("bb-"):
+            var_tags["backbone"] = var_part[len("bb-"):]
+        elif var_part.startswith("anywhere-"):
             var_tags["anywhere"] = var_part[len("anywhere-"):]
         elif var_part.startswith("bal-"):
             var_tags["balance"] = var_part[len("bal-"):]
@@ -235,13 +238,15 @@ def format_loc(var_records):
     if var_inroom:
         var_lines.append("In-room ceiling (train/valid frame split, no transfer). "
                          "seeds give the spread; the gap to constant is the headroom actually used.")
-        var_lines.append(f"{'room':13s} {'preprocess':11s} {'MDE':>8s} {'spread':>7s} {'n':>3s} "
-                         f"{'constant':>9s} {'centroid':>9s} {'vs const':>9s}")
-        var_lines.append("-" * 82)
-        for var_r in sorted(var_inroom, key=lambda var_r: (var_r["room"], var_r["preprocess"])):
+        var_lines.append(f"{'room':13s} {'backbone':9s} {'preprocess':11s} {'MDE':>8s} {'spread':>7s} "
+                         f"{'n':>3s} {'constant':>9s} {'centroid':>9s} {'vs const':>9s}")
+        var_lines.append("-" * 93)
+        for var_r in sorted(var_inroom, key=lambda var_r: (var_r["room"], str(var_r.get("backbone")),
+                                                           var_r["preprocess"])):
             var_ratio = (var_r["error"] / var_r["const"]
                          if var_r.get("error") and var_r.get("const") else None)
-            var_lines.append(f"{var_r['room']:13s} {var_r['preprocess']:11s} "
+            var_lines.append(f"{var_r['room']:13s} {str(var_r.get('backbone') or '-'):9s} "
+                             f"{var_r['preprocess']:11s} "
                              f"{_cell(var_r['error'])} {_cell(var_r.get('spread'), '.3f', 7)} "
                              f"{_cell(var_r.get('n'), 'd', 3)} {_cell(var_r.get('const'))} "
                              f"{_cell(var_r.get('centroid'))} "
@@ -252,14 +257,17 @@ def format_loc(var_records):
     if var_fold:
         var_lines.append("Cross-room fold (held-out room; other real rooms train it). "
                          "'anywhere' adds the simulated anywhere source to TRAINING only.")
-        var_lines.append(f"{'held-out':13s} {'preprocess':11s} {'anywhere':9s} {'MDE':>8s} {'se':>6s} "
-                         f"{'constant':>9s} {'vs const':>9s} {'occ':>6s} {'constOcc':>8s}")
-        var_lines.append("-" * 96)
-        for var_r in sorted(var_fold, key=lambda var_r: (var_r["room"], var_r["preprocess"],
+        var_lines.append(f"{'held-out':13s} {'backbone':9s} {'preprocess':11s} {'anywhere':9s} "
+                         f"{'MDE':>8s} {'se':>6s} {'constant':>9s} {'vs const':>9s} {'occ':>6s} "
+                         f"{'constOcc':>8s}")
+        var_lines.append("-" * 107)
+        for var_r in sorted(var_fold, key=lambda var_r: (var_r["room"], str(var_r.get("backbone")),
+                                                         var_r["preprocess"],
                                                          str(var_r["anywhere"]))):
             var_ratio = (var_r["error"] / var_r["const"]
                          if var_r.get("error") and var_r.get("const") else None)
-            var_lines.append(f"{var_r['room']:13s} {var_r['preprocess']:11s} "
+            var_lines.append(f"{var_r['room']:13s} {str(var_r.get('backbone') or '-'):9s} "
+                             f"{var_r['preprocess']:11s} "
                              f"{var_r['anywhere']!s:9s} {_cell(var_r['error'])} "
                              f"{_cell(var_r.get('se'), '.3f', 6)} {_cell(var_r.get('const'))} "
                              f"{_cell(var_ratio, '.2f')} {_cell(var_r.get('occ'), '.3f', 6)} "
@@ -320,7 +328,7 @@ def main():
     print("\n".join(var_lines))
     if var_args.csv:
         var_keys = ("family", "preprocess", "target", "anywhere", "balance", "gate", "room",
-                    "error", "se", "const", "centroid", "occ", "const_occ",
+                    "backbone", "error", "se", "const", "centroid", "occ", "const_occ",
                     "exact", "balanced", "mae", "occ_f1", "acc0", "acc1", "empty_thr")
         os.makedirs(os.path.dirname(os.path.abspath(var_args.csv)), exist_ok=True)
         with open(var_args.csv, "w") as var_file:

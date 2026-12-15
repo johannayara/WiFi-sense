@@ -123,6 +123,8 @@ bash scripts/collect_search.sh all
 #   hwild.lr / hwild.weight_decay / hwild.batch_size        localizer, H-WILD
 #
 # Search output does not do this automatically. Do not submit questions before saving.
+# scripts/analysis_matrix.sh is gated on the same edit: it does not read search.json, so run it
+# only after these values are saved or it will benchmark the untuned preset defaults.
 #
 #
 # =================================================================================================
