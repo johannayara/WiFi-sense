@@ -44,6 +44,7 @@ import torch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from configs.preset import preset
+from src.data.csi_preprocess import fit_room_stats, preprocess_csi, resolve_preprocess_config
 from src.data.unified_rooms import load_wimans_room, wimans_room_names
 from src.models.AMAR_WO_RVQ import AMARCountRegressor
 from src.models.resnet_count import ResNet1DCountRegressor
@@ -110,13 +111,14 @@ def load_count_room(var_args):
     [description]
     : load one room as (X, integer count). Unlike the localizer loader this keeps every frame,
       including empty rooms and multi-user frames, because count is defined for all of them.
-    : return: (X (N, length, features) float32, count (N,) int64)
+    : return: (X raw (N, length, features) float32, count (N,) int64, lengths (N,) int64)
     """
-    var_x, _, var_mask = load_wimans_room(
+    var_x, _, var_mask, var_lengths = load_wimans_room(
         var_args.room, var_max_samples=var_args.max_samples,
-        var_length=preset["hwild"]["window"], var_antennas=var_args.features)
+        var_length=preset["hwild"]["window"], var_antennas=var_args.features,
+        var_skip_preprocess=True, var_return_lengths=True)
     var_count = np.rint(np.asarray(var_mask, dtype=np.float64).sum(axis=1)).astype(np.int64)
-    return var_x, var_count
+    return var_x, var_count, var_lengths
 
 
 def fixed_baselines(var_train_count):
@@ -210,7 +212,7 @@ def run():
     if var_args.room not in wimans_room_names():
         raise ValueError(f"unknown room {var_args.room!r}; expected one of {wimans_room_names()}")
 
-    var_x, var_count = load_count_room(var_args)
+    var_x, var_count, var_lengths = load_count_room(var_args)
     var_num_classes = max(6, int(var_count.max()) + 1)
     print(f"{var_args.room}: X {tuple(var_x.shape)} | "
           f"counts {int(var_count.min())}..{int(var_count.max())} | "
@@ -219,6 +221,13 @@ def run():
     var_order = np.random.RandomState(var_args.seed).permutation(len(var_x))
     var_nvalid = max(1, int(round(var_args.valid_frac * len(var_x))))
     var_valid, var_train = np.sort(var_order[:var_nvalid]), np.sort(var_order[var_nvalid:])
+
+    # Preprocess only after the split. per_room_zscore fits its statistic on the training rows and
+    # applies that statistic to every split; fitting on the whole room would leak validation rows.
+    var_room_stats = None
+    if resolve_preprocess_config()["per_room_zscore"]:
+        var_room_stats = fit_room_stats(var_x[var_train], var_lengths[var_train])
+    var_x = preprocess_csi(var_x, var_lengths, var_room_stats=var_room_stats)
 
     var_mean_count, var_best_fixed = fixed_baselines(var_count[var_train])
     var_mean_mae = float(np.abs(var_count[var_valid] - var_mean_count).mean())

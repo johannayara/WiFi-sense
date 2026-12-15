@@ -131,6 +131,12 @@ def parse_args():
                           help="'full' (default) keeps the whole (time, 3 TX, 3 RX, 30) CSI grid as 270 "
                                "features; 'avg' averages one antenna axis to 90, matching the H-WILD "
                                "layout the cross-dataset (H-WILD -> WiMANS) runs need")
+    var_args.add_argument("--csi_type", default=None, choices=("amplitude", "phase"),
+                          help="CSI representation: amplitude (default) or phase. Equivalent to "
+                               "--hp data.csi_type=...; phase reads the mirrored phase directory")
+    var_args.add_argument("--phase_sanitize", default=None, choices=("linear", "none"),
+                          help="phase unwrap/sanitize mode; only consulted when --csi_type phase. "
+                               "Equivalent to --hp data.phase.sanitize=...")
     var_args.add_argument("--no_compile", action="store_true", help="disable torch.compile of the feature extractors")
     var_args.add_argument("--train_rooms", default=None, type=str,
                           help="comma-separated teacher rooms in --train_dataset")
@@ -464,7 +470,12 @@ def run():
             var_args.teacher_epochs = var_args.epochs
         if var_args.student_epochs is None:
             var_args.student_epochs = var_args.epochs
-    var_hp_applied = apply_hp_overrides(var_args.hp)
+    var_hp_overrides = list(var_args.hp or [])
+    if var_args.csi_type is not None:
+        var_hp_overrides.append(f"data.csi_type={var_args.csi_type}")
+    if var_args.phase_sanitize is not None:
+        var_hp_overrides.append(f"data.phase.sanitize={var_args.phase_sanitize}")
+    var_hp_applied = apply_hp_overrides(var_hp_overrides)
     var_model_family = var_args.model if var_args.model in MODEL_FAMILIES else "room_localizer"
     var_model = var_args.model or f"room_localizer-{var_args.backbone}"
     var_task = resolve_task(var_model_family, var_args.task)

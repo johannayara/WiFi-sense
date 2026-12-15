@@ -855,7 +855,7 @@ def visualize_location_position_scatter(var_true_pos, var_pred_pos, var_room, va
             continue
         # duplicates are dropped rather than drawn on top of each other
         var_pos = np.unique(np.asarray(var_pos, dtype=float).reshape(-1, 2), axis=0)
-        var_series.append((var_pos, var_color, var_label, "X", 16, 0.7))
+        var_series.append((var_pos, var_color, var_label, "X", 18, 0.7))
     os.makedirs(str(var_save_dir), exist_ok=True)
     var_fig, var_ax = plt.subplots(figsize=(7.4, 6))
     for var_pos, var_color, var_label, var_marker, var_size, var_alpha in var_series:

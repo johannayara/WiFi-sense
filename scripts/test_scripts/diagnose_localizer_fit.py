@@ -44,6 +44,7 @@ import torch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from configs.preset import preset
+from src.data.csi_preprocess import fit_room_stats, preprocess_csi, resolve_preprocess_config
 from src.data.unified_rooms import load_wimans_room_targets, wimans_room_names
 from src.train import get_cosine_schedule_with_warmup
 from src.models.room_localization import localizer_class
@@ -216,9 +217,10 @@ def run():
     if var_args.room not in wimans_room_names():
         raise ValueError(f"unknown room {var_args.room!r}; expected one of {wimans_room_names()}")
 
-    var_x, var_y = load_wimans_room_targets(var_args.room, var_max_samples=var_args.max_samples,
-                                            var_length=preset["hwild"]["window"],
-                                            var_antennas=var_args.features)
+    var_x, var_y, var_lengths = load_wimans_room_targets(
+        var_args.room, var_max_samples=var_args.max_samples,
+        var_length=preset["hwild"]["window"], var_antennas=var_args.features,
+        var_skip_preprocess=True, var_return_lengths=True)
     print(f"{var_args.room}: X {tuple(var_x.shape)} | "
           f"{len(np.unique(np.round(var_y, 3), axis=0))} distinct positions | "
           f"span {np.ptp(var_y[:, 0]):.2f} x {np.ptp(var_y[:, 1]):.2f} m")
@@ -226,6 +228,13 @@ def run():
     var_order = np.random.RandomState(var_args.seed).permutation(len(var_x))
     var_nvalid = max(1, int(round(var_args.valid_frac * len(var_x))))
     var_valid, var_train = np.sort(var_order[:var_nvalid]), np.sort(var_order[var_nvalid:])
+
+    # Preprocess only after the split. per_room_zscore fits its statistic on the training rows and
+    # applies that statistic to every split; fitting on the whole room would leak validation rows.
+    var_room_stats = None
+    if resolve_preprocess_config()["per_room_zscore"]:
+        var_room_stats = fit_room_stats(var_x[var_train], var_lengths[var_train])
+    var_x = preprocess_csi(var_x, var_lengths, var_room_stats=var_room_stats)
 
     var_constant_error = float(
         np.sqrt(((var_y[var_valid] - var_y[var_train].mean(axis=0)) ** 2).sum(axis=1)).mean())

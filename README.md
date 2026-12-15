@@ -58,10 +58,8 @@
 │   ├── run_few_shot_hwild_to_wimans.py
 │   ├── run_few_shot_multi_rooms.py
 │   ├── run_few_shot_multi_senseX.sh
-│   ├── run_few_shot_ntu_to_wimans.py
-│   ├── run_few_shot.py
-│   ├── run_few_shot.sh
-│   ├── run_hwild.py
+│   ├── run_few_shot_ntu_to_wimans.py
+│   ├── run_hwild.py
 │   ├── run_hwild_to_wimans.py
 │   ├── run_main.py
 │   ├── run_ntu_to_wimans.py
@@ -288,14 +286,15 @@ The general cross-domain and multi-room few-shot runners also accept dataset-pai
   a deterministic sample split. `union` includes every class found in the selected dataset(s);
   cross-domain target-only classes have no source examples.
 
-`scripts/run_few_shot.py` is the unified few-shot CLI; it delegates to the same implementation as
-`scripts/run_few_shot_multi_rooms.py`, which remains available as a direct entrypoint. For example:
+`scripts/run_few_shot_multi_rooms.py` is the few-shot CLI. It accepts `--csi_type amplitude|phase`
+and `--phase_sanitize linear|none`; the equivalent `--hp data.csi_type=...` overrides still work.
+For example:
 
 ```bash
 python scripts/run_cross_domain.py --model localizer --task localization --train_dataset wimans --test_dataset hwild
-python scripts/run_few_shot.py --model room_localizer --task localization --train_dataset hwild --test_dataset wimans
+python scripts/run_few_shot_multi_rooms.py --model room_localizer --task localization --train_dataset hwild --test_dataset wimans
 python scripts/run_cross_domain.py --model AMAR_WO_RVQ --task activity --train_dataset wimans --test_dataset ntu --activities union
-python scripts/run_few_shot.py --model AMAR_WO_RVQ --task activity --train_dataset ntu --test_dataset wimans --activities union
+python scripts/run_few_shot_multi_rooms.py --model AMAR_WO_RVQ --task activity --train_dataset ntu --test_dataset wimans --activities union
 ```
 
 ### Cross-domain localization matrices
@@ -333,7 +332,10 @@ the array size from the planner and writes logs under `output/logs/`.
 
 ### Feasibility gates
 
-Before a search or matrix, check whether the CSI carries the target signal at all.
+Before a search or matrix, check whether the CSI carries the target signal at all. The localizer and
+count diagnostics below are **in-room** checks: one room, one random split. They answer "can this
+head fit this room's signal?", not "does it transfer to another room". Transfer is measured by
+`run_cross_domain.py`, the few-shot runner, and the nested room-holdout search.
 
 - `scripts/test_scripts/diagnose_localizer_fit.py` tests the continuous regression heads
   (`that`, `resnet1d`): constant position, nearest-centroid baseline, trained error, and untrained

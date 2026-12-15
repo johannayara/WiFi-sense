@@ -121,7 +121,8 @@ def _resample_time(var_x, var_length):
 
 
 def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=None, var_users=None,
-                     var_antennas="avg", var_preprocess=None, var_room_stats=None):
+                     var_antennas="avg", var_preprocess=None, var_room_stats=None,
+                     var_return_lengths=False, var_skip_preprocess=False):
     """
     [description]
     : load one WiMANS room as multi-user (CSI, position-set) samples. A sample's label set holds the
@@ -142,8 +143,12 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
       (static_removal / temporal_zscore / per_room_zscore), applied to the assembled (N, time, F)
       array exactly as the other loaders apply it. var_room_stats must be fitted on TRAINING rows
       only when per_room_zscore is on; the caller owns that split, this loader never fits.
+    : var_return_lengths / var_skip_preprocess: for callers that must split before preprocessing.
+      var_skip_preprocess returns the raw array; var_return_lengths also returns the per-row valid
+      frame counts preprocess_csi needs.
     : return: (X (num_samples, length, features) float32, POS (num_samples, MAX_USERS, 2) normalized,
-      MASK (num_samples, MAX_USERS) 0/1), features 90 for "avg" / 270 for "full"
+      MASK (num_samples, MAX_USERS) 0/1[, LENGTHS (num_samples,)]), features 90 for "avg" / 270
+      for "full"
     """
     var_length = var_length if var_length is not None else preset["hwild"]["window"]
     var_users = var_users if var_users is not None else preset["data"]["num_users"]
@@ -220,13 +225,17 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
     # the same pad-masked preprocessing the other WiMANS loaders apply (src/data/csi_preprocess.py).
     # Applied here rather than in the caller so every consumer of this loader -- the localizer
     # runners, the pooled LOR set, the diagnostics -- reads one identical CSI transform.
-    var_x = preprocess_csi(var_x, var_lengths, var_preprocess, var_room_stats)
+    if not var_skip_preprocess:
+        var_x = preprocess_csi(var_x, var_lengths, var_preprocess, var_room_stats)
+    if var_return_lengths:
+        return var_x, var_pos, var_mask, var_lengths
     return var_x, var_pos, var_mask
 
 
 def load_wimans_room_targets(var_room, var_max_samples=None, var_length=None, var_band=None,
                              var_users=None, var_antennas="avg", var_preprocess=None,
-                             var_room_stats=None):
+                             var_room_stats=None, var_return_lengths=False,
+                             var_skip_preprocess=False):
     """
     [description]
     : load one WiMANS room as single-target (X, XY) samples in the transmitter-anchored metric frame,
@@ -237,17 +246,27 @@ def load_wimans_room_targets(var_room, var_max_samples=None, var_length=None, va
       trained on H-WILD can be evaluated on these positions with no per-room re-normalisation.
     : var_max_samples / var_length / var_band / var_users / var_antennas / var_preprocess /
       var_room_stats: as load_wimans_room
-    : return: (X (N, length, features) float32, Y (N, 2) float32 meters from the transmitter)
+    : var_return_lengths / var_skip_preprocess: as load_wimans_room
+    : return: (X (N, length, features) float32, Y (N, 2) float32 meters from the transmitter
+      [, LENGTHS (N,)])
     """
-    var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
-                                                var_length=var_length, var_band=var_band,
-                                                var_users=var_users, var_antennas=var_antennas,
-                                                var_preprocess=var_preprocess,
-                                                var_room_stats=var_room_stats)
+    var_loaded = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                  var_length=var_length, var_band=var_band,
+                                  var_users=var_users, var_antennas=var_antennas,
+                                  var_preprocess=var_preprocess,
+                                  var_room_stats=var_room_stats,
+                                  var_return_lengths=var_return_lengths,
+                                  var_skip_preprocess=var_skip_preprocess)
+    if var_return_lengths:
+        var_x, var_pos, var_mask, var_lengths = var_loaded
+    else:
+        var_x, var_pos, var_mask = var_loaded
     var_single = np.where(var_mask.sum(axis=1).round().astype(int) == 1)[0]
     # var_pos is normalised into WIMANS_BOUNDS, whose origin is the transmitter, so scaling by the
     # room extent returns meters measured from the transmitter.
     var_y = var_pos[var_single, 0] * np.asarray(WIMANS_EXTENT_M, dtype=np.float32)
+    if var_return_lengths:
+        return var_x[var_single], var_y, var_lengths[var_single]
     return var_x[var_single], var_y
 
 

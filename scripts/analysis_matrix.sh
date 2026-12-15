@@ -5,6 +5,7 @@
 #SBATCH --qos normal
 #SBATCH --time 12:00:00
 #SBATCH --gres gpu:a100:1
+#SBATCH --array=0-63
 #SBATCH --output=slurm_analysis_%A_%a.out
 
 #
@@ -25,8 +26,13 @@
 ## cell cannot poison the others. Seeds are fixed inside the runners, so cells are comparable.
 ##
 ##   ./scripts/analysis_matrix.sh --list            # print the combos and the array range
-##   sbatch scripts/analysis_matrix.sh              # one cell per array task (needs --array)
+##   sbatch scripts/analysis_matrix.sh              # default 64-cell array; one cell per task
+##   sbatch --array=0-<N-1> scripts/analysis_matrix.sh   # after changing FAMILIES/PREPROCESS
 ##   MAX_JOBS=4 ./scripts/analysis_matrix.sh        # locally, bounded parallelism
+##
+## The #SBATCH --array below matches the default axis product (64 cells). Override --array on the
+## command line whenever FAMILIES, PREPROCESS, ROOMS, SEEDS, or the count knobs change; --list prints
+## the exact range.
 ##
 ##   COLLECT=1 / see scripts/test_scripts/collect_analysis_matrix.py afterwards.
 ##

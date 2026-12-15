@@ -1,7 +1,7 @@
 # WiFi-sense cluster runbook
 #
 # Each command below runs a standalone shell script with its own shebang, environment setup and
-# output redirection, in the same style as scripts/cross-domain.sh and scripts/few_shot.sh.
+# output redirection, in the same style as scripts/run_few_shot_density.sh.
 # The only scripts that submit other scripts are the array-aware ones:
 #   scripts/run_questions.sh      one array task = one planner cell
 #   scripts/submit_question.sh    computes the array size for one question
@@ -26,7 +26,7 @@ bash scripts/show_queue.sh
 # 1. FEASIBILITY DIAGNOSTICS
 # =================================================================================================
 #
-# 1a. Localization regression heads.
+# 1a. In-room localization feasibility (single room, random split; NOT cross-domain).
 sbatch scripts/diagnose_localizer.sh meeting_room resnet1d 400
 sbatch scripts/diagnose_localizer.sh meeting_room that 400
 sbatch scripts/diagnose_localizer.sh meeting_room_synth resnet1d 400
@@ -38,8 +38,9 @@ sbatch scripts/diagnose_localizer.sh meeting_room_synth resnet1d 400
 # What it tells you:
 #   constant / centroid / trained error, untrained output std, position confusion.
 #   If trained is not below both baselines, do not search this model/room.
+#   Passing does not prove transfer: train and validation rows come from the same room.
 #
-# 1b. Scalar count heads.
+# 1b. In-room count feasibility (single room, random split; NOT cross-domain).
 sbatch scripts/diagnose_count.sh meeting_room resnet_count 600
 sbatch scripts/diagnose_count.sh meeting_room amar_count 600
 sbatch scripts/diagnose_count.sh meeting_room_synth resnet_count 600
@@ -49,7 +50,7 @@ sbatch scripts/diagnose_count.sh meeting_room_synth resnet_count 600
 #   output/logs/diagnose_count_<room>_<model>_<timestamp>.log
 #
 # What it tells you: constant-mean / best-fixed / centroid baselines, trained MAE,
-# per-count error table, feasible PASS/FAIL.
+# per-count error table, feasible PASS/FAIL. Also in-room only.
 #
 # 1c. Density checkpoint. One submit per fold.
 sbatch scripts/density_checkpoint.sh meeting_room,classroom empty_room 70
@@ -60,7 +61,8 @@ sbatch scripts/density_checkpoint.sh empty_room,classroom meeting_room 70
 #   output/density_checkpoints/<train_envs>/model.pth
 #   output/logs/density_checkpoint_<train_envs>_<timestamp>.log
 #
-# 1d. Density input-dependence diagnostic.
+# 1d. Density input-dependence diagnostic. This one IS cross-room: it scores a checkpoint
+#     trained on TRAIN_ENVS on the held-out TEST_ENV.
 sbatch scripts/density_diagnostic.sh empty_room meeting_room,classroom
 sbatch scripts/density_diagnostic.sh classroom empty_room,meeting_room
 sbatch scripts/density_diagnostic.sh meeting_room empty_room,classroom
