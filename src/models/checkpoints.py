@@ -85,6 +85,25 @@ def save_coord_checkpoint(var_model, var_x_shape, var_train_envs, var_save_path,
                   var_save_path, var_tag)
 
 
+def save_resnet_count_checkpoint(var_model, var_x_shape, var_train_envs, var_save_path,
+                                 var_tag="model"):
+    """
+    [description]
+    : save the ResNet1D scalar count head. The backbone width/embedding and the head dropout are
+      introspected from the live module, so a checkpoint reloads even if the preset moved after the run.
+      `resnet_count` had no checkpoint before the gate sweep needed one.
+    """
+    var_backbone = var_model.backbone
+    var_ctor = {
+        "var_num_blocks": (len(var_backbone.layer_blocks),),
+        "var_channels": var_backbone.layer_blocks[0].layer_conv_1.out_channels,
+        "var_embedding_dim": var_model.head[1].in_features,
+        "var_dropout": var_model.head[0].p,
+    }
+    return _write(_base("resnet_count", var_model, var_x_shape, var_train_envs, var_ctor),
+                  var_save_path, var_tag)
+
+
 def save_amar_checkpoint(var_model, var_x_shape, var_train_envs, var_save_path, var_tag="model"):
     """
     [description]
@@ -127,6 +146,15 @@ def save_dummy_checkpoint(var_model, var_x_shape, var_y_shape, var_train_envs, v
 def _load_coord(var_checkpoint, var_device):
     from src.models.set_localization import SetLocalizer
     var_model = SetLocalizer(tuple(var_checkpoint["x_shape"]), **var_checkpoint["ctor"]).to(var_device)
+    var_model.load_state_dict(var_checkpoint["model_state_dict"])
+    var_model.eval()
+    return var_model
+
+
+def _load_resnet_count(var_checkpoint, var_device):
+    from src.models.resnet_count import ResNet1DCountRegressor
+    var_model = ResNet1DCountRegressor(tuple(var_checkpoint["x_shape"]),
+                                       **var_checkpoint["ctor"]).to(var_device)
     var_model.load_state_dict(var_checkpoint["model_state_dict"])
     var_model.eval()
     return var_model
@@ -180,6 +208,8 @@ def load_cross_domain_model(var_path, var_device=None):
         return load_density_checkpoint(var_path, var_device)
     if var_name == "density_map_coords":
         return _load_coord(var_checkpoint, var_device), var_checkpoint
+    if var_name == "resnet_count":
+        return _load_resnet_count(var_checkpoint, var_device), var_checkpoint
     if var_name == "AMAR_WO_RVQ":
         return _load_amar(var_checkpoint, var_device), var_checkpoint
     if var_name == "dummy_model":

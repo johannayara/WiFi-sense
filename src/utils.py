@@ -439,6 +439,23 @@ def calculate_scores(y_true, y_pred):
     counting_error_perPerson = count_error(y_pred, y_true)
     mean_count_error = counting_error_perPerson.mean()
 
+    # Count-only readouts for the set heads: the count is the number of non-no-object slots, i.e.
+    # the sum of the per-class vector. Keep them here so an AMAR count run can report the same
+    # metrics a dedicated count head would, without a second model.
+    count_true = y_true.sum(axis=1).round().astype(int)
+    count_pred = y_pred.sum(axis=1).round().astype(int)
+    exact_count_accuracy = float(np.mean(count_true == count_pred))
+    var_max_count = int(max(count_true.max(), count_pred.max())) if len(count_true) else 0
+    per_count_accuracy = {
+        int(var_count): float(np.mean(count_pred[count_true == var_count] == var_count))
+        if np.any(count_true == var_count) else 0.0
+        for var_count in range(var_max_count + 1)}
+    present_counts = [var_count for var_count in per_count_accuracy
+                      if np.any(count_true == var_count)]
+    balanced_count_accuracy = (float(np.mean([per_count_accuracy[var_count]
+                                              for var_count in present_counts]))
+                               if present_counts else 0.0)
+
     return {
         'total_error': total_error,
         'perfect_prediction_percentage': perfect_prediction_percentage,
@@ -446,6 +463,9 @@ def calculate_scores(y_true, y_pred):
         'error_per_person': error_per_person,
         'mean_count_error': mean_count_error,
         'counting_error_perPerson': counting_error_perPerson,
+        'exact_count_accuracy': exact_count_accuracy,
+        'balanced_count_accuracy': balanced_count_accuracy,
+        'per_count_accuracy': per_count_accuracy,
         'precision': precision_.mean(),
         'recall': recall_.mean(),
         'f1_score': f1_score_.mean(),

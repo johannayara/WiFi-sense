@@ -162,8 +162,11 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
     var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
     data_pd_y = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
                             var_num_users=var_users)
-    
-    if var_task == "activity":
+    # AMAR --task count runs the original activity set predictor and reports only the count, so
+    # its label is the activity set target rather than a scalar count.
+    var_label_task = ("activity" if var_model in ("AMAR_WO_RVQ", "AMAR")
+                      and var_task == "count" else var_task)
+    if var_label_task == "activity":
         data_pd_y = data_pd_y.copy()
         for var_col in (f"user_{var_i}_activity" for var_i in range(1, 7)):
             data_pd_y[var_col] = data_pd_y[var_col].replace(WIMANS_ACTIVITY_ALIASES)
@@ -181,9 +184,9 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
         # layout -- same physical room -- so the layout is looked up by the base name.
         var_y = encode_occupancy_y(data_pd_y, var_base)
     else:
-        var_y = encode_data_y(data_pd_y, var_task)
-        if var_model in ("AMAR_WO_RVQ", "AMAR") and var_task in ("activity", "location"):
-            var_y = build_task_set_labels(var_y, var_task, preset["nn"]["num_obj_queries"])
+        var_y = encode_data_y(data_pd_y, var_label_task)
+        if var_model in ("AMAR_WO_RVQ", "AMAR") and var_label_task in ("activity", "location"):
+            var_y = build_task_set_labels(var_y, var_label_task, preset["nn"]["num_obj_queries"])
     return var_x, var_y
 
 
@@ -623,8 +626,10 @@ def format_result(var_model, var_task, result):
                     lines.append(f"  Balanced-count Accuracy: {env_results['avg_balanced_accuracy']:.4f} "
                                  f"± {env_results['se_balanced_accuracy']:.4f} (SE)")
                 lines.append(f"  Count MAE: {env_results['avg_mae']:.4f} ± {env_results['se_mae']:.4f} (SE)")
-                lines.append(f"  Occupancy Accuracy: {env_results['avg_occupancy_accuracy']:.4f} ± {env_results['se_occupancy_accuracy']:.4f} (SE)")
-                lines.append(f"  Occupancy F1: {env_results['avg_occupancy_f1']:.4f} ± {env_results['se_occupancy_f1']:.4f} (SE)")
+                if 'avg_occupancy_accuracy' in env_results:
+                    lines.append(f"  Occupancy Accuracy: {env_results['avg_occupancy_accuracy']:.4f} ± {env_results['se_occupancy_accuracy']:.4f} (SE)")
+                if 'avg_occupancy_f1' in env_results:
+                    lines.append(f"  Occupancy F1: {env_results['avg_occupancy_f1']:.4f} ± {env_results['se_occupancy_f1']:.4f} (SE)")
                 if 'avg_mass_accuracy' in env_results:
                     lines.append(f"  Layout-free Mass Accuracy: {env_results['avg_mass_accuracy']:.4f} "
                                  f"± {env_results['se_mass_accuracy']:.4f} (SE)")

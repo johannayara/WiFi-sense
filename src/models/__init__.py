@@ -5,7 +5,6 @@
 #
 ##
 from .AMAR_WO_RVQ import (
-                          AMARCountRegressor,
                           run_AMAR_WO_RVQ,
                           run_AMAR_WO_RVQ_cross_domain,
                           run_AMAR_WO_RVQ_few_shot,
@@ -56,7 +55,6 @@ __all__ = [
                           "matched_slot_points",
                           "per_sample_padding_fraction",
                           "predict_room_xy",
-                          "AMARCountRegressor",
                           "run_AMAR_WO_RVQ",
                           "run_AMAR_WO_RVQ_cross_domain",
                           "run_AMAR_WO_RVQ_few_shot",

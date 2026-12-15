@@ -32,7 +32,6 @@ from src.models.set_clustering import (
 from src.models.that_variance import build_thatv, parse_backbone
 from src.train import train
 from src.utils import *
-from src.utils_density import count_metrics
 
 
 class AMAR_WO_RVQ(nn.Module):
@@ -86,42 +85,6 @@ class AMAR_WO_RVQ(nn.Module):
         return outputs_class
 
 
-class AMARCountRegressor(nn.Module):
-    """
-    [description]
-    : AMAR feature extractor + transformer encoder with a scalar count head. The decoder is not
-      used: the pooled encoder memory regresses one number of people. This is the count alternative
-      to AMAR_WO_RVQ's set prediction, so --task count is a scalar regression rather than a
-      set/class readout.
-    : var_x_shape: (time, features) of one CSI window
-    """
-    def __init__(self, var_x_shape, features_dim=20, embedding_time_dim=100,
-                 num_decoder_layers=1, temp_cross=1, n_attention_heads=2, num_queries=1,
-                 dim_feedforward=1024, query_dropout_rate=0.0, num_classes=2):
-        super().__init__()
-        self.base = AMAR_WO_RVQ(
-            var_x_shape, features_dim=features_dim, embedding_time_dim=embedding_time_dim,
-            num_decoder_layers=num_decoder_layers, temp_cross=temp_cross,
-            n_attention_heads=n_attention_heads, num_queries=num_queries,
-            dim_feedforward=dim_feedforward, query_dropout_rate=query_dropout_rate,
-            num_classes=num_classes)
-        var_dim = preset["nn"]["d_embedding"]
-        self.head = nn.Sequential(
-            nn.Linear(var_dim, var_dim),
-            nn.ReLU(inplace=True),
-            nn.Dropout(0.1),
-            nn.Linear(var_dim, 1))
-
-    def forward(self, var_input):
-        var_base = self.base
-        if var_base.var_sequence_backbone:
-            var_features = var_base.feature_extractor.forward_sequence(var_input)
-        else:
-            var_features = var_base.feature_extractor(var_input)
-        var_memory = var_base.encoder(var_features)
-        return self.head(var_memory.mean(dim=1)).squeeze(-1)
-
-
 def _amar_target_dimensions(var_task, var_named_targets):
     """Validate task-encoded set targets and return their query and class dimensions."""
     if var_task not in ("activity", "location"):
@@ -151,237 +114,41 @@ def _configure_amar_task(var_task, var_named_targets):
     return var_num_queries, var_num_classes
 
 
-def _scalar_count_scores(var_true, var_pred):
-    """Score a scalar count regressor; exact accuracy from rounded predictions, MAE continuous."""
-    var_true = np.asarray(var_true, dtype=np.float64).reshape(-1)
-    var_pred = np.asarray(var_pred, dtype=np.float64).reshape(-1)
-    var_scores = count_metrics(np.rint(var_true).astype(int), np.rint(var_pred).astype(int),
-                               var_num_classes=max(6, int(np.rint(var_true).max()) + 1))
-    var_scores["mae"] = float(np.abs(var_pred - var_true).mean())
-    return var_scores
+def _count_result_from_amar(var_layer):
+    """
+    [description]
+    : count-only view of one AMAR set-prediction result layer. The count is the number of query
+      slots whose predicted class is not no-object, i.e. the sum of the one-hot set prediction; the
+      activity/location class accuracy is deliberately dropped because --task count only reports
+      the count readout.
+    """
+    return {
+        "avg_accuracy": var_layer["avg_exact_count_accuracy"],
+        "std_accuracy": var_layer["std_exact_count_accuracy"],
+        "se_accuracy": var_layer["se_exact_count_accuracy"],
+        "avg_balanced_accuracy": var_layer["avg_balanced_count_accuracy"],
+        "std_balanced_accuracy": var_layer["std_balanced_count_accuracy"],
+        "se_balanced_accuracy": var_layer["se_balanced_count_accuracy"],
+        "avg_mae": var_layer["avg_count_error"],
+        "std_mae": var_layer["std_count_error"],
+        "se_mae": var_layer["se_count_error"],
+        "per_class_accuracy": var_layer["per_count_accuracy"],
+    }
 
 
-def _run_amar_count(data_train_x, data_train_y, data_test_x, data_test_y, var_repeat, var_env):
-    var_device = select_device()
-    print(f"Using device: {var_device}")
-    data_valid_x, data_test_x, data_valid_y, data_test_y = train_test_split(
-        data_test_x, data_test_y, test_size=0.5, shuffle=True, random_state=39)
-    data_train_x = data_train_x.reshape(data_train_x.shape[0], data_train_x.shape[1], -1)
-    data_valid_x = data_valid_x.reshape(data_valid_x.shape[0], data_valid_x.shape[1], -1)
-    data_test_x = data_test_x.reshape(data_test_x.shape[0], data_test_x.shape[1], -1)
-    data_train_y = np.asarray(data_train_y).reshape(-1).astype(np.float32)
-    data_valid_y = np.asarray(data_valid_y).reshape(-1).astype(np.float32)
-    data_test_y = np.asarray(data_test_y).reshape(-1).astype(np.float32)
-    var_x_shape = data_train_x[0].shape
-    var_batch_size = preset["nn"]["batch_size"]
-    var_epochs = preset["nn"]["epoch"]
-    var_metric_keys = ("accuracy", "balanced_accuracy", "mae", "occupancy_accuracy",
-                       "occupancy_f1")
-    var_history = {var_key: [] for var_key in var_metric_keys}
-    var_per_class_history = []
-
-    data_train_set = TensorDataset(torch.from_numpy(data_train_x),
-                                   torch.from_numpy(data_train_y))
-    data_valid_set = TensorDataset(torch.from_numpy(data_valid_x),
-                                   torch.from_numpy(data_valid_y))
-    data_test_set = TensorDataset(torch.from_numpy(data_test_x),
-                                  torch.from_numpy(data_test_y))
-    print(f"AMAR scalar count head: input {var_x_shape}, {var_epochs} epochs, "
-          f"batch {var_batch_size}")
-
-    for var_r in range(var_repeat):
-        print(f"Repeat {var_r}")
-        wandb.init(project="AMAR_COUNT", name=f"AMAR_COUNT_{var_r}_{var_env}",
-                   config=preset, reinit=True)
-        torch.random.manual_seed(var_r + 39)
-        var_generator = torch.Generator().manual_seed(var_r + 39)
-        model = AMARCountRegressor(
-            var_x_shape, features_dim=preset["nn"]["d_embedding"],
-            embedding_time_dim=preset["nn"]["token_length"],
-            num_decoder_layers=preset["nn"]["num_decoder_layers"],
-            temp_cross=preset["nn"]["cross_attention_temp"],
-            n_attention_heads=preset["nn"]["n_attention_heads"],
-            query_dropout_rate=preset["nn"]["query_dropout_rate"]).to(var_device)
-        optimizer = torch.optim.Adam(model.parameters(), lr=preset["nn"]["lr"],
-                                     weight_decay=preset["nn"]["weight_decay"])
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, var_epochs))
-        loss_fn = torch.nn.SmoothL1Loss()
-        train_loader = torch.utils.data.DataLoader(
-            data_train_set, var_batch_size, shuffle=True, pin_memory=True,
-            generator=var_generator)
-        valid_loader = torch.utils.data.DataLoader(data_valid_set, len(data_valid_set))
-        var_best_score = float("inf")
-        var_best_weight = copy.deepcopy(model.state_dict())
-        for var_epoch in range(var_epochs):
-            model.train()
-            var_loss_sum = 0.0
-            for var_x, var_y in train_loader:
-                var_x, var_y = var_x.to(var_device), var_y.to(var_device)
-                var_loss = loss_fn(model(var_x), var_y)
-                optimizer.zero_grad()
-                var_loss.backward()
-                optimizer.step()
-                var_loss_sum += float(var_loss.detach()) * len(var_x)
-            scheduler.step()
-            model.eval()
-            with torch.no_grad():
-                var_valid_x, var_valid_y = next(iter(valid_loader))
-                var_valid_pred = model(var_valid_x.to(var_device)).cpu().numpy()
-            var_valid_scores = _scalar_count_scores(var_valid_y.numpy(), var_valid_pred)
-            if var_valid_scores["mae"] < var_best_score:
-                var_best_score = var_valid_scores["mae"]
-                var_best_weight = copy.deepcopy(model.state_dict())
-            if var_epoch % 10 == 0:
-                print(f"--- Epoch {var_epoch}/{var_epochs} --- "
-                      f"loss {var_loss_sum / len(data_train_y):.6f} | "
-                      f"valid Acc {var_valid_scores['accuracy']:.4f} | "
-                      f"MAE {var_valid_scores['mae']:.4f}")
-        model.load_state_dict(var_best_weight)
-        if preset.get("save_model"):
-            save_model_components(preset, model)
-        model.eval()
-        var_predictions = []
-        with torch.no_grad():
-            for var_x, _ in torch.utils.data.DataLoader(data_test_set, var_batch_size,
-                                                        shuffle=False):
-                var_predictions.append(model(var_x.to(var_device)).cpu().numpy())
-        var_test_scores = _scalar_count_scores(data_test_y, np.concatenate(var_predictions))
-        for var_key in var_metric_keys:
-            var_history[var_key].append(float(var_test_scores[var_key]))
-        var_per_class_history.append(var_test_scores["per_class_accuracy"])
-        wandb.log({
-            "accuracy": var_test_scores["accuracy"],
-            "balanced_accuracy": var_test_scores["balanced_accuracy"],
-            "mae": var_test_scores["mae"],
-        })
-        print(f"  Acc {var_test_scores['accuracy']:.4f} | "
-              f"balanced Acc {var_test_scores['balanced_accuracy']:.4f} | "
-              f"MAE {var_test_scores['mae']:.4f}")
-        wandb.finish()
-
-    var_result = {}
-    for var_key in var_metric_keys:
-        var_values = np.array(var_history[var_key])
-        var_std = float(var_values.std(ddof=1)) if len(var_values) > 1 else 0.0
-        var_result[f"avg_{var_key}"] = float(var_values.mean())
-        var_result[f"std_{var_key}"] = var_std
-        var_result[f"se_{var_key}"] = (float(var_std / np.sqrt(len(var_values)))
-                                       if len(var_values) > 1 else 0.0)
-    var_result["per_class_accuracy"] = {
-        var_class: float(np.mean([var_scores[var_class] for var_scores in var_per_class_history]))
-        for var_class in range(6)}
-    return var_result
-
-
-def _run_amar_count_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat, save_path):
-    var_device = select_device()
-    print(f"Using device: {var_device}")
-    var_train_envs = list(train_sets_by_env)
-    var_train_subsets, var_valid_x, var_valid_y = [], [], []
-    var_x_shape = None
-    for var_room_index, var_env_name in enumerate(var_train_envs):
-        var_x_env, var_y_env = train_sets_by_env[var_env_name]
-        var_x_env = np.asarray(var_x_env).reshape(var_x_env.shape[0], var_x_env.shape[1], -1)
-        var_y_env = np.asarray(var_y_env).reshape(-1).astype(np.float32)
-        if var_x_shape is None:
-            var_x_shape = tuple(var_x_env.shape[1:])
-        var_dataset = TensorDataset(
-            torch.from_numpy(var_x_env), torch.from_numpy(var_y_env),
-            torch.full((len(var_x_env),), var_room_index, dtype=torch.int64))
-        var_perm = np.random.RandomState(39).permutation(len(var_dataset))
-        var_num_valid = max(1, round(0.1 * len(var_dataset)))
-        var_valid_idx = np.sort(var_perm[:var_num_valid])
-        var_train_idx = np.sort(var_perm[var_num_valid:])
-        var_train_subsets.append(torch.utils.data.Subset(var_dataset, var_train_idx.tolist()))
-        var_valid_x.append(var_x_env[var_valid_idx])
-        var_valid_y.append(var_y_env[var_valid_idx])
-    var_data_train = torch.utils.data.ConcatDataset(var_train_subsets)
-    var_valid_x = torch.from_numpy(np.concatenate(var_valid_x)).to(var_device)
-    var_valid_y = np.concatenate(var_valid_y)
-    var_batch_size = preset["nn"]["batch_size"]
-    var_epochs = preset["nn"]["epoch"]
-    print(f"AMAR scalar count: training rooms {var_train_envs} "
-          f"({len(var_data_train)} train / {len(var_valid_x)} valid) | "
-          f"test rooms {list(test_sets_by_env)}")
-    var_env_metrics = {}
-    for var_r in range(var_repeat):
-        print(f"Repeat {var_r}")
-        wandb.init(project="AMAR_COUNT_CROSS_DOMAIN",
-                   name=f"AMARCountCD{var_r}_{'_'.join(var_train_envs)}", config=preset,
-                   reinit=True)
-        torch.random.manual_seed(var_r + 39)
-        var_generator = torch.Generator().manual_seed(var_r + 39)
-        model = AMARCountRegressor(
-            var_x_shape, features_dim=preset["nn"]["d_embedding"],
-            embedding_time_dim=preset["nn"]["token_length"],
-            num_decoder_layers=preset["nn"]["num_decoder_layers"],
-            temp_cross=preset["nn"]["cross_attention_temp"],
-            n_attention_heads=preset["nn"]["n_attention_heads"],
-            query_dropout_rate=preset["nn"]["query_dropout_rate"]).to(var_device)
-        optimizer = torch.optim.Adam(model.parameters(), lr=preset["nn"]["lr"],
-                                     weight_decay=preset["nn"]["weight_decay"])
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, var_epochs))
-        loss_fn = torch.nn.SmoothL1Loss()
-        train_loader = torch.utils.data.DataLoader(
-            var_data_train, var_batch_size, shuffle=True, pin_memory=True,
-            generator=var_generator)
-        var_best_score = float("inf")
-        var_best_state = copy.deepcopy(model.state_dict())
-        for var_epoch in range(var_epochs):
-            model.train()
-            for var_x, var_y, _ in train_loader:
-                var_x, var_y = var_x.to(var_device), var_y.to(var_device)
-                var_loss = loss_fn(model(var_x), var_y)
-                optimizer.zero_grad()
-                var_loss.backward()
-                optimizer.step()
-            scheduler.step()
-            model.eval()
-            with torch.no_grad():
-                var_valid_pred = model(var_valid_x).cpu().numpy()
-            var_valid_scores = _scalar_count_scores(var_valid_y, var_valid_pred)
-            if var_valid_scores["mae"] < var_best_score:
-                var_best_score = var_valid_scores["mae"]
-                var_best_state = copy.deepcopy(model.state_dict())
-            if var_epoch % 10 == 0:
-                print(f"  epoch {var_epoch:3d}/{var_epochs} valid Acc "
-                      f"{var_valid_scores['accuracy']:.4f} | MAE {var_valid_scores['mae']:.4f}")
-        model.load_state_dict(var_best_state)
-        model.eval()
-        for var_env_name, (var_x_env, var_y_env) in test_sets_by_env.items():
-            var_x_env = torch.from_numpy(
-                np.asarray(var_x_env).reshape(var_x_env.shape[0], var_x_env.shape[1], -1)
-            ).to(var_device)
-            var_y_env = np.asarray(var_y_env).reshape(-1).astype(np.float32)
-            with torch.no_grad():
-                var_pred = model(var_x_env).cpu().numpy()
-            var_scores = _scalar_count_scores(var_y_env, var_pred)
-            var_env_metrics.setdefault(var_env_name, []).append(var_scores)
-            print(f"  [{var_env_name}] Acc {var_scores['accuracy']:.4f} | "
-                  f"balanced Acc {var_scores['balanced_accuracy']:.4f} | "
-                  f"MAE {var_scores['mae']:.4f}")
-        wandb.finish()
-
-    var_results = {}
-    for var_env_name, var_scores_list in var_env_metrics.items():
-        var_env_result = {}
-        for var_key in ("accuracy", "balanced_accuracy", "mae", "occupancy_accuracy",
-                        "occupancy_f1"):
-            var_values = np.asarray([var_scores[var_key] for var_scores in var_scores_list],
-                                    dtype=np.float64)
-            var_finite = var_values[~np.isnan(var_values)]
-            var_std = float(var_finite.std(ddof=1)) if len(var_finite) > 1 else 0.0
-            var_env_result[f"avg_{var_key}"] = (float(var_finite.mean()) if len(var_finite)
-                                                else float("nan"))
-            var_env_result[f"std_{var_key}"] = var_std
-            var_env_result[f"se_{var_key}"] = (var_std / np.sqrt(len(var_finite))
-                                               if len(var_finite) > 1 else 0.0)
-        var_env_result["per_class_accuracy"] = {
-            var_class: float(np.mean([var_scores["per_class_accuracy"][var_class]
-                                      for var_scores in var_scores_list]))
-            for var_class in range(6)}
-        var_results[var_env_name] = var_env_result
-    return var_results
+def _run_amar_set_count(data_train_x, data_train_y, data_test_x, data_test_y, var_repeat,
+                        var_env, save_path):
+    """
+    [description]
+    : --task count for AMAR. Counts are not a separate head: the activity set-prediction path is
+      trained unchanged and its predicted set is reduced to a count. The labels supplied by the
+      callers are activity set targets for this reason.
+    """
+    var_result = run_AMAR_WO_RVQ(
+        data_train_x, data_train_y, data_test_x, data_test_y,
+        var_repeat, "activity", var_env, save_path=save_path)
+    var_last = var_result[f"layer_{preset['nn']['num_decoder_layers'] - 1}"]
+    return _count_result_from_amar(var_last)
 
 
 def run_AMAR_WO_RVQ(data_train_x,
@@ -407,8 +174,8 @@ def run_AMAR_WO_RVQ(data_train_x,
     #
     # Update device selection to check for CUDA first, then MPS (Apple Silicon), then CPU
     if var_task == "count":
-        return _run_amar_count(data_train_x, data_train_y, data_test_x, data_test_y,
-                               var_repeat, var_env)
+        return _run_amar_set_count(data_train_x, data_train_y, data_test_x, data_test_y,
+                                   var_repeat, var_env, save_path)
     device = select_device()
     print(f"Using device: {device}")
 
@@ -436,6 +203,9 @@ def run_AMAR_WO_RVQ(data_train_x,
     result_recall = []
     result_f1_score = []
     result_avg_count_error = []
+    result_exact_count = []
+    result_balanced_count = []
+    result_per_count = []
     var_num_queries, var_num_classes = _configure_amar_task(
         var_task, (("train", data_train_y), ("test", data_test_y)))
 
@@ -552,6 +322,9 @@ def run_AMAR_WO_RVQ(data_train_x,
                 result_recall.append([])
                 result_f1_score.append([])
                 result_avg_count_error.append([])
+                result_exact_count.append([])
+                result_balanced_count.append([])
+                result_per_count.append([])
                 result_accuracy.append([])
             result_accuracy[idx].append(layer_metrics['accuracy'])
             result_ppp[idx].append(layer_metrics['perfect_prediction_percentage'])
@@ -562,6 +335,9 @@ def run_AMAR_WO_RVQ(data_train_x,
             result_recall[idx].append(layer_metrics['recall'])
             result_f1_score[idx].append(layer_metrics['f1_score'])
             result_avg_count_error[idx].append(layer_metrics['mean_count_error'])
+            result_exact_count[idx].append(layer_metrics['exact_count_accuracy'])
+            result_balanced_count[idx].append(layer_metrics['balanced_count_accuracy'])
+            result_per_count[idx].append(layer_metrics['per_count_accuracy'])
 
         if last_layer_only:
             layer_metrics = dict_layer_acc["layer_" +str(preset["nn"]["num_decoder_layers"] - 1)]
@@ -604,6 +380,15 @@ def run_AMAR_WO_RVQ(data_train_x,
         f1_array = np.array(result_f1_score[layer_idx_num])
         accuracy_array = np.array(result_accuracy[layer_idx_num])
         total_error_array = np.array(result_total_error[layer_idx_num])
+        count_error_array = np.array(result_avg_count_error[layer_idx_num])
+        exact_count_array = np.array(result_exact_count[layer_idx_num])
+        balanced_count_array = np.array(result_balanced_count[layer_idx_num])
+        per_count_runs = result_per_count[layer_idx_num]
+        per_count_keys = sorted({int(var_key) for var_count in per_count_runs
+                                 for var_key in var_count})
+        per_count_accuracy = {
+            var_key: float(np.mean([var_count.get(var_key, 0.0) for var_count in per_count_runs]))
+            for var_key in per_count_keys}
         
         # Store results for this layer
         all_layers_results[layer_idx] = {
@@ -613,18 +398,28 @@ def run_AMAR_WO_RVQ(data_train_x,
             'avg_f1_score': float(np.mean(f1_array)),
             'avg_accuracy': float(np.mean(accuracy_array)),
             'avg_total_error': float(np.mean(total_error_array)),
+            'avg_count_error': float(np.mean(count_error_array)),
+            'avg_exact_count_accuracy': float(np.mean(exact_count_array)),
+            'avg_balanced_count_accuracy': float(np.mean(balanced_count_array)),
+            'per_count_accuracy': per_count_accuracy,
             'std_PPP': float(np.std(ppp_array, ddof=1)) if len(ppp_array) > 1 else 0.0,
             'std_precision': float(np.std(precision_array, ddof=1)) if len(precision_array) > 1 else 0.0,
             'std_recall': float(np.std(recall_array, ddof=1)) if len(recall_array) > 1 else 0.0,
             'std_f1_score': float(np.std(f1_array, ddof=1)) if len(f1_array) > 1 else 0.0,
             'std_accuracy': float(np.std(accuracy_array, ddof=1)) if len(accuracy_array) > 1 else 0.0,
             'std_total_error': float(np.std(total_error_array, ddof=1)) if len(total_error_array) > 1 else 0.0,
+            'std_count_error': float(np.std(count_error_array, ddof=1)) if len(count_error_array) > 1 else 0.0,
+            'std_exact_count_accuracy': float(np.std(exact_count_array, ddof=1)) if len(exact_count_array) > 1 else 0.0,
+            'std_balanced_count_accuracy': float(np.std(balanced_count_array, ddof=1)) if len(balanced_count_array) > 1 else 0.0,
             'se_PPP': float(np.std(ppp_array, ddof=1) / np.sqrt(len(ppp_array))) if len(ppp_array) > 1 else 0.0,
             'se_precision': float(np.std(precision_array, ddof=1) / np.sqrt(len(precision_array))) if len(precision_array) > 1 else 0.0,
             'se_recall': float(np.std(recall_array, ddof=1) / np.sqrt(len(recall_array))) if len(recall_array) > 1 else 0.0,
             'se_f1_score': float(np.std(f1_array, ddof=1) / np.sqrt(len(f1_array))) if len(f1_array) > 1 else 0.0,
             'se_accuracy': float(np.std(accuracy_array, ddof=1) / np.sqrt(len(accuracy_array))) if len(accuracy_array) > 1 else 0.0,
-            'se_total_error': float(np.std(total_error_array, ddof=1) / np.sqrt(len(total_error_array))) if len(total_error_array) > 1 else 0.0
+            'se_total_error': float(np.std(total_error_array, ddof=1) / np.sqrt(len(total_error_array))) if len(total_error_array) > 1 else 0.0,
+            'se_count_error': float(np.std(count_error_array, ddof=1) / np.sqrt(len(count_error_array))) if len(count_error_array) > 1 else 0.0,
+            'se_exact_count_accuracy': float(np.std(exact_count_array, ddof=1) / np.sqrt(len(exact_count_array))) if len(exact_count_array) > 1 else 0.0,
+            'se_balanced_count_accuracy': float(np.std(balanced_count_array, ddof=1) / np.sqrt(len(balanced_count_array))) if len(balanced_count_array) > 1 else 0.0
         }
         
         wandb.log({
@@ -635,7 +430,7 @@ def run_AMAR_WO_RVQ(data_train_x,
             f"test_results/{layer_idx}/avg_precision": all_layers_results[layer_idx]['avg_precision'],
             f"test_results/{layer_idx}/avg_recall": all_layers_results[layer_idx]['avg_recall'],
             f"test_results/{layer_idx}/avg_f1_score": all_layers_results[layer_idx]['avg_f1_score'],
-            f"test_results/{layer_idx}/avg_count_error": sum(result_avg_count_error[layer_idx_num]) / len(result_avg_count_error[layer_idx_num]),
+            f"test_results/{layer_idx}/avg_count_error": all_layers_results[layer_idx]['avg_count_error'],
             f"test_results/{layer_idx}/avg_accuracy": all_layers_results[layer_idx]['avg_accuracy']
         })  # Use an even larger offset for averages
     
@@ -659,6 +454,19 @@ def run_AMAR_WO_RVQ(data_train_x,
     return all_layers_results
 # ====================================================================================================================
 # CROSS DOMAIN 
+
+def _run_amar_set_count_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat, save_path):
+    """
+    [description]
+    : --task count for AMAR cross-domain. The original activity set-prediction path is trained
+      unchanged; each room's predicted set is reduced to a count. Only count metrics are returned.
+    """
+    var_result = run_AMAR_WO_RVQ_cross_domain(
+        train_sets_by_env, test_sets_by_env, var_repeat, "activity",
+        list(train_sets_by_env), save_path)
+    return {var_env: _count_result_from_amar(var_layer)
+            for var_env, var_layer in var_result.items()}
+
 
 def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat=10, var_task = "activity", var_env = "empty_room", save_path = "./visualizations/temp",
                      var_class_names=None, var_location_positions=None, var_location_bounds=None):                    
@@ -686,8 +494,8 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
     #
     # Update device selection to check for CUDA first, then MPS (Apple Silicon), then CPU
     if var_task == "count":
-        return _run_amar_count_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat,
-                                            save_path)
+        return _run_amar_set_count_cross_domain(train_sets_by_env, test_sets_by_env,
+                                                var_repeat, save_path)
     device = select_device()
     print(f"Using device: {device}")
     var_named_targets = (
@@ -735,6 +543,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
     env_result_micro_f1 = {}
     env_result_present_f1 = {}
     env_result_present_recall = {}
+    env_result_count_error = {}
+    env_result_exact_count = {}
+    env_result_balanced_count = {}
+    env_result_per_count = {}
     env_predict_y_last = {} 
 
     var_macs, var_params = get_model_complexity_info(AMAR_WO_RVQ(var_x_shape,
@@ -844,6 +656,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                     env_result_micro_f1[env_name] = []
                     env_result_present_f1[env_name] = []
                     env_result_present_recall[env_name] = []
+                    env_result_count_error[env_name] = []
+                    env_result_exact_count[env_name] = []
+                    env_result_balanced_count[env_name] = []
+                    env_result_per_count[env_name] = []
 
                 env_result_accuracy[env_name].append(env_last_layer['accuracy'])
                 env_result_total_error[env_name].append(env_last_layer['total_error'])
@@ -854,6 +670,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                 env_result_micro_f1[env_name].append(env_last_layer['micro_f1'])
                 env_result_present_f1[env_name].append(env_last_layer['present_f1'])
                 env_result_present_recall[env_name].append(env_last_layer['present_recall'])
+                env_result_count_error[env_name].append(env_last_layer['mean_count_error'])
+                env_result_exact_count[env_name].append(env_last_layer['exact_count_accuracy'])
+                env_result_balanced_count[env_name].append(env_last_layer['balanced_count_accuracy'])
+                env_result_per_count[env_name].append(env_last_layer['per_count_accuracy'])
 
                 wandb.log({
                     f"test_results_per_env/{env_name}/accuracy": env_last_layer['accuracy'],
@@ -890,6 +710,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
         micro_f1_arr = np.array(env_result_micro_f1[env_name])
         present_f1_arr = np.array(env_result_present_f1[env_name])
         present_recall_arr = np.array(env_result_present_recall[env_name])
+        count_error_arr = np.array(env_result_count_error[env_name])
+        exact_count_arr = np.array(env_result_exact_count[env_name])
+        balanced_count_arr = np.array(env_result_balanced_count[env_name])
+        per_count_runs = env_result_per_count[env_name]
 
         def _mean_std_se(arr):
             mean = float(np.mean(arr))
@@ -906,6 +730,14 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
         micro_f1_mean, micro_f1_std, micro_f1_se = _mean_std_se(micro_f1_arr)
         present_f1_mean, present_f1_std, present_f1_se = _mean_std_se(present_f1_arr)
         present_recall_mean, present_recall_std, present_recall_se = _mean_std_se(present_recall_arr)
+        count_error_mean, count_error_std, count_error_se = _mean_std_se(count_error_arr)
+        exact_count_mean, exact_count_std, exact_count_se = _mean_std_se(exact_count_arr)
+        balanced_count_mean, balanced_count_std, balanced_count_se = _mean_std_se(balanced_count_arr)
+        per_count_keys = sorted({int(var_key) for var_count in per_count_runs
+                                 for var_key in var_count})
+        per_count_accuracy = {
+            var_key: float(np.mean([var_count.get(var_key, 0.0) for var_count in per_count_runs]))
+            for var_key in per_count_keys}
 
         all_envs_results[env_name] = {
             'avg_accuracy': acc_mean, 'std_accuracy': acc_std, 'se_accuracy': acc_se,
@@ -919,6 +751,14 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
             'se_present_f1': present_f1_se,
             'avg_present_recall': present_recall_mean, 'std_present_recall': present_recall_std,
             'se_present_recall': present_recall_se,
+            'avg_count_error': count_error_mean, 'std_count_error': count_error_std,
+            'se_count_error': count_error_se,
+            'avg_exact_count_accuracy': exact_count_mean, 'std_exact_count_accuracy': exact_count_std,
+            'se_exact_count_accuracy': exact_count_se,
+            'avg_balanced_count_accuracy': balanced_count_mean,
+            'std_balanced_count_accuracy': balanced_count_std,
+            'se_balanced_count_accuracy': balanced_count_se,
+            'per_count_accuracy': per_count_accuracy,
         } 
     # {field: [per-environment arrays]}, the cross-room embedding-metadata figure's input, filled
     # below when class names are given

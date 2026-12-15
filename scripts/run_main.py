@@ -48,10 +48,14 @@ def master_splitter(preset, var_task, var_model, var_users, var_env = "empty_roo
         y = encode_occupancy_y(data_pd_y, var_env)
 
     else:
-        y = encode_data_y(data_pd_y, var_task)
+        # AMAR has no scalar count head: --task count trains the original activity set predictor
+        # and reports only its count readout, so the label is the activity set target.
+        var_label_task = ("activity" if var_model in ("AMAR_WO_RVQ", "AMAR")
+                          and var_task == "count" else var_task)
+        y = encode_data_y(data_pd_y, var_label_task)
 
-        if var_model in ("AMAR_WO_RVQ", "AMAR") and var_task in ("activity", "location"):
-            y = build_task_set_labels(y, var_task, preset["nn"]["num_obj_queries"])
+        if var_model in ("AMAR_WO_RVQ", "AMAR") and var_label_task in ("activity", "location"):
+            y = build_task_set_labels(y, var_label_task, preset["nn"]["num_obj_queries"])
 
         elif var_model == "multi_senseX":
             # MultiSenseX location-only: binary presence of a person at each of the 5 locations.

@@ -1,4 +1,4 @@
-"""Tune the AMAR scalar count head on nested WiMANS room holdouts."""
+"""Tune AMAR's original set predictor for the count readout on nested WiMANS room holdouts."""
 
 from search import main
 

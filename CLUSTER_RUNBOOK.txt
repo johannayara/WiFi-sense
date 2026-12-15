@@ -15,8 +15,8 @@
 # Print preflight, the full cell list, and per-question counts.
 bash scripts/plan_questions.sh
 #
-# Default counts: Q1=3, Q2=6, Q3/Q4=42, Q5=90, Q6=9.
-# Q6 includes four cells also tagged Q5.
+# Default counts: Q1=12, Q2=24, Q3/Q4=63, Q5=153, Q6=61 (204 cells total).
+# The q3 matrix rows are also Q5 evidence; the coords/DEM rows are also Q6 evidence.
 #
 # Show the queue:
 bash scripts/show_queue.sh
@@ -42,7 +42,6 @@ sbatch scripts/diagnose_localizer.sh meeting_room_synth resnet1d 400
 #
 # 1b. In-room count feasibility (single room, random split; NOT cross-domain).
 sbatch scripts/diagnose_count.sh meeting_room resnet_count 600
-sbatch scripts/diagnose_count.sh meeting_room amar_count 600
 sbatch scripts/diagnose_count.sh meeting_room_synth resnet_count 600
 #
 # Outputs:

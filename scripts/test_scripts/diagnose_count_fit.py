@@ -25,8 +25,6 @@
                 Example:
                     python scripts/test_scripts/diagnose_count_fit.py \
                         --room meeting_room --model resnet_count --steps 600
-                    python scripts/test_scripts/diagnose_count_fit.py \
-                        --room meeting_room --model amar_count --steps 600
 """
 #
 ##
@@ -46,7 +44,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
 from configs.preset import preset
 from src.data.csi_preprocess import fit_room_stats, preprocess_csi, resolve_preprocess_config
 from src.data.unified_rooms import load_wimans_room, wimans_room_names
-from src.models.AMAR_WO_RVQ import AMARCountRegressor
 from src.models.resnet_count import ResNet1DCountRegressor
 from src.train import get_cosine_schedule_with_warmup
 from src.utils import select_device
@@ -65,7 +62,7 @@ def parse_args():
     var_args.add_argument("--room", default="meeting_room", type=str,
                           help="a key of wimans_room_names()")
     var_args.add_argument("--model", default="resnet_count",
-                          choices=("resnet_count", "amar_count"),
+                          choices=("resnet_count",),
                           help="scalar count head to train")
     var_args.add_argument("--features", default="avg", choices=("avg", "full"),
                           help="loader antenna layout: 'avg' is 90 features (H-WILD compatible), "
@@ -159,15 +156,7 @@ def centroid_predict(var_x, var_count, var_train, var_index):
 
 def build_model(var_model_name, var_x_shape):
     """Build the selected scalar count head with the runner's own architecture settings."""
-    if var_model_name == "resnet_count":
-        return ResNet1DCountRegressor(var_x_shape)
-    return AMARCountRegressor(
-        var_x_shape, features_dim=preset["nn"]["d_embedding"],
-        embedding_time_dim=preset["nn"]["token_length"],
-        num_decoder_layers=preset["nn"]["num_decoder_layers"],
-        temp_cross=preset["nn"]["cross_attention_temp"],
-        n_attention_heads=preset["nn"]["n_attention_heads"],
-        query_dropout_rate=preset["nn"]["query_dropout_rate"])
+    return ResNet1DCountRegressor(var_x_shape)
 
 
 def predict(model, var_x, var_index):

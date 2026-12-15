@@ -192,14 +192,106 @@ def constant_counts(var_true):
 ## -------------------------------------------------------------------------------------------- ##
 #
 ##
+def _coord_predict(var_model, var_x, var_device, var_batch_size=32):
+    """
+    [description]
+    : forward the coordinate head over a whole array.
+    : return: (xy (N, Q, 2) normalized, objectness logits (N, Q))
+    """
+    import torch
+    var_xy_all, var_obj_all = [], []
+    with torch.no_grad():
+        for var_start in range(0, len(var_x), var_batch_size):
+            var_batch = torch.from_numpy(np.asarray(var_x[var_start:var_start + var_batch_size],
+                                                     dtype=np.float32)).to(var_device)
+            var_xy, var_obj = var_model(var_batch)
+            var_xy_all.append(var_xy.cpu().numpy())
+            var_obj_all.append(var_obj.cpu().numpy())
+    return np.concatenate(var_xy_all), np.concatenate(var_obj_all)
+
+
+def _dump_coords(var_args, var_model, var_checkpoint, var_train_envs, var_device):
+    """
+    [description]
+    : dump the coordinate head's per-frame count. The count is the number of queries whose objectness
+      clears the validation-calibrated threshold (and, when the gate is enabled, the frame is counted
+      empty if its maximum objectness is below the calibrated empty threshold). There is no mass/peak
+      pair to compare: the head emits a point set, not a map, so only the "peak" column is written.
+    """
+    from src.utils_density import resolve_coord_count_decision, coord_objectness_maxima
+    from visualize_density_checkpoint import load_room
+
+    var_xy_valid, var_obj_valid, var_count_valid = [], [], []
+    for var_env in var_train_envs:
+        var_x, var_y = load_room(var_env, var_args.users)
+        var_perm = np.random.RandomState(39).permutation(len(var_x))
+        var_num_valid = max(1, int(round(0.1 * len(var_x))))
+        var_idx = np.sort(var_perm[:var_num_valid])
+        var_xy, var_obj = _coord_predict(var_model, var_x[var_idx], var_device)
+        var_xy_valid.append(var_xy)
+        var_obj_valid.append(var_obj)
+        var_count_valid.append(np.asarray(var_y[var_idx]).sum(axis=1).round())
+    var_obj_valid = np.concatenate(var_obj_valid)
+    var_count_valid = np.asarray(np.concatenate(var_count_valid)).astype(int)
+    var_empty_threshold, var_count_threshold = resolve_coord_count_decision(
+        var_obj_valid, var_count_valid)
+
+    var_x, var_y = load_room(var_args.env, var_args.users)
+    var_xy, var_obj = _coord_predict(var_model, var_x, var_device)
+    var_prob = 1.0 / (1.0 + np.exp(-var_obj.astype(np.float64)))
+    var_counts = (var_prob > var_count_threshold).sum(axis=1).astype(int)
+    if var_empty_threshold is not None:
+        var_counts = np.where(coord_objectness_maxima(var_obj) < var_empty_threshold, 0, var_counts)
+    var_true = np.asarray(var_y).sum(axis=1).round().astype(int)
+
+    os.makedirs(os.path.dirname(os.path.abspath(var_args.out)), exist_ok=True)
+    var_npz_path = var_args.out if var_args.out.endswith(".npz") else var_args.out + ".npz"
+    np.savez_compressed(var_npz_path, true=var_true, peak=var_counts.astype(int))
+    var_meta = {
+        "checkpoint": var_args.checkpoint,
+        "model_name": "density_map_coords",
+        "env": var_args.env,
+        "train_envs": var_train_envs,
+        "count_rule": "objectness",
+        "staged_count": var_args.staged_count,
+        "eval_threshold": var_args.eval_threshold,
+        "band": var_args.band,
+        "users": var_args.users,
+        "backbone": var_checkpoint.get("backbone"),
+        "count_threshold": float(var_count_threshold),
+        "calibrated_empty_threshold": (float(var_empty_threshold)
+                                       if var_empty_threshold is not None
+                                       and np.isfinite(var_empty_threshold) else None),
+        "valid_frames": int(len(var_count_valid)),
+        "valid_empty_frames": int(np.sum(var_count_valid == 0)),
+        "frames": int(len(var_true)),
+        "scores": {"peak": count_scores(var_true, var_counts)},
+        "constant": constant_counts(var_true),
+    }
+    var_meta_path = os.path.splitext(var_npz_path)[0] + ".json"
+    with open(var_meta_path, "w") as var_file:
+        json.dump(var_meta, var_file, indent=1)
+    print(f"\nframes {len(var_true)} | objectness threshold {var_count_threshold:.4f} | "
+          f"empty gate {var_meta['calibrated_empty_threshold']}")
+    var_score = var_meta["scores"]["peak"]
+    print(f"  count     exact {var_score['exact']:.4f}  balanced {var_score['balanced']:.4f}  "
+          f"MAE {var_score['mae']:.4f}")
+    print(f"  constant  exact {var_meta['constant']['best_exact']:.4f} (k="
+          f"{var_meta['constant']['best_exact_k']})  MAE {var_meta['constant']['best_mae']:.4f} "
+          f"(k={var_meta['constant']['best_mae_k']})")
+    print(f"\nWrote {var_npz_path}\nWrote {var_meta_path}")
+
+
 def run_dump(var_args):
     """
     [description]
-    : score one density checkpoint on one room and write every frame's predicted count under each rule.
-      The decision rule is rebuilt exactly as the run built it: the same 10% validation split per
-      training room (RandomState(39)), the same calibration functions, the same pinned knobs.
+    : score one checkpoint on one room and write every frame's predicted count. A density map writes
+      peak/mass/template columns; the coordinate head writes its single objectness count. The decision
+      rule is rebuilt exactly as the run built it: the same 10% validation split per training room
+      (RandomState(39)), the same calibration functions, the same pinned knobs.
     """
     import torch
+    from src.models.checkpoints import checkpoint_model_name, load_cross_domain_model
     from src.utils_density import (build_kernels, density_map_maxima, layout_free_calibration,
                                         layout_free_counts, predict_counts_staged,
                                         resolve_count_decision, sample_location_occupancy)
@@ -219,9 +311,17 @@ def run_dump(var_args):
           f"staged_count={var_args.staged_count} eval_threshold={var_args.eval_threshold} "
           f"empty_threshold={var_args.empty_threshold}")
 
-    var_model, var_checkpoint = load_model(var_args.checkpoint, var_device,
-                                           var_backbone=var_args.backbone,
-                                           var_encoder_norm=var_args.encoder_norm)
+    var_model, var_checkpoint = load_cross_domain_model(var_args.checkpoint, var_device)
+    var_model_name = checkpoint_model_name(var_checkpoint)
+    if var_model_name == "density_map_coords":
+        if var_args.backbone or var_args.encoder_norm:
+            print("  (backbone/encoder-norm override ignored: the coords checkpoint fixes its ctor)")
+        _dump_coords(var_args, var_model, var_checkpoint, var_train_envs, var_device)
+        return
+    if var_args.backbone or var_args.encoder_norm:
+        var_model, var_checkpoint = load_model(var_args.checkpoint, var_device,
+                                               var_backbone=var_args.backbone,
+                                               var_encoder_norm=var_args.encoder_norm)
     var_grid_size = var_checkpoint["grid_size"]
     var_sigma = var_checkpoint["sigma"]
 

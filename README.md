@@ -340,26 +340,24 @@ head fit this room's signal?", not "does it transfer to another room". Transfer 
 - `scripts/test_scripts/diagnose_localizer_fit.py` tests the continuous regression heads
   (`that`, `resnet1d`): constant position, nearest-centroid baseline, trained error, and untrained
   output spread.
-- `scripts/test_scripts/diagnose_count_fit.py` tests the scalar count heads (`resnet_count`,
-  `amar_count`): constant-mean count, best-fixed-count, nearest-per-count-centroid baselines,
-  trained MAE, untrained output spread, and a per-true-count breakdown.
+- `scripts/test_scripts/diagnose_count_fit.py` tests the scalar count head (`resnet_count`):
+  constant-mean count, best-fixed-count, nearest-per-count-centroid baselines, trained MAE,
+  untrained output spread, and a per-true-count breakdown.
 - The ResNet1D count head lives in `src/models/resnet_count.py`; run it through `run_main` with
-  `--model resnet_count --task count`. AMAR's `--task count` uses the same scalar-count protocol
-  through `AMARCountRegressor`.
+  `--model resnet_count --task count`. AMAR has no separate scalar count head: `--task count`
+  trains the original activity set predictor and reports only its count readout.
 
 ```bash
 python scripts/test_scripts/diagnose_localizer_fit.py \
     --room meeting_room --backbone resnet1d --steps 400
 python scripts/test_scripts/diagnose_count_fit.py \
     --room meeting_room --model resnet_count --steps 600
-python scripts/test_scripts/diagnose_count_fit.py \
-    --room meeting_room --model amar_count --steps 600
 ```
 
 The nested WiMANS→WiMANS hyperparameter searches live in
 `scripts/test_scripts/hyperparameter_search/`. Each search tunes learning rate, weight decay, and
 batch size on inner room folds, then reports on an untouched outer room. Available variants include
-THAT/ResNet1D localizers, the scalar count heads (`resnet_count`, `amar_count`), density and coordinate heads (including
+THAT/ResNet1D localizers, the scalar count head (`resnet_count`), the AMAR set-count task, density and coordinate heads (including
 ResNet1D), density-map DEM, and AMAR_WO_RVQ.
 Each model variant has a dedicated `search_*.py` entrypoint and writes its selected configs and
 outer-fold results to `output/hyperparameter_search/<variant>/search.json`.

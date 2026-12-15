@@ -17,8 +17,12 @@
                     below peakThr is a mathematical no-op (a peak already needs to clear peakThr to be
                     counted), which is why the old 0.04..0.24 sweep produced a flat table.
                   - the coord head (density.head=coords) is a different model class with a different
-                    gate statistic (max objectness, not map max), so it cannot share the density gate
-                    sweep; its gate is swept through diagnose_density_input_dependence.
+                    gate statistic (max objectness, not map max); sweep_gate_checkpoint dispatches on
+                    the checkpoint's model_name and scores it with the same gate grid.
+                  - the four report families are resnet (resnet_count for Q6, resnet1d for Q5),
+                    density_map (BCE), density_map_dem (smooth-L1) and density_map_coords. `--list`
+                    prints a coverage matrix: every applicable (family, question) pair must have a
+                    cell; pairs that are structurally undefined (resnet Q1/Q2) print n/a.
                   - nn.backbone is honoured by DensityMapNet and SetLocalizer for the supported THAT,
                     THATV, CNN and ResNet1D encoders. Unknown strings still fall back to THAT, so
                     preflight() builds the module and checks the class rather than trusting the flag.
@@ -69,6 +73,27 @@ HWILD_ROOMS = ("Conference", "Laboratory", "Office", "Lounge")
 BACKBONES = ("default", "thatv", "thatv-nostats", "thatv-nopool", "thatv-notokens", "cnn",
              "resnet1d")
 HEADS = ("density", "coords")
+# The four model families the report compares. The "resnet" family is the WiMANS ResNet1D baseline:
+# resnet_count for counting (Q6) and resnet1d for localization (Q5); its backbone also appears in the
+# q3 matrix. density_map_coords is the density-map runner with density.head=coords.
+MODELS = ("resnet", "density_map", "density_map_dem", "density_map_coords")
+DENSITY_MODELS = ("density_map", "density_map_dem", "density_map_coords")
+# Which questions each family can structurally answer. A question outside this map is not a missing
+# run: the scalar count head has no empty gate and no sampler knob to A/B, and the coordinate head has
+# no map, so "mass vs peak" is undefined for it (its count is the only rule).
+MODEL_QUESTIONS = {
+    "resnet": {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6"},
+    "density_map": {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6"},
+    "density_map_dem": {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6"},
+    "density_map_coords": {"Q1", "Q2", "Q3", "Q4", "Q5", "Q6"},
+}
+# The runner invocation that selects each density family. density_map_coords shares the density_map
+# module and differs only by the head; DEM is a separate module so its raw map head is rebuilt.
+MODEL_RUNNER = {
+    "density_map": ("--model", "density_map", "--hp", "density.head=density"),
+    "density_map_dem": ("--model", "density_map_dem", "--hp", "density.head=density"),
+    "density_map_coords": ("--model", "density_map", "--hp", "density.head=coords"),
+}
 # the gate grid, anchored ABOVE peakThr: a gate at or below the calibrated peak threshold cannot
 # change a layout_free count (see the module docstring), so those values waste a whole run each
 GATE_TOKENS = "off,calibrated,peakThr,q50,q60,q70,q75,q80,q85,q90,q95,q99"
@@ -91,15 +116,19 @@ def fold_of(var_room):
 # -------------------------------------------------------------------------------------------- #
 #
 #
-def cell(var_name, var_questions, var_kind, var_knob, var_cmd, var_outputs=(), var_notes=""):
+def cell(var_name, var_questions, var_kind, var_knob, var_cmd, var_outputs=(), var_notes="",
+         var_models=(), var_model="", var_room=""):
     """
     [description]
     : one runnable unit. var_knob is the single preset knob the cell isolates ("" for the cells that
-      only report a baseline or a pooled run), so `--list` reads as an ablation table.
+      only report a baseline or a pooled run), so `--list` reads as an ablation table. var_models is
+      the set of report families the artifact answers for; var_model/var_room let a dependent cell
+      resolve its own checkpoint without parsing its name.
     """
     return {"name": var_name, "questions": list(var_questions), "kind": var_kind,
             "knob": var_knob, "cmd": list(var_cmd), "outputs": list(var_outputs),
-            "notes": var_notes}
+            "notes": var_notes, "models": list(var_models), "model": var_model,
+            "room": var_room}
 
 
 def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_epochs=70,
@@ -116,67 +145,115 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
 
     #
     ## ---- Q2: does balancing the empty class help in cross-domain room holdout? ---------------------
+    ## The sampler knob exists for the density map, its DEM objective (same train_density loop) and
+    ## the coordinate head (train_coord); the scalar ResNet count head has no sampler A/B.
+    for var_model in DENSITY_MODELS:
+        for var_room in ROOMS:
+            var_train = fold_of(var_room)
+            for var_balance in (True, False):
+                var_tag = f"{var_room}-{'balanced' if var_balance else 'plain'}"
+                var_out = os.path.join(OUT_ROOT, "q2_balance", var_model, var_tag)
+                var_cells.append(cell(
+                    f"q2_balance_{var_model}_{var_tag}", ["Q2"],
+                    "run_cross_domain",
+                    f"{var_model} + density.balance_empty_class={str(var_balance).lower()}",
+                    [sys.executable, "scripts/run_cross_domain.py",
+                     *MODEL_RUNNER[var_model], "--task", "location",
+                     "--train_envs", ",".join(var_train), "--test_envs", var_room,
+                     "--repeat", str(var_repeat), "--epochs", str(var_epochs),
+                     "--hp", "density.count_rule=layout_free",
+                     "--hp", "density.staged_count=false",
+                     "--hp", "density.eval_threshold=0.5",
+                     "--hp", f"density.balance_empty_class={str(var_balance).lower()}",
+                     "--hp", f"path.save_dir={var_out}"],
+                    var_outputs=[var_out], var_models=[var_model], var_model=var_model,
+                    var_room=var_room,
+                    var_notes=f"cross-domain fold: train on {','.join(var_train)}, test on {var_room}; "
+                              "sampler-only A/B with all other count settings pinned"))
+
+    ## resnet_count is a scalar head, but it now honours the same sampler knob: the count class is the
+    ## rounded scalar label, weighted inversely by frequency exactly as in the density/set heads.
     for var_room in ROOMS:
         var_train = fold_of(var_room)
         for var_balance in (True, False):
             var_tag = f"{var_room}-{'balanced' if var_balance else 'plain'}"
-            var_out = os.path.join(OUT_ROOT, "q2_balance", var_tag)
+            var_out = os.path.join(OUT_ROOT, "q2_balance", "resnet", var_tag)
             var_cells.append(cell(
-                f"q2_balance_{var_tag}", ["Q2"],
-                "run_cross_domain",
-                f"density.balance_empty_class={str(var_balance).lower()}",
+                f"q2_balance_resnet_{var_tag}", ["Q2"], "run_cross_domain",
+                f"resnet_count + density.balance_empty_class={str(var_balance).lower()}",
                 [sys.executable, "scripts/run_cross_domain.py",
-                 "--model", "density_map", "--task", "location",
+                 "--model", "resnet_count", "--task", "count",
                  "--train_envs", ",".join(var_train), "--test_envs", var_room,
                  "--repeat", str(var_repeat), "--epochs", str(var_epochs),
-                 "--hp", "density.count_rule=layout_free",
                  "--hp", "density.staged_count=false",
-                 "--hp", "density.eval_threshold=0.5",
-                 "--hp", "density.head=density",
                  "--hp", f"density.balance_empty_class={str(var_balance).lower()}",
                  "--hp", f"path.save_dir={var_out}"],
-                var_outputs=[var_out],
-                var_notes=f"cross-domain fold: train on {','.join(var_train)}, test on {var_room}; "
-                          "sampler-only A/B with all other count settings pinned"))
+                var_outputs=[var_out], var_models=["resnet"], var_model="resnet",
+                var_room=var_room,
+                var_notes="scalar count head: sampler-only A/B, gate off so the pairs differ in one knob"))
 
     #
     # ---- Q1: does the empty gate help? ------------------------------------------------------------
-    # One cell per held-out room: train a density checkpoint with the gate OFF and every other knob
-    # pinned (that is the baseline the report already has), then sweep the gate on it. The sweep's
-    # grid must start above peakThr, so the tokens are structural (peakThr, percentiles), not fixed
-    # small numbers.
+    # One cell per held-out room and density family: train with the gate OFF and every other knob
+    # pinned, then sweep the gate on the frozen checkpoint. The grid starts above the stage-2
+    # threshold, so the tokens are structural (stage2, percentiles), not fixed small numbers. The
+    # coordinate head has its own gate statistic (max objectness), which sweep_gate_checkpoint reads
+    # from the checkpoint's model_name.
+    for var_model in DENSITY_MODELS:
+        for var_room in ROOMS:
+            var_train = fold_of(var_room)
+            var_out = os.path.join(OUT_ROOT, "q1_gate", var_model, var_room)
+            var_cells.append(cell(
+                f"q1_gate_{var_model}_{var_room}", ["Q1"],
+                "train_then_gate",
+                f"{var_model} + density.staged_count / density.empty_threshold",
+                [sys.executable, "scripts/run_cross_domain.py",
+                 *MODEL_RUNNER[var_model], "--task", "location",
+                 "--train_envs", ",".join(var_train), "--repeat", "1", "--epochs", str(var_epochs),
+                 "--hp", "density.count_rule=layout_free",
+                 "--hp", "density.staged_count=false",
+                 "--hp", "density.eval_threshold=0.5",
+                 "--hp", f"path.save_dir={var_out}"],
+                var_outputs=[var_out], var_models=[var_model], var_model=var_model,
+                var_room=var_room,
+                var_notes=f"train on {','.join(var_train)} -> gate sweep on {var_room} with "
+                          f"--gates {GATE_TOKENS}; gate values at or below stage2 are no-ops"))
+
+    # The scalar count head now has its own gate: a predicted count below the calibrated threshold is
+    # zeroed. The sweep's stage-2 boundary is 0.5 because predictions below it already round to 0.
     for var_room in ROOMS:
         var_train = fold_of(var_room)
-        var_out = os.path.join(OUT_ROOT, "q1_gate", var_room)
+        var_out = os.path.join(OUT_ROOT, "q1_gate", "resnet", var_room)
         var_cells.append(cell(
-            f"q1_gate_{var_room}", ["Q1"],
-            "train_then_gate",
-            "density.staged_count / density.empty_threshold",
+            f"q1_gate_resnet_{var_room}", ["Q1"], "train_then_gate",
+            "resnet_count + density.staged_count / density.empty_threshold",
             [sys.executable, "scripts/run_cross_domain.py",
-             "--model", "density_map", "--task", "location",
+             "--model", "resnet_count", "--task", "count",
              "--train_envs", ",".join(var_train), "--repeat", "1", "--epochs", str(var_epochs),
-             "--hp", "density.count_rule=layout_free",
              "--hp", "density.staged_count=false",
-             "--hp", "density.eval_threshold=0.5",
-             "--hp", "density.head=density",
              "--hp", f"path.save_dir={var_out}"],
-            var_outputs=[var_out],
-            var_notes=f"train on {','.join(var_train)} -> gate sweep on {var_room} with "
-                  f"--gates {GATE_TOKENS}; gate values at or below peakThr are no-ops"))
+            var_outputs=[var_out], var_models=["resnet"], var_model="resnet",
+            var_room=var_room,
+            var_notes=f"train on {','.join(var_train)} -> scalar gate sweep on {var_room}; "
+                      "gate values at or below 0.5 are structural no-ops"))
 
     #
     # ---- Q3/Q4: backbones and the coord head, cross-room ------------------------------------------
     # The full leave-one-room-out matrix. The encoder axis is dropped to "batch": the repo's own
     # ablation_report documents that nn.encoder_norm is a no-op in these runs, so its three values
-    # were one measurement repeated three times.
+    # were one measurement repeated three times. Every row also reports position error, so it is the
+    # cross-room localization result for that family (Q5); the coords rows also carry the count (Q6).
     for var_room in ROOMS:
         var_train = fold_of(var_room)
         for var_backbone in BACKBONES:
             for var_head in HEADS:
+                var_model = "density_map_coords" if var_head == "coords" else "density_map"
                 var_tag = f"{var_room}-{var_head}-{var_backbone}"
                 var_out = os.path.join(OUT_ROOT, "q3_matrix", var_tag)
+                var_questions = ["Q3", "Q4", "Q5"] + (["Q6"] if var_head == "coords" else [])
+                var_models = [var_model] + (["resnet"] if var_backbone == "resnet1d" else [])
                 var_cells.append(cell(
-                    f"q3_{var_tag}", ["Q3", "Q4"],
+                    f"q3_{var_tag}", var_questions,
                     "run_cross_domain",
                     f"nn.backbone={var_backbone} + density.head={var_head}",
                     [sys.executable, "scripts/run_cross_domain.py",
@@ -190,15 +267,45 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                      "--hp", f"nn.backbone={var_backbone}",
                      "--hp", "nn.encoder_norm=batch",
                      "--hp", f"path.save_dir={var_out}"],
-                    var_outputs=[var_out],
+                    var_outputs=[var_out], var_models=var_models, var_model=var_model,
+                    var_room=var_room,
                     var_notes="thatv-* variants isolate one localization feature each; the coords head "
-                          "reads nn.backbone through SetLocalizer"))
+                              "reads nn.backbone through SetLocalizer"))
+    #
+    # The DEM objective is a separate module, so it needs its own backbone axis. Matched on the same
+    # folds and backbones, Q3/Q4 can then compare DEM against the BCE density map and the coords head.
+    for var_room in ROOMS:
+        var_train = fold_of(var_room)
+        for var_backbone in BACKBONES:
+            var_tag = f"dem_{var_room}-{var_backbone}"
+            var_out = os.path.join(OUT_ROOT, "q3_matrix", "dem", f"{var_room}-{var_backbone}")
+            var_models = ["density_map_dem"] + (["resnet"] if var_backbone == "resnet1d" else [])
+            var_cells.append(cell(
+                f"q3_dem_{var_room}-{var_backbone}", ["Q3", "Q4", "Q5", "Q6"],
+                "run_cross_domain",
+                f"density_map_dem + nn.backbone={var_backbone}",
+                [sys.executable, "scripts/run_cross_domain.py",
+                 "--model", "density_map_dem", "--task", "location",
+                 "--train_envs", ",".join(var_train),
+                 "--repeat", str(var_matrix_repeat), "--epochs", str(var_matrix_epochs),
+                 "--hp", "density.count_rule=layout_free",
+                 "--hp", "density.staged_count=false",
+                 "--hp", "density.eval_threshold=0.5",
+                 "--hp", "density.head=density",
+                 "--hp", f"nn.backbone={var_backbone}",
+                 "--hp", "nn.encoder_norm=batch",
+                 "--hp", f"path.save_dir={var_out}"],
+                var_outputs=[var_out], var_models=var_models, var_model="density_map_dem",
+                var_room=var_room,
+                var_notes="DEM (smooth-L1) density map; same folds/backbones as the BCE matrix"))
 
     #
-    # ---- Q6: mass vs peak, per frame -------------------------------------------------------------
+    # ---- Q6: can the model count, and is mass or peak more useful? -------------------------------
     # The reports only carry means over repeats, and peak/mass are two decisions on the SAME map, so
-    # the comparison must be paired per frame. The dumps reuse the q3 density-head checkpoints when
-    # they exist; otherwise this trains one per fold.
+    # the comparison is paired per frame. A dump reuses the q3 checkpoint of its family/backbone when
+    # that cell already ran; otherwise it trains one per fold. The coordinate head has no map, so its
+    # dump carries its single objectness count. resnet_count is a scalar head, so its Q6 evidence is
+    # the per-room aggregate next to the same constant reference.
     var_cells.append(cell(
         "q6_baseline", ["Q6"], "count_baseline", "",
         [sys.executable, "scripts/test_scripts/count_frame_analysis.py", "baseline",
@@ -206,29 +313,49 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
         var_outputs=[os.path.join(OUT_ROOT, "q6_count", "constant_baseline.json")],
         var_notes="constant-count predictor per room: the reference a count metric must beat"))
 
+    for var_model in DENSITY_MODELS:
+        for var_room in ROOMS:
+            var_train = fold_of(var_room)
+            var_out = os.path.join(OUT_ROOT, "q6_count", var_model, f"frames_{var_room}")
+            var_rule = "objectness" if var_model == "density_map_coords" else "layout_free"
+            var_cells.append(cell(
+                f"q6_dump_{var_model}_{var_room}", ["Q6"], "count_dump",
+                f"{var_model} + count_rule={var_rule}",
+                [sys.executable, "scripts/test_scripts/count_frame_analysis.py", "dump",
+                 "--checkpoint", "AUTO", "--env", var_room,
+                 "--train_envs", ",".join(var_train),
+                 "--band", "2.4", "--count-rule", "layout_free",
+                 "--staged-count", "false", "--eval-threshold", "0.5",
+                 "--out", var_out + ".npz"],
+                var_outputs=[var_out + ".npz", var_out + ".json"],
+                var_models=[var_model], var_model=var_model, var_room=var_room,
+                var_notes="AUTO: the q3 checkpoint of this family/default backbone, else a fresh "
+                          "1-repeat train_cross_domain is trained first (the cell owns that step)"))
+
+    for var_model in ("density_map", "density_map_dem"):
+        var_cells.append(cell(
+            f"q6_compare_{var_model}", ["Q6"], "count_compare", "",
+            [sys.executable, "scripts/test_scripts/count_frame_analysis.py", "compare",
+             "--npz"] + [os.path.join(OUT_ROOT, "q6_count", var_model, f"frames_{var_room}.npz")
+                         for var_room in ROOMS]
+            + ["--out", os.path.join(OUT_ROOT, "q6_count", var_model, "compare.json")],
+            var_outputs=[os.path.join(OUT_ROOT, "q6_count", var_model, "compare.json")],
+            var_models=[var_model], var_model=var_model,
+            var_notes="paired McNemar on exact count + paired bootstrap on MAE, per fold and pooled"))
+
     for var_room in ROOMS:
         var_train = fold_of(var_room)
-        var_out = os.path.join(OUT_ROOT, "q6_count", f"frames_{var_room}")
+        var_out = os.path.join(OUT_ROOT, "q6_count", "resnet", var_room)
         var_cells.append(cell(
-            f"q6_dump_{var_room}", ["Q6"], "count_dump",
-            "density.count_rule=layout_free (peak vs mass)",
-            [sys.executable, "scripts/test_scripts/count_frame_analysis.py", "dump",
-             "--checkpoint", "AUTO", "--env", var_room,
-             "--train_envs", ",".join(var_train),
-             "--band", "2.4", "--count-rule", "layout_free",
-             "--staged-count", "false", "--eval-threshold", "0.5",
-             "--out", var_out + ".npz"],
-            var_outputs=[var_out + ".npz", var_out + ".json"],
-            var_notes="AUTO: the q3 density-head/default-backbone checkpoint of this fold, else a fresh "
-                  "1-repeat train_cross_domain is trained first (the cell owns that step)"))
-
-    var_cells.append(cell(
-        "q6_compare", ["Q6"], "count_compare", "",
-        [sys.executable, "scripts/test_scripts/count_frame_analysis.py", "compare",
-         "--npz"] + [os.path.join(OUT_ROOT, "q6_count", f"frames_{var_room}.npz") for var_room in ROOMS]
-        + ["--out", os.path.join(OUT_ROOT, "q6_count", "compare.json")],
-        var_outputs=[os.path.join(OUT_ROOT, "q6_count", "compare.json")],
-        var_notes="paired McNemar on exact count + paired bootstrap on MAE, per fold and pooled"))
+            f"q6_count_resnet_{var_room}", ["Q6"], "run_cross_domain",
+            "resnet_count scalar head",
+            [sys.executable, "scripts/run_cross_domain.py",
+             "--model", "resnet_count", "--task", "count",
+             "--train_envs", ",".join(var_train), "--test_envs", var_room,
+             "--repeat", str(var_matrix_repeat), "--epochs", str(var_matrix_epochs),
+             "--hp", f"path.save_dir={var_out}"],
+            var_outputs=[var_out], var_models=["resnet"], var_model="resnet", var_room=var_room,
+            var_notes="scalar ResNet1D count head; per-room exact/MAE against the constant reference"))
 
     #
     # ---- Q5: multi-user localization with the set head -------------------------------------------
@@ -237,6 +364,7 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
     for var_head in ("set", "density"):
         for var_backbone in ("default", "resnet1d"):
             var_tag = f"{var_head}-{var_backbone}"
+            var_models = ["density_map"] if var_head == "density" else []
             var_cells.append(cell(
                 f"q5_lor_all_{var_tag}", ["Q5", "Q6"], "lor_all",
                 f"head={var_head} + backbone={var_backbone}",
@@ -245,8 +373,9 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                  "--max_per_room", str(var_lor_max), "--epochs", str(var_lor_epochs),
                  "--repeat", str(var_lor_repeat)],
                 var_outputs=[os.path.join("output", "lor_all")],
+                var_models=var_models,
                 var_notes="multi-user: set error, matched MDE, count MAE, exact count, detection P/R/F1 "
-                      "and the constant-position baseline per room"))
+                          "and the constant-position baseline per room"))
 
     #
     # ---- Q5: H-WILD, THAT vs ResNet1D ------------------------------------------------------------
@@ -259,6 +388,7 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                  "--backbone", var_backbone, "--repeat", str(var_hwild_repeat),
                  "--epochs", str(var_hwild_epochs)],
                 var_outputs=[os.path.join("output", "hwild")],
+                var_models=["resnet"] if var_backbone == "resnet1d" else [],
                 var_notes="leave-one-room-out with the constant-position baseline printed per room"))
 
     #
@@ -283,6 +413,7 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                      "--epochs", str(var_hwild_epochs),
                      "--hp", f"path.save_dir={var_out}"],
                     var_outputs=[var_out],
+                    var_models=["resnet"] if var_backbone == "resnet1d" else [],
                     var_notes=f"target room {var_test_room}; shared fixed coordinate frame"))
 
     ## ---- Q5: is the localizer learning at all? ---------------------------------------------------
@@ -298,6 +429,7 @@ def build_cells(var_repeat=5, var_epochs=100, var_matrix_repeat=3, var_matrix_ep
                  "--out", os.path.join(OUT_ROOT, "q5_localizer_diagnostics",
                                        f"{var_room}_{var_backbone}.json")],
                 var_outputs=[os.path.join(OUT_ROOT, "q5_localizer_diagnostics")],
+                var_models=["resnet"] if var_backbone == "resnet1d" else [],
                 var_notes="constant / centroid / trained error and per-position confusion in one room"))
     return var_cells
 
@@ -474,21 +606,20 @@ def _cell_output_jsons(var_cell):
     return sorted(var_out, key=os.path.getmtime)
 
 
-def _train_density_checkpoint(var_room):
+def _train_density_checkpoint(var_model, var_room):
     """
     [description]
-    : a 1-repeat density-head checkpoint on the fold of var_room, used only when the dump cell cannot
+    : a 1-repeat checkpoint of var_model on the fold of var_room, used only when the dump cell cannot
       reuse a q3 checkpoint. Same knobs as q3 so the dump scores the rule the matrix scored.
     """
     var_train = fold_of(var_room)
-    var_out = os.path.join(OUT_ROOT, "q6_count", "checkpoints", var_room)
+    var_out = os.path.join(OUT_ROOT, "q6_count", "checkpoints", var_model, var_room)
     var_cmd = [sys.executable, "scripts/run_cross_domain.py",
-               "--model", "density_map", "--task", "location",
+               *MODEL_RUNNER[var_model], "--task", "location",
                "--train_envs", ",".join(var_train), "--repeat", "1", "--epochs", "70",
                "--hp", "density.count_rule=layout_free",
                "--hp", "density.staged_count=false",
                "--hp", "density.eval_threshold=0.5",
-               "--hp", "density.head=density",
                "--hp", "nn.backbone=default",
                "--hp", "nn.encoder_norm=batch",
                "--hp", f"path.save_dir={var_out}"]
@@ -501,27 +632,38 @@ def _train_density_checkpoint(var_room):
                              var_before)
 
 
-def _checkpoint_for_dump(var_room):
+def _q3_cell_name(var_model, var_room):
     """
     [description]
-    : the density-head / default-backbone checkpoint of var_room's fold: from the q3 matrix when that
-      cell already ran (its own manifest record names it), else freshly trained.
+    : the q3 matrix cell that trains the default-backbone checkpoint of var_model on this fold.
+    """
+    if var_model == "density_map_dem":
+        return f"q3_dem_{var_room}-default"
+    if var_model == "density_map_coords":
+        return f"q3_{var_room}-coords-default"
+    return f"q3_{var_room}-density-default"
+
+
+def _checkpoint_for_dump(var_model, var_room):
+    """
+    [description]
+    : the default-backbone checkpoint of var_model's fold: from the q3 matrix when that cell already
+      ran (its own manifest record names it), else freshly trained.
     """
     var_manifest = read_manifest()
-    var_q3_name = f"q3_{var_room}-density-default"
-    var_record = var_manifest.get(var_q3_name, {})
+    var_record = var_manifest.get(_q3_cell_name(var_model, var_room), {})
     if var_record.get("ok") and var_record.get("checkpoint"):
         return var_record["checkpoint"]
-    return _train_density_checkpoint(var_room)
+    return _train_density_checkpoint(var_model, var_room)
 
 
-def _run_gate_sweep(var_room, var_checkpoint):
+def _run_gate_sweep(var_model, var_room, var_checkpoint):
     """
     [description]
-    : the gate sweep on a frozen checkpoint, with the grid anchored above the calibrated peak
-      threshold. Written to its own log so a failure is readable.
+    : the gate sweep on a frozen checkpoint, with the grid anchored above the stage-2 threshold.
+      Written to its own log so a failure is readable. The model's family decides the gate statistic.
     """
-    var_out_dir = os.path.join(OUT_ROOT, "q1_gate", var_room, "sweep")
+    var_out_dir = os.path.join(OUT_ROOT, "q1_gate", var_model, var_room, "sweep")
     os.makedirs(var_out_dir, exist_ok=True)
     var_cmd = [sys.executable, "scripts/test_scripts/sweep_gate_checkpoint.py",
                "--checkpoint", var_checkpoint, "--env", var_room,
@@ -558,8 +700,9 @@ def run_cell(var_cell):
 
     var_before = set(glob.glob(os.path.join("visualizations", "cross_domain", "*", "*", "model.pth")))
     if var_cell["kind"] in ("count_dump",):
-        var_room = var_cell["name"].replace("q6_dump_", "")
-        var_ckpt = _checkpoint_for_dump(var_room)
+        var_room = var_cell.get("room") or var_cell["name"].rsplit("_", 1)[-1]
+        var_model = var_cell.get("model") or "density_map"
+        var_ckpt = _checkpoint_for_dump(var_model, var_room)
         if not var_ckpt:
             var_record.update({"ok": False, "returncode": 1, "reason": "no checkpoint"})
             append_manifest(var_record)
@@ -580,15 +723,17 @@ def run_cell(var_cell):
                                                  "_".join(var_envs)), var_before)
         var_record["checkpoint"] = var_ckpt
         if var_cell["kind"] == "train_then_gate":
-            var_room = var_cell["name"].replace("q1_gate_", "")
+            var_room = var_cell.get("room") or var_cell["name"].rsplit("_", 1)[-1]
+            var_model = var_cell.get("model") or "density_map"
             if not var_ckpt:
                 print("ERROR: the gate sweep needs a checkpoint and none was produced")
                 var_record["ok"] = False
             else:
-                var_rc = _run_gate_sweep(var_room, var_ckpt)
+                var_rc = _run_gate_sweep(var_model, var_room, var_ckpt)
                 var_record.update({"returncode": var_rc, "ok": var_rc == 0,
-                                   "gate_sweep": os.path.join(OUT_ROOT, "q1_gate", var_room,
-                                                              "sweep", "gate_sweep.json")})
+                                   "gate_sweep": os.path.join(OUT_ROOT, "q1_gate", var_model,
+                                                              var_room, "sweep",
+                                                              "gate_sweep.json")})
     var_record["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     var_record["artifacts"] = _cell_output_jsons(var_cell)
     append_manifest(var_record)
@@ -671,6 +816,81 @@ def _num(var_value):
         return float("nan")
 
 
+def _metric(var_metrics, var_key):
+    """
+    [description]
+    : a metric from a runner's per_env block. The cross-domain runners store the repeat aggregate as
+      "avg_<key>"; the single-run blocks store "<key>". Both are accepted so a reader never silently
+      prints nan because it guessed the wrong prefix.
+    """
+    var_value = var_metrics.get(var_key)
+    if var_value is None:
+        var_value = var_metrics.get("avg_" + var_key)
+    return var_value
+
+
+def _model_of(var_data):
+    """
+    [description]
+    : the report family a run JSON belongs to, from its recorded model and head override. This is the
+      same information the cell tags carry, but read from the artifact so a stale directory name
+      cannot make a row claim the wrong family.
+    """
+    var_model = var_data.get("model") or ""
+    var_head = _hp(var_data, "density.head") or "density"
+    if var_model == "density_map_dem":
+        return "density_map_dem"
+    if var_model == "resnet_count":
+        return "resnet"
+    if var_model == "density_map" and var_head == "coords":
+        return "density_map_coords"
+    if var_model == "density_map":
+        return "density_map"
+    return var_model
+
+
+def question_coverage(var_cells):
+    """
+    [description]
+    : one row per model family and one column per question. A cell covers a pair when its questions
+      and models intersect, so the matrix cannot be satisfied by an untagged run. Pairs outside
+      MODEL_QUESTIONS print n/a with the reason, and any expected pair with no cell is flagged.
+    """
+    var_questions = ("Q1", "Q2", "Q3", "Q4", "Q5", "Q6")
+    var_count = {(var_model, var_question): 0
+                 for var_model in MODELS for var_question in var_questions}
+    for var_cell in var_cells:
+        for var_model in var_cell.get("models", ()):
+            for var_question in var_cell["questions"]:
+                if (var_model, var_question) in var_count:
+                    var_count[(var_model, var_question)] += 1
+    var_out = ["Coverage - cells per model family and question (n/a = structurally undefined):", ""]
+    var_out.append(f"{'model':20s}" + "".join(f"{var_question:>7s}" for var_question in var_questions))
+    var_out.append("-" * (20 + 7 * len(var_questions)))
+    var_missing = []
+    for var_model in MODELS:
+        var_cells_text = ""
+        for var_question in var_questions:
+            if var_question not in MODEL_QUESTIONS[var_model]:
+                var_cells_text += f"{'n/a':>7s}"
+            else:
+                var_n = var_count[(var_model, var_question)]
+                var_cells_text += f"{var_n:>7d}"
+                if var_n == 0:
+                    var_missing.append((var_model, var_question))
+        var_out.append(f"{var_model:20s}{var_cells_text}")
+    var_out.append("")
+    if var_missing:
+        var_out.append("MISSING: " + ", ".join(f"{var_model}/{var_question}"
+                                                for var_model, var_question in var_missing))
+    else:
+        var_out.append("complete: every applicable (model, question) pair has at least one cell")
+    var_out.append("  resnet Q1/Q2 use the scalar count head's own gate (prediction below the")
+    var_out.append("  calibrated threshold -> 0) and its count-class sampler A/B. Q5 uses resnet1d.")
+    var_out.append("")
+    return var_out
+
+
 def collect_balance(var_out):
     """
     [description]
@@ -684,35 +904,41 @@ def collect_balance(var_out):
     var_out.append("Each pair trains on two WiMANS rooms and tests on the held-out room. Only")
     var_out.append("density.balance_empty_class differs; count rule and gate settings are pinned.")
     var_out.append("")
-    var_out.append(f"{'room':13s} {'bal':6s} {'balanced':>9s} {'MAE':>9s} {'testAcc0':>9s} "
-                   f"{'testExact':>10s} {'testMAE':>8s} {'runs':>5s}")
-    var_out.append("-" * 104)
+    var_out.append(f"{'model':19s} {'room':13s} {'bal':6s} {'balanced':>9s} {'MAE':>9s} "
+                   f"{'testAcc0':>9s} {'testExact':>10s} {'testMAE':>8s} {'runs':>5s}")
+    var_out.append("-" * 112)
     var_rows = {}
     for var_path in _run_jsons(os.path.join(OUT_ROOT, "q2_balance"), "cross_domain"):
         var_data = _load(var_path)
         if not var_data:
+            continue
+        var_model = _model_of(var_data)
+        if var_model not in (*DENSITY_MODELS, "resnet"):
             continue
         var_per_env = var_data.get("per_env") or {}
         var_balance = _hp(var_data, "density.balance_empty_class")
         if var_balance is None:
             continue
         for var_room, var_metrics in var_per_env.items():
-            var_rows[(var_room, bool(var_balance))] = (var_metrics, var_data.get("repeat"))
-    for var_room in ROOMS:
-        for var_balance in (True, False):
-            var_row = var_rows.get((var_room, var_balance))
-            if not var_row:
-                var_out.append(f"{var_room:13s} {str(var_balance):6s} {'(missing)':>9s}")
-                continue
-            var_data, var_repeat = var_row
-            var_acc0 = _num((var_data.get("per_class_accuracy") or {}).get("0"))
-            var_out.append(f"{var_room:13s} {str(var_balance):6s} "
-                           f"{_num(var_data.get('avg_balanced_accuracy')):9.4f} "
-                           f"{_num(var_data.get('avg_mae')):9.4f} "
-                           f"{var_acc0:9.3f} "
-                           f"{_num(var_data.get('avg_accuracy')):10.4f} "
-                           f"{_num(var_data.get('avg_mae')):8.4f} "
-                           f"{_num(var_repeat):5.0f}")
+            var_rows[(var_model, var_room, bool(var_balance))] = (var_metrics,
+                                                                  var_data.get("repeat"))
+    for var_model in (*DENSITY_MODELS, "resnet"):
+        for var_room in ROOMS:
+            for var_balance in (True, False):
+                var_row = var_rows.get((var_model, var_room, var_balance))
+                if not var_row:
+                    var_out.append(f"{var_model:19s} {var_room:13s} {str(var_balance):6s} "
+                                   f"{'(missing)':>9s}")
+                    continue
+                var_metrics, var_repeat = var_row
+                var_acc0 = _num((var_metrics.get("per_class_accuracy") or {}).get("0"))
+                var_out.append(f"{var_model:19s} {var_room:13s} {str(var_balance):6s} "
+                               f"{_num(_metric(var_metrics, 'balanced_accuracy')):9.4f} "
+                               f"{_num(_metric(var_metrics, 'mae')):9.4f} "
+                               f"{var_acc0:9.3f} "
+                               f"{_num(_metric(var_metrics, 'accuracy')):10.4f} "
+                               f"{_num(_metric(var_metrics, 'mae')):8.4f} "
+                               f"{_num(var_repeat):5.0f}")
     var_out.append("")
     var_out.append("  testAcc0 is the held-out true-empty class accuracy; balanced and MAE are")
     var_out.append("  reported on the held-out room. Interpret these across the three room folds.")
@@ -733,27 +959,29 @@ def collect_gate(var_out):
     var_out.append("gate forces to count 0. A row with gated% = 0 is a no-op, not a negative result.")
     var_out.append("")
     var_found = False
-    for var_room in ROOMS:
-        var_path = os.path.join(OUT_ROOT, "q1_gate", var_room, "sweep", "gate_sweep.json")
-        if not os.path.exists(var_path):
-            continue
-        var_found = True
-        var_data = _load(var_path) or {}
-        var_out.append(f"{var_room}:")
-        var_out.append(f"  calibrated gate: {var_data.get('calibrated_empty_threshold')} "
-                       f"(balanced empty/non-empty {var_data.get('calibrated_empty_score')})")
-        var_out.append(f"  peakThr {_num(var_data.get('peak_threshold')):.4f} - mass/person "
-                       f"{_num(var_data.get('per_person_mass')):.3f}")
-        var_out.append(f"  {'gate':20s} {'gated%':>7s} {'acc@0':>6s} {'exact':>7s} {'balanced':>9s} "
-                       f"{'MAE':>7s} {'posErr':>7s}")
-        for var_label, var_row in (var_data.get("rows") or {}).items():
-            var_out.append(f"  {var_label:20s} {100 * _num(var_row.get('gated_fraction')):7.1f} "
-                           f"{_num((var_row.get('per_class_accuracy') or {}).get(0)):6.3f} "
-                           f"{_num(var_row.get('accuracy')):7.4f} "
-                           f"{_num(var_row.get('balanced_accuracy')):9.4f} "
-                           f"{_num(var_row.get('mae')):7.4f} "
-                           f"{_num(var_row.get('position_error_m')):7.3f}")
-        var_out.append("")
+    for var_model in (*DENSITY_MODELS, "resnet"):
+        for var_room in ROOMS:
+            var_path = os.path.join(OUT_ROOT, "q1_gate", var_model, var_room, "sweep",
+                                    "gate_sweep.json")
+            if not os.path.exists(var_path):
+                continue
+            var_found = True
+            var_data = _load(var_path) or {}
+            var_out.append(f"{var_model} / {var_room}:")
+            var_out.append(f"  calibrated gate: {var_data.get('calibrated_empty_threshold')} "
+                           f"(balanced empty/non-empty {var_data.get('calibrated_empty_score')})")
+            var_out.append(f"  stage2 {_num(var_data.get('peak_threshold')):.4f} - mass/person "
+                           f"{_num(var_data.get('per_person_mass')):.3f}")
+            var_out.append(f"  {'gate':20s} {'gated%':>7s} {'acc@0':>6s} {'exact':>7s} "
+                           f"{'balanced':>9s} {'MAE':>7s} {'posErr':>7s}")
+            for var_label, var_row in (var_data.get("rows") or {}).items():
+                var_out.append(f"  {var_label:20s} {100 * _num(var_row.get('gated_fraction')):7.1f} "
+                               f"{_num((var_row.get('per_class_accuracy') or {}).get(0)):6.3f} "
+                               f"{_num(var_row.get('accuracy')):7.4f} "
+                               f"{_num(var_row.get('balanced_accuracy')):9.4f} "
+                               f"{_num(var_row.get('mae')):7.4f} "
+                               f"{_num(var_row.get('position_error_m')):7.3f}")
+            var_out.append("")
     if not var_found:
         var_out.append("  (no gate sweep yet: run the q1_gate cells)")
     var_out.append("")
@@ -773,38 +1001,42 @@ def collect_matrix(var_out):
         var_data = _load(var_path)
         if not var_data:
             continue
-        var_head = _hp(var_data, "density.head") or "density"
+        var_model = _model_of(var_data)
         var_backbone = _hp(var_data, "nn.backbone") or "default"
         var_per_env = var_data.get("per_env") or {}
         for var_room, var_metrics in var_per_env.items():
             if isinstance(var_metrics, dict):
-                var_rows.setdefault((var_head, var_backbone), {})[var_room] = var_metrics
+                var_rows.setdefault((var_model, var_backbone), {})[var_room] = var_metrics
     if not var_rows:
         var_out.append("  (no matrix artifacts yet: run the q3 cells)")
         var_out.append("")
         return
-    var_metrics = ("position_error_m", "const_position_error_m", "exact_count", "balanced_count",
-                   "count_mae", "occupancy_f1")
-    var_out.append(f"{'head':7s} {'backbone':15s} {'folds':>5s} {'posErr':>8s} {'const':>8s} "
+    var_metrics = ("position_error_m", "const_position_error_m", "accuracy", "balanced_accuracy",
+                   "mae", "occupancy_f1")
+    var_out.append(f"{'model':19s} {'backbone':15s} {'folds':>5s} {'posErr':>8s} {'const':>8s} "
                    f"{'exact':>7s} {'balanced':>9s} {'MAE':>7s} {'occF1':>7s}  per-fold posErr")
-    var_out.append("-" * 104)
-    for (var_head, var_backbone), var_by_room in sorted(var_rows.items()):
+    var_out.append("-" * 116)
+    for (var_model, var_backbone), var_by_room in sorted(var_rows.items()):
         var_mean = {}
         for var_key in var_metrics:
-            var_values = [_num(var_by_room[var_room].get(var_key)) for var_room in var_by_room]
+            var_values = [_num(_metric(var_by_room[var_room], var_key))
+                          for var_room in var_by_room]
             var_values = [var_value for var_value in var_values if var_value == var_value]
             var_mean[var_key] = sum(var_values) / len(var_values) if var_values else float("nan")
-        var_folds = " ".join(f"{var_room[:5]}:{_num(var_by_room[var_room].get('position_error_m')):.2f}"
-                             for var_room in ROOMS if var_room in var_by_room)
-        var_out.append(f"{var_head:7s} {var_backbone:15s} {len(var_by_room):5d} "
+        var_folds = " ".join(
+            f"{var_room[:5]}:{_num(_metric(var_by_room[var_room], 'position_error_m')):.2f}"
+            for var_room in ROOMS if var_room in var_by_room)
+        var_out.append(f"{var_model:19s} {var_backbone:15s} {len(var_by_room):5d} "
                        f"{var_mean['position_error_m']:8.3f} {var_mean['const_position_error_m']:8.3f} "
-                       f"{var_mean['exact_count']:7.4f} {var_mean['balanced_count']:9.4f} "
-                       f"{var_mean['count_mae']:7.4f} {var_mean['occupancy_f1']:7.4f}  {var_folds}")
+                       f"{var_mean['accuracy']:7.4f} {var_mean['balanced_accuracy']:9.4f} "
+                       f"{var_mean['mae']:7.4f} {var_mean['occupancy_f1']:7.4f}  {var_folds}")
     var_out.append("")
-    var_out.append("  posErr vs const: a head/backbone that does not beat the constant baseline has not")
-    var_out.append("  learned a transferable mapping, whatever its count metric says. The coords head")
-    var_out.append("  reports no per-location readout, so its exact/balanced/MAE come from its query")
-    var_out.append("  objectness and its occF1 is nan by construction.")
+    var_out.append("  posErr vs const: a family/backbone that does not beat the constant baseline has")
+    var_out.append("  not learned a transferable mapping, whatever its count metric says. The coords")
+    var_out.append("  head reports no per-location readout, so its exact/balanced/MAE come from its")
+    var_out.append("  query objectness and its occF1 is nan by construction. DEM differs from")
+    var_out.append("  density_map only by its objective, so its Q4 row is the density-side reference")
+    var_out.append("  against the coords head on the same fold/backbone.")
     var_out.append("")
 
 
@@ -817,6 +1049,7 @@ def collect_count(var_out):
     var_out.append("Q6 - can the model count, and is mass or peak more useful?")
     var_out.append("=" * 104)
     var_base_path = os.path.join(OUT_ROOT, "q6_count", "constant_baseline.json")
+    var_base = {}
     if os.path.exists(var_base_path):
         var_base = _load(var_base_path) or {}
         var_out.append("Constant-count reference (no model, same frames):")
@@ -836,44 +1069,102 @@ def collect_count(var_out):
         var_out.append("  (no constant-count reference yet: run the q6_baseline cell)")
         var_out.append("")
 
-    var_cmp_path = os.path.join(OUT_ROOT, "q6_count", "compare.json")
-    if not os.path.exists(var_cmp_path):
-        var_out.append("  (no per-frame comparison yet: run q6_dump_* then q6_compare)")
-        var_out.append("")
-        return
-    var_cmp = _load(var_cmp_path) or {}
-    for var_entry in var_cmp.get("per_file") or []:
-        var_out.append(f"{os.path.basename(var_entry['npz'])} ({var_entry['frames']} frames)")
-        var_out.append(f"  {'rule':9s} {'exact':>7s} {'balanced':>9s} {'MAE':>7s}")
-        for var_rule, var_score in (var_entry.get("scores") or {}).items():
-            var_out.append(f"  {var_rule:9s} {_num(var_score.get('exact')):7.4f} "
-                           f"{_num(var_score.get('balanced')):9.4f} {_num(var_score.get('mae')):7.4f}")
-        var_const = var_entry.get("constant") or {}
-        var_out.append(f"  {'constant':9s} {_num(var_const.get('best_exact')):7.4f} {'':9s} "
+    var_printed = False
+    for var_model in ("density_map", "density_map_dem"):
+        var_cmp_path = os.path.join(OUT_ROOT, "q6_count", var_model, "compare.json")
+        if not os.path.exists(var_cmp_path):
+            var_out.append(f"  {var_model}: (no per-frame comparison yet: run q6_dump_"
+                           f"{var_model}_* then q6_compare_{var_model})")
+            var_out.append("")
+            continue
+        var_printed = True
+        var_cmp = _load(var_cmp_path) or {}
+        for var_entry in var_cmp.get("per_file") or []:
+            var_out.append(f"{var_model} / {os.path.basename(var_entry['npz'])} "
+                           f"({var_entry['frames']} frames)")
+            var_out.append(f"  {'rule':9s} {'exact':>7s} {'balanced':>9s} {'MAE':>7s}")
+            for var_rule, var_score in (var_entry.get("scores") or {}).items():
+                var_out.append(f"  {var_rule:9s} {_num(var_score.get('exact')):7.4f} "
+                               f"{_num(var_score.get('balanced')):9.4f} "
+                               f"{_num(var_score.get('mae')):7.4f}")
+            var_const = var_entry.get("constant") or {}
+            var_out.append(f"  {'constant':9s} {_num(var_const.get('best_exact')):7.4f} {'':9s} "
+                           f"{_num(var_const.get('best_mae')):7.4f}")
+            for var_name, var_test in (var_entry.get("tests") or {}).items():
+                var_out.append(f"  {var_name}: exact p="
+                               f"{_num((var_test.get('exact') or {}).get('p_value')):.4g} "
+                               f"(discordant {_num((var_test.get('exact') or {}).get('discordant')):.0f}) | "
+                               f"dMAE {_num((var_test.get('mae') or {}).get('delta_mae')):+.4f} "
+                               f"[{_num((var_test.get('mae') or {}).get('ci_low')):+.4f}, "
+                               f"{_num((var_test.get('mae') or {}).get('ci_high')):+.4f}]")
+            var_out.append("")
+        var_pooled = var_cmp.get("pooled")
+        if var_pooled:
+            var_out.append(f"{var_model} POOLED ({var_pooled['frames']} frames)")
+            var_out.append(f"  {'rule':9s} {'exact':>7s} {'balanced':>9s} {'MAE':>7s}")
+            for var_rule, var_score in (var_pooled.get("scores") or {}).items():
+                var_out.append(f"  {var_rule:9s} {_num(var_score.get('exact')):7.4f} "
+                               f"{_num(var_score.get('balanced')):9.4f} "
+                               f"{_num(var_score.get('mae')):7.4f}")
+            var_const = var_pooled.get("constant") or {}
+            var_out.append(f"  {'constant':9s} {_num(var_const.get('best_exact')):7.4f} {'':9s} "
+                           f"{_num(var_const.get('best_mae')):7.4f}")
+            for var_name, var_test in (var_pooled.get("tests") or {}).items():
+                var_out.append(f"  {var_name}: exact p="
+                               f"{_num((var_test.get('exact') or {}).get('p_value')):.4g} | "
+                               f"dMAE {_num((var_test.get('mae') or {}).get('delta_mae')):+.4f} "
+                               f"[{_num((var_test.get('mae') or {}).get('ci_low')):+.4f}, "
+                               f"{_num((var_test.get('mae') or {}).get('ci_high')):+.4f}]")
+            var_out.append("")
+
+    var_out.append("density_map_coords - objectness count per frame (no mass/peak pair: it emits a "
+                   "point set):")
+    var_coords_found = False
+    for var_room in ROOMS:
+        var_path = os.path.join(OUT_ROOT, "q6_count", "density_map_coords",
+                                f"frames_{var_room}.json")
+        if not os.path.exists(var_path):
+            continue
+        var_coords_found = True
+        var_meta = _load(var_path) or {}
+        var_score = (var_meta.get("scores") or {}).get("peak") or {}
+        var_const = var_meta.get("constant") or {}
+        var_out.append(f"  {var_room:13s} count exact {_num(var_score.get('exact')):7.4f} "
+                       f"balanced {_num(var_score.get('balanced')):7.4f} "
+                       f"MAE {_num(var_score.get('mae')):7.4f} | constant exact "
+                       f"{_num(var_const.get('best_exact')):7.4f} MAE "
                        f"{_num(var_const.get('best_mae')):7.4f}")
-        for var_name, var_test in (var_entry.get("tests") or {}).items():
-            var_out.append(f"  {var_name}: exact p={_num((var_test.get('exact') or {}).get('p_value')):.4g} "
-                           f"(discordant {_num((var_test.get('exact') or {}).get('discordant')):.0f}) | "
-                           f"dMAE {_num((var_test.get('mae') or {}).get('delta_mae')):+.4f} "
-                           f"[{_num((var_test.get('mae') or {}).get('ci_low')):+.4f}, "
-                           f"{_num((var_test.get('mae') or {}).get('ci_high')):+.4f}]")
-        var_out.append("")
-    var_pooled = var_cmp.get("pooled")
-    if var_pooled:
-        var_out.append(f"POOLED ({var_pooled['frames']} frames)")
-        var_out.append(f"  {'rule':9s} {'exact':>7s} {'balanced':>9s} {'MAE':>7s}")
-        for var_rule, var_score in (var_pooled.get("scores") or {}).items():
-            var_out.append(f"  {var_rule:9s} {_num(var_score.get('exact')):7.4f} "
-                           f"{_num(var_score.get('balanced')):9.4f} {_num(var_score.get('mae')):7.4f}")
-        var_const = var_pooled.get("constant") or {}
-        var_out.append(f"  {'constant':9s} {_num(var_const.get('best_exact')):7.4f} {'':9s} "
-                       f"{_num(var_const.get('best_mae')):7.4f}")
-        for var_name, var_test in (var_pooled.get("tests") or {}).items():
-            var_out.append(f"  {var_name}: exact p={_num((var_test.get('exact') or {}).get('p_value')):.4g} | "
-                           f"dMAE {_num((var_test.get('mae') or {}).get('delta_mae')):+.4f} "
-                           f"[{_num((var_test.get('mae') or {}).get('ci_low')):+.4f}, "
-                           f"{_num((var_test.get('mae') or {}).get('ci_high')):+.4f}]")
-        var_out.append("")
+    if not var_coords_found:
+        var_out.append("  (missing: run q6_dump_density_map_coords_*)")
+    var_out.append("")
+
+    var_out.append("resnet - scalar count head (resnet_count) per held-out room:")
+    var_resnet_found = False
+    for var_path in _run_jsons(os.path.join(OUT_ROOT, "q6_count", "resnet"), "cross_domain"):
+        var_data = _load(var_path)
+        if not var_data or var_data.get("model") != "resnet_count":
+            continue
+        var_resnet_found = True
+        var_per_env = var_data.get("per_env") or {}
+        for var_room, var_metrics in var_per_env.items():
+            if not isinstance(var_metrics, dict):
+                continue
+            var_base_row = ((var_base.get("per_room") or {}).get(var_room) or {})
+            var_out.append(f"  {var_room:13s} count exact "
+                           f"{_num(_metric(var_metrics, 'accuracy')):7.4f} "
+                           f"balanced {_num(_metric(var_metrics, 'balanced_accuracy')):7.4f} "
+                           f"MAE {_num(_metric(var_metrics, 'mae')):7.4f} | constant exact "
+                           f"{_num(var_base_row.get('best_exact')):7.4f} MAE "
+                           f"{_num(var_base_row.get('best_mae')):7.4f}")
+    if not var_resnet_found:
+        var_out.append("  (missing: run q6_count_resnet_* cells)")
+    var_out.append("")
+    if not var_printed and not var_coords_found and not var_resnet_found:
+        var_out.append("  (no Q6 artifacts yet)")
+
+    var_out.append("mass vs peak is defined only for the density maps (density_map, density_map_dem):")
+    var_out.append("the coords head's count is its query count and resnet_count emits one scalar.")
+    var_out.append("")
 
 
 def collect_localization(var_out):
@@ -906,6 +1197,29 @@ def collect_localization(var_out):
                                f"const {_num(var_fold_data.get('avg_const_mean_error_m')):7.3f} "
                                f"countMAE {_num(var_fold_data.get('avg_count_mae')):6.3f} "
                                f"exactCnt {_num(var_fold_data.get('avg_exact_count_acc')):6.3f}")
+    var_out.append("")
+    var_out.append("Density-family cross-room localization (q3 matrix; the same folds Q3 scores):")
+    var_density_rows = {}
+    for var_path in _run_jsons(os.path.join(OUT_ROOT, "q3_matrix"), "cross_domain"):
+        var_data = _load(var_path) or {}
+        var_model = _model_of(var_data)
+        if var_model not in DENSITY_MODELS:
+            continue
+        var_backbone = _hp(var_data, "nn.backbone") or "default"
+        for var_room, var_metrics in (var_data.get("per_env") or {}).items():
+            if isinstance(var_metrics, dict):
+                var_density_rows[(var_model, var_backbone, var_room)] = var_metrics
+    if not var_density_rows:
+        var_out.append("  (missing: run the q3 density/DEM/coords cells)")
+    for var_key in sorted(var_density_rows):
+        var_metrics = var_density_rows[var_key]
+        var_out.append(f"  {var_key[0]:19s} {var_key[1]:14s} {var_key[2]:13s} "
+                       f"posErr {_num(_metric(var_metrics, 'position_error_m')):7.3f} m "
+                       f"const {_num(_metric(var_metrics, 'const_position_error_m')):7.3f} m "
+                       f"count exact {_num(_metric(var_metrics, 'accuracy')):6.3f} "
+                       f"MAE {_num(_metric(var_metrics, 'mae')):6.3f}")
+    var_out.append("  H-WILD/anywhere are localizer-only: the density families need a room occupancy")
+    var_out.append("  layout, so their Q5 evidence is the WiMANS leave-one-room-out matrix.")
     var_out.append("")
     var_localizer_by_pair = {}
     for var_path in _run_jsons(os.path.join(OUT_ROOT, "q5_localizer"), "cross_domain"):
@@ -983,6 +1297,7 @@ def collect(var_args):
     var_ok = sum(1 for var_record in var_manifest.values() if var_record.get("ok"))
     var_out.append(f"manifest: {len(var_manifest)} cells attempted, {var_ok} ok  ({MANIFEST})")
     var_out.append("")
+    var_out.extend(question_coverage(build_cells()))
     var_question = var_args.question
     if var_question in (None, "Q2"):
         collect_balance(var_out)
@@ -1015,10 +1330,10 @@ def list_cells(var_cells):
     [description]
     : the array index, the cell, the knob it isolates and the questions it answers.
     """
-    print(f"{'idx':>3s} {'cell':34s} {'questions':12s} {'knob':52s}")
-    print("-" * 108)
+    print(f"{'idx':>3s} {'cell':52s} {'questions':16s} {'knob':52s}")
+    print("-" * 126)
     for var_idx, var_cell in enumerate(var_cells):
-        print(f"{var_idx:3d} {var_cell['name']:34s} {','.join(var_cell['questions']):12s} "
+        print(f"{var_idx:3d} {var_cell['name']:52s} {','.join(var_cell['questions']):16s} "
               f"{var_cell['knob'][:52]:52s}")
     print(f"\n{len(var_cells)} cells -> sbatch --array=0-{len(var_cells) - 1} "
           f"scripts/run_questions.sh [Q1|Q2|Q3/Q4|Q5|Q6]")
@@ -1026,6 +1341,9 @@ def list_cells(var_cells):
     for var_cell in var_cells:
         var_counts[var_cell["kind"]] = var_counts.get(var_cell["kind"], 0) + 1
     print("kinds: " + ", ".join(f"{var_kind}={var_count}" for var_kind, var_count in sorted(var_counts.items())))
+    print("")
+    for var_line in question_coverage(build_cells()):
+        print(var_line)
 
 
 def parse_args():

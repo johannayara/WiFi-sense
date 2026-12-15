@@ -5,8 +5,9 @@
 #SBATCH --qos normal
 #SBATCH --time 12:00:00
 #SBATCH --gres gpu:a100:1
-## 146 cells with the current axes; size it from `questions_plan.py --list` after any axis change
-#SBATCH --array=0-145
+## 204 cells with the current axes (four model families); size it from `questions_plan.py --list`
+## after any axis change
+#SBATCH --array=0-203
 #SBATCH --output=/dev/null
 #SBATCH --error=/dev/null
 #
@@ -23,9 +24,9 @@
 ## manifest output/questions/manifest.jsonl; `--collect` reads that and prints the answer tables.
 ##
 ##   sbatch scripts/run_questions.sh                     # all cells
-##   sbatch --array=0-5 scripts/run_questions.sh Q2      # only the Q2 balancing pairs
-##   sbatch --array=0-2 scripts/run_questions.sh Q1      # only the Q1 empty-gate folds
-##   sbatch --array=0-8 scripts/run_questions.sh Q6      # Q6 cells (includes the Q5 lor_all cells)
+##   sbatch --array=0-23 scripts/run_questions.sh Q2     # only the Q2 balancing pairs
+##   sbatch --array=0-11 scripts/run_questions.sh Q1     # only the Q1 empty-gate folds
+##   sbatch --array=0-60 scripts/run_questions.sh Q6     # Q6 cells (includes Q3/Q5 tagged rows)
 ##
 ## When a question is given, --run IDs are relative to that question's filtered cell list. Size
 ## --array from `questions_plan.py --list --question Qn`, or use scripts/submit_question.sh, which
