@@ -1173,6 +1173,13 @@ def parse_hp_value(var_value):
     ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
     if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
         return var_value[1:-1]
+    ## list-valued preset fields, e.g. --hp 'data.wifi_band=["5"]'. Without this a list override
+    ## arrives as a string and pandas isin() silently matches nothing.
+    if var_value[:1] in ("[", "{"):
+        try:
+            return json.loads(var_value)
+        except json.JSONDecodeError:
+            pass
     var_lower = var_value.lower()
     if var_lower in ("true", "false"):
         return var_lower == "true"
