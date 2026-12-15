@@ -50,12 +50,10 @@ var_slug="${var_question//\//_}"
 var_array="0-$((var_cell_count - 1))"
 
 echo "Submitting ${var_question}: ${var_cell_count} cells, array ${var_array}"
-echo "Logs: output/logs/questions_${var_slug}_%A_%a.{out,err}"
+echo "Logs: output/logs/questions_${var_slug}_<task>_<timestamp>.log"
 
 exec sbatch \
     --job-name="questions_${var_slug}" \
     --array="${var_array}" \
-    --output="output/logs/questions_${var_slug}_%A_%a.out" \
-    --error="output/logs/questions_${var_slug}_%A_%a.err" \
     "$@" \
     scripts/run_questions.sh "${var_question}"

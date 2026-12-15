@@ -7,8 +7,8 @@
 #SBATCH --gres gpu:a100:1
 ## 146 cells with the current axes; size it from `questions_plan.py --list` after any axis change
 #SBATCH --array=0-145
-#SBATCH --output=output/logs/questions_%A_%a.out
-#SBATCH --error=output/logs/questions_%A_%a.err
+#SBATCH --output=/dev/null
+#SBATCH --error=/dev/null
 #
 ## Run the cells of scripts/test_scripts/questions_plan.py, one per array task.
 ##
@@ -55,6 +55,9 @@ esac
 ## uv venv relative to the repo root, so the wrapper works from any submit directory
 cd "${SLURM_SUBMIT_DIR:-$(pwd)}"
 mkdir -p output/logs
+var_log="output/logs/questions_${var_question//\//_}_${SLURM_ARRAY_TASK_ID:-manual}_$(date +%Y%m%d_%H%M%S).log"
+exec > >(tee -a "${var_log}") 2>&1
+echo "Log: ${var_log}"
 if [[ -f "${VENV:-.venv}/bin/activate" ]]; then
     source "${VENV:-.venv}/bin/activate"
 else

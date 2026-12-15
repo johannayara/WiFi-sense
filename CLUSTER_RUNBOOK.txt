@@ -1,123 +1,84 @@
 # WiFi-sense cluster runbook
 #
-# Only two things are wrapper scripts, because they contain logic that sbatch flags cannot express:
+# Each command below runs a standalone shell script with its own shebang, environment setup and
+# output redirection, in the same style as scripts/cross-domain.sh and scripts/few_shot.sh.
+# The only scripts that submit other scripts are the array-aware ones:
+#   scripts/run_questions.sh      one array task = one planner cell
+#   scripts/submit_question.sh    computes the array size for one question
 #
-#   scripts/run_questions.sh   array executor; one task = one planner cell
-#   scripts/submit_question.sh computes the array size for one question and forwards your resources
-#
-# Everything else is a direct command with explicit sbatch/srun resource flags and an explicit output
-# path under output/. Rerun any line on its own.
-#
-# Run from the repository root:
-#
-#     cd /path/to/WiFi-sense
-#     source .venv/bin/activate
-#     export WANDB_MODE=offline
-#     export AMAR_CSI_PREPROCESS=none
-#     mkdir -p output/logs output/density_checkpoints output/localizer_diagnostics \
-#              output/count_diagnostics output/diagnose
+# All artifacts go under output/. Logs are written inside each script, so no setup block is needed.
 #
 # =================================================================================================
 # 0. PLAN
 # =================================================================================================
 #
-python scripts/test_scripts/questions_plan.py --preflight 2>&1 | tee output/logs/preflight.log
-python scripts/test_scripts/questions_plan.py --list 2>&1 | tee output/logs/question_plan.log
-for q in Q1 Q2 Q3/Q4 Q5 Q6; do
-    printf '%s ' "$q"
-    python scripts/test_scripts/questions_plan.py --list --question "$q" \
-        | awk '/^[[:space:]]*[0-9]+ / && $2 != "cells" {n++} END{print n+0}'
-done 2>&1 | tee output/logs/question_counts.log
+# Print preflight, the full cell list, and per-question counts.
+bash scripts/plan_questions.sh
 #
 # Default counts: Q1=3, Q2=6, Q3/Q4=42, Q5=90, Q6=9.
-# Q6 includes four cells also tagged Q5; that is intentional.
+# Q6 includes four cells also tagged Q5.
 #
 # Show the queue:
-squeue -u "$USER" -o "%.18i %.12j %.8T %.10M %.6D %R"
+bash scripts/show_queue.sh
 #
 #
 # =================================================================================================
 # 1. FEASIBILITY DIAGNOSTICS
 # =================================================================================================
 #
-# 1a. Localization regression heads. Resource flags are on the srun line; change them per run.
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
-  .venv/bin/python scripts/test_scripts/diagnose_localizer_fit.py \
-    --room meeting_room --backbone resnet1d --steps 400 \
-    --out output/localizer_diagnostics/meeting_room_resnet1d.json \
-    2>&1 | tee output/logs/diag_localizer_meeting_room_resnet1d.log
+# 1a. Localization regression heads.
+sbatch scripts/diagnose_localizer.sh meeting_room resnet1d 400
+sbatch scripts/diagnose_localizer.sh meeting_room that 400
+sbatch scripts/diagnose_localizer.sh meeting_room_synth resnet1d 400
 #
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
-  .venv/bin/python scripts/test_scripts/diagnose_localizer_fit.py \
-    --room meeting_room --backbone that --steps 400 \
-    --out output/localizer_diagnostics/meeting_room_that.json \
-    2>&1 | tee output/logs/diag_localizer_meeting_room_that.log
-#
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
-  .venv/bin/python scripts/test_scripts/diagnose_localizer_fit.py \
-    --room meeting_room_synth --backbone resnet1d --steps 400 \
-    --out output/localizer_diagnostics/meeting_room_synth_resnet1d.json \
-    2>&1 | tee output/logs/diag_localizer_meeting_room_synth_resnet1d.log
+# Outputs:
+#   output/localizer_diagnostics/<room>_<backbone>.json
+#   output/logs/diagnose_localizer_<room>_<backbone>_<timestamp>.log
 #
 # What it tells you:
 #   constant / centroid / trained error, untrained output std, position confusion.
 #   If trained is not below both baselines, do not search this model/room.
 #
 # 1b. Scalar count heads.
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
-  .venv/bin/python scripts/test_scripts/diagnose_count_fit.py \
-    --room meeting_room --model resnet_count --steps 600 \
-    --out output/count_diagnostics/meeting_room_resnet_count.json \
-    2>&1 | tee output/logs/diag_count_meeting_room_resnet_count.log
+sbatch scripts/diagnose_count.sh meeting_room resnet_count 600
+sbatch scripts/diagnose_count.sh meeting_room amar_count 600
+sbatch scripts/diagnose_count.sh meeting_room_synth resnet_count 600
 #
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
-  .venv/bin/python scripts/test_scripts/diagnose_count_fit.py \
-    --room meeting_room --model amar_count --steps 600 \
-    --out output/count_diagnostics/meeting_room_amar_count.json \
-    2>&1 | tee output/logs/diag_count_meeting_room_amar_count.log
-#
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=02:00:00 \
-  .venv/bin/python scripts/test_scripts/diagnose_count_fit.py \
-    --room meeting_room_synth --model resnet_count --steps 600 \
-    --out output/count_diagnostics/meeting_room_synth_resnet_count.json \
-    2>&1 | tee output/logs/diag_count_meeting_room_synth_resnet_count.log
+# Outputs:
+#   output/count_diagnostics/<room>_<model>.json
+#   output/logs/diagnose_count_<room>_<model>_<timestamp>.log
 #
 # What it tells you: constant-mean / best-fixed / centroid baselines, trained MAE,
 # per-count error table, feasible PASS/FAIL.
 #
-# 1c. Density checkpoint. One srun per fold; resources are on the command line.
-srun --gres=gpu:a100:1 --cpus-per-task=4 --mem=32G --time=06:00:00 \
-  .venv/bin/python scripts/run_cross_domain.py \
-    --model density_map --task location \
-    --train_envs meeting_room,classroom --test_envs empty_room \
-    --repeat 1 --epochs 70 \
-    --hp density.head=density \
-    --hp density.count_rule=layout_free \
-    --hp density.staged_count=false \
-    --hp density.eval_threshold=0.5 \
-    --hp nn.backbone=default \
-    --run_dir output/density_checkpoints/meeting_room_classroom \
-    2>&1 | tee output/logs/density_checkpoint_meeting_room_classroom.log
+# 1c. Density checkpoint. One submit per fold.
+sbatch scripts/density_checkpoint.sh meeting_room,classroom empty_room 70
+sbatch scripts/density_checkpoint.sh empty_room,meeting_room classroom 70
+sbatch scripts/density_checkpoint.sh empty_room,classroom meeting_room 70
 #
-# Repeat for:
-#   --train_envs empty_room,meeting_room --test_envs classroom --run_dir output/density_checkpoints/empty_room_meeting_room
-#   --train_envs empty_room,classroom   --test_envs meeting_room --run_dir output/density_checkpoints/empty_room_classroom
+# Outputs:
+#   output/density_checkpoints/<train_envs>/model.pth
+#   output/logs/density_checkpoint_<train_envs>_<timestamp>.log
 #
 # 1d. Density input-dependence diagnostic.
-CHECKPOINT=output/density_checkpoints/meeting_room_classroom/model.pth \
-TEST_ENV=empty_room TRAIN_ENVS=meeting_room,classroom PREPROCESS=none \
-  sbatch scripts/test_scripts/diagnose_density_input_dependence.sh
+sbatch scripts/density_diagnostic.sh empty_room meeting_room,classroom
+sbatch scripts/density_diagnostic.sh classroom empty_room,meeting_room
+sbatch scripts/density_diagnostic.sh meeting_room empty_room,classroom
 #
-# Repeat with the other checkpoints/rooms.
-# Outputs: output/diagnose/<room>/*, output/logs/diagnose_density_*.{out,err}
+# Optional explicit checkpoint:
+#   sbatch scripts/density_diagnostic.sh empty_room meeting_room,classroom \
+#     output/density_checkpoints/meeting_room_classroom/model.pth
+#
+# Outputs: output/diagnose/<room>/*, output/logs/density_diagnostic_*.log
 #
 #
 # =================================================================================================
 # 2. HYPERPARAMETER SEARCH
 # =================================================================================================
 #
-# The launcher owns one array task per variant. The only thing you vary is VARIANTS and --array,
-# which must have the same length. All results go to output/hyperparameter_search/.
+# The existing launcher is the standalone search script; you vary VARIANTS and --array.
+# Results: output/hyperparameter_search/<profile>/<variant>/search.json
+# Logs:    output/logs/hp_search_cd_<variant>_<profile>_<timestamp>.log
 #
 # 12 variants:
 sbatch --array=0-11 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
@@ -131,25 +92,21 @@ VARIANTS=density,density_resnet1d,coords,coords_resnet1d,density_dem,density_dem
   sbatch --array=0-5 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 #
 # Synthetic profile:
-TEST_PROFILE=synth VARIANTS=resnet_count,amar_count \
-  sbatch --array=0-1 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+TEST_PROFILE=synth \
+  sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 #
-# Anywhere profile (localizer variants only):
+# Anywhere profile, localizer variants only:
 TEST_PROFILE=anywhere VARIANTS=that,resnet1d \
   sbatch --array=0-1 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 #
 # Wait for the whole array:
-squeue -u "$USER" -o "%.18i %.12j %.8T %.10M %.6D %R"
+bash scripts/show_queue.sh
 #
 # Collect. Writes output/hyperparameter_search/cross_domain_ranking*.{json,md}.
-python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
-  --collect --test-profile real 2>&1 | tee output/logs/collect_search_real.log
-python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
-  --collect --test-profile synth 2>&1 | tee output/logs/collect_search_synth.log
-python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
-  --collect --test-profile anywhere 2>&1 | tee output/logs/collect_search_anywhere.log
-python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
-  --collect --test-profile all 2>&1 | tee output/logs/collect_search_all.log
+bash scripts/collect_search.sh real
+bash scripts/collect_search.sh synth
+bash scripts/collect_search.sh anywhere
+bash scripts/collect_search.sh all
 #
 # What it tells you: outer-fold mean +/- SE, constant-position gain, count MAE/accuracy,
 # best position model and best count model, and the lr/weight_decay/batch_size to apply.
@@ -160,8 +117,8 @@ python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
 # =================================================================================================
 #
 # Edit configs/preset.py:
-#   nn.lr / nn.weight_decay / nn.batch_size                 for density, count, AMAR
-#   hwild.lr / hwild.weight_decay / hwild.batch_size        for localizer, H-WILD
+#   nn.lr / nn.weight_decay / nn.batch_size                 density, count, AMAR
+#   hwild.lr / hwild.weight_decay / hwild.batch_size        localizer, H-WILD
 #
 # Search output does not do this automatically. Do not submit questions before saving.
 #
@@ -170,52 +127,52 @@ python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \
 # 4. QUESTIONS
 # =================================================================================================
 #
-# submit_question.sh computes the array size from the planner and forwards the sbatch flags.
-# This is the only per-question wrapper; it exists because the array size depends on your axes.
+# One submit per question; the array size comes from the planner. Add or change sbatch flags freely.
 scripts/submit_question.sh Q1 --time=06:00:00 --mem=32G --gres=gpu:a100:1 --cpus-per-task=4
 scripts/submit_question.sh Q2 --time=12:00:00 --mem=48G --gres=gpu:a100:1 --cpus-per-task=4
 scripts/submit_question.sh Q3/Q4 --time=24:00:00 --mem=48G --gres=gpu:a100:1 --cpus-per-task=4
 scripts/submit_question.sh Q5 --time=24:00:00 --mem=64G --gres=gpu:a100:1 --cpus-per-task=4
 scripts/submit_question.sh Q6 --time=12:00:00 --mem=48G --gres=gpu:a100:1 --cpus-per-task=4
 #
-# Raw equivalent (if you prefer to manage the array yourself):
-#   sbatch --array=0-2   --time=06:00:00 scripts/run_questions.sh Q1
-#   sbatch --array=0-5   --time=12:00:00 scripts/run_questions.sh Q2
-#   sbatch --array=0-41  --time=24:00:00 scripts/run_questions.sh Q3/Q4
-#   sbatch --array=0-89  --time=24:00:00 scripts/run_questions.sh Q5
-#   sbatch --array=0-8   --time=12:00:00 scripts/run_questions.sh Q6
+# Logs: output/logs/questions_<question>_<task>_<timestamp>.log
+# Manifest: output/questions/manifest.jsonl
 #
 # Wait:
-squeue -u "$USER" -o "%.18i %.12j %.8T %.10M %.6D %R"
+bash scripts/show_queue.sh
 #
-# Status and answers. Each question writes its own answer file.
-python scripts/test_scripts/questions_plan.py --status 2>&1 | tee output/logs/questions_status.log
-python scripts/test_scripts/questions_plan.py --status --question Q1 2>&1 | tee output/logs/questions_status_Q1.log
-python scripts/test_scripts/questions_plan.py --collect --question Q1 2>&1 | tee output/logs/collect_Q1.log
-python scripts/test_scripts/questions_plan.py --collect --question Q2 2>&1 | tee output/logs/collect_Q2.log
-python scripts/test_scripts/questions_plan.py --collect --question Q3/Q4 2>&1 | tee output/logs/collect_Q3_Q4.log
-python scripts/test_scripts/questions_plan.py --collect --question Q5 2>&1 | tee output/logs/collect_Q5.log
-python scripts/test_scripts/questions_plan.py --collect --question Q6 2>&1 | tee output/logs/collect_Q6.log
+# Status:
+bash scripts/questions_status.sh
+bash scripts/questions_status.sh Q1
+#
+# Answers. Each question writes its own file:
+bash scripts/questions_collect.sh Q1
+bash scripts/questions_collect.sh Q2
+bash scripts/questions_collect.sh Q3/Q4
+bash scripts/questions_collect.sh Q5
+bash scripts/questions_collect.sh Q6
+#
+# All questions:
+bash scripts/questions_collect.sh
 #
 # Answer files:
+#   output/questions/answers.txt
 #   output/questions/answers_Q1.txt ... answers_Q6.txt
-#   output/questions/answers.txt (all questions)
+#   output/logs/collect_questions*_<timestamp>.log
 #
 #
 # =================================================================================================
 # 5. OPTIONAL POST-RUN CHECKS
 # =================================================================================================
 #
-python scripts/test_scripts/rank_cross_domain.py 2>&1 | tee output/logs/rank_cross_domain.log
-python scripts/test_scripts/reeval_density_checkpoint.py --help
-python scripts/test_scripts/sweep_gate_checkpoint.py --help
+bash scripts/rank_cross_domain.sh
+bash scripts/checkpoint_tool_help.sh
 #
 #
 # =================================================================================================
 # 6. LAUNCH-NOW VS WAIT
 # =================================================================================================
 #
-# LAUNCH NOW: 1a/1b diagnostics, 1c checkpoints, and any search whose diagnostic passed.
+# LAUNCH NOW: 1a/1b diagnostics, 1c checkpoints, any search whose diagnostic passed.
 # WAIT: density diagnostic -> 1c checkpoint; searches -> their diagnostics; collect -> whole array;
 #       HP edit -> collect; questions -> HP edit; question collect -> that question's array.
 #

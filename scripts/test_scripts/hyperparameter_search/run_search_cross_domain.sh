@@ -7,8 +7,8 @@
 #SBATCH --gres gpu:a100:1
 # 12 variants in the default VARIANTS list; size this to the list you actually submit.
 #SBATCH --array=0-11
-#SBATCH --output=output/logs/hp_search_cd_%A_%a.out
-#SBATCH --error=output/logs/hp_search_cd_%A_%a.err
+#SBATCH --output=/dev/null
+#SBATCH --error=/dev/null
 #
 ## One array task per model variant. Each task runs the nested WiMANS leave-one-room-out search for
 ## that variant (12 configs x 3 outer folds x 2 inner folds + 3 final runs) and writes
@@ -52,6 +52,11 @@ if (( SLURM_ARRAY_TASK_ID < 0 || SLURM_ARRAY_TASK_ID >= ${#variants[@]} )); then
     exit 1
 fi
 variant=${variants[$SLURM_ARRAY_TASK_ID]}
+
+mkdir -p output/logs
+log="output/logs/hp_search_cd_${variant}_${TEST_PROFILE:-real}_$(date +%Y%m%d_%H%M%S).log"
+exec > >(tee -a "${log}") 2>&1
+echo "Log: ${log}"
 
 echo "Start: $(date) | array task ${SLURM_ARRAY_TASK_ID} | variant ${variant} | profile ${TEST_PROFILE:-real} | host $(hostname)"
 python scripts/test_scripts/hyperparameter_search/search_cross_domain.py \

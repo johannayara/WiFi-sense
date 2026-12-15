@@ -5,8 +5,8 @@
 #SBATCH --qos normal
 #SBATCH --time 1:00:00
 #SBATCH --gres gpu:a100:1
-#SBATCH --output=output/logs/diagnose_density_%A_%a.out
-#SBATCH --error=output/logs/diagnose_density_%A_%a.err
+#SBATCH --output=/dev/null
+#SBATCH --error=/dev/null
 
 #
 ## SLURM wrapper for scripts/diagnose_density_input_dependence.py.
