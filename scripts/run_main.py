@@ -187,7 +187,16 @@ def format_result(var_model, var_task, result):
                 var_decision = format_decision(result)
                 if var_decision:
                     lines.append(f"  Decision: {var_decision}")
-            if 'const_position_error_m' in result:
+            if 'avg_const_position_error_m' in result:
+                var_const_count = result.get('avg_const_count')
+                var_const_count_text = (f"{var_const_count:.4f}"
+                                        if isinstance(var_const_count, (int, float)) else "n/a")
+                lines.append("  CONSTANT-POSITION BASELINE:")
+                lines.append(f"  Count: {var_const_count_text} | "
+                             f"Position Error (m): "
+                             f"{result['avg_const_position_error_m']:.4f} "
+                             f"± {result.get('se_const_position_error_m', 0.0):.4f} (SE)")
+            elif 'const_position_error_m' in result:
                 lines.append("  CONSTANT-POSITION BASELINE:")
                 lines.append(f"  Count: {result.get('const_count', 'n/a')} | "
                              f"Position Error (m): {result['const_position_error_m']:.4f}")

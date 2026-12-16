@@ -216,6 +216,13 @@ def run_density_map(data_train_x,
     var_layout = preset["layouts"][var_env]
     var_count_rule = preset["density"].get("count_rule", "layout_free")
 
+    # Constant-position baseline: the mean occupied training position, repeated the mean training
+    # people count, is independent of the model and lets the same-room run be read against it.
+    from src.models.dummy_model import DUMMYSet
+    var_const_model = DUMMYSet.from_labels(
+        occupancy_to_positions(data_train_y, var_layout),
+        data_train_y.sum(axis=1).round().astype(int).tolist()).to(device)
+
     #
     # ============================================ Preprocess ============================================
     
@@ -313,6 +320,10 @@ def run_density_map(data_train_x,
             var_count_rule, pred_density, data_test_y, var_layout, model_density.kernels.cpu(),
             var_threshold, var_empty_threshold, var_peak_threshold, var_mass)
         var_occupancy = var_extra["occupancy"]
+        var_const_pred = var_const_model(len(data_test_y)).cpu().numpy()
+        var_const_position_error = position_error_metrics(
+            [var_const_pred[var_i] for var_i in range(len(data_test_y))],
+            occupancy_to_positions(data_test_y, var_layout))["position_error_m"]
         #
         # the identical decision scored on the validation split, so a pinned threshold can be chosen
         # on held-out data instead of on the split it is then reported on (scripts/sweep_density.sh).
@@ -383,7 +394,9 @@ def run_density_map(data_train_x,
                                 "threshold": float(var_threshold),
                                 "empty_threshold": var_empty_threshold_log,
                                 "peak_threshold": _finite_or_nan(var_peak_threshold),
-                                "per_person_mass": _finite_or_nan(var_mass)})
+                                "per_person_mass": _finite_or_nan(var_mass),
+                                "const_count": float(var_const_model.count),
+                                "const_position_error_m": var_const_position_error})
         var_valid_rep_metrics.append(var_valid_metrics)
         result_per_class.append(var_count_metrics["per_class_accuracy"])
         
@@ -406,6 +419,7 @@ def run_density_map(data_train_x,
     var_metric_names = ["accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
                         "position_error_m", "position_miss_rate", "position_false_positive_rate",
+                        "const_count", "const_position_error_m",
                         "occupancy_accuracy", "occupancy_f1"]
     results = {}
     for var_name in var_metric_names:
