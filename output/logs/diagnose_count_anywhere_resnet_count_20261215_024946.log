@@ -1,0 +1,34 @@
+Log: output/logs/diagnose_count_anywhere_resnet_count_20261215_024946.log
+anywhere: X (2715, 400, 90) | counts 0..5 | mean 2.98 | empty 0.006
+constant mean baseline : 1.237 (mean 2.99)
+best fixed baseline    : 1.236 (count 3)
+centroid baseline      : 1.958
+untrained output std   : 0.02380  (input dependence: present)
+  step    0  loss 2.2035  train 3.035  valid 2.980  ema 2.980
+  step   60  loss 0.3737  train 2.375  valid 2.423  ema 1.762
+  step  120  loss 0.2813  train 6.603  valid 6.692  ema 1.339
+  step  180  loss 0.3198  train 1.263  valid 1.240  ema 1.314
+  step  240  loss 0.2473  train 0.974  valid 1.001  ema 1.295
+  step  300  loss 0.3242  train 1.511  valid 1.556  ema 1.283
+  step  360  loss 0.2659  train 1.252  valid 1.229  ema 1.276
+  step  420  loss 0.3410  train 0.574  valid 0.573  ema 1.262
+  step  480  loss 0.2331  train 0.496  valid 0.510  ema 1.265
+  step  540  loss 0.2315  train 0.685  valid 0.688  ema 1.250
+  step  599  loss 0.1452  train 0.546  valid 0.546  ema 1.253
+trained resnet_count for 600 steps (4.8s) on 2172 train / 543 valid windows
+valid: best 0.510 @ step 480 | last 0.546 | weight-EMA 1.253
+
+per-count breakdown on 543 held-out windows (continuous MAE, rounded exact):
+   true     n  mean pred      MAE    exact
+      0     2      0.824    0.824    0.000
+      1   126      1.430    0.434    0.659
+      2    94      2.341    0.528    0.596
+      3   102      3.416    0.609    0.480
+      4   119      4.058    0.474    0.580
+      5   100      4.587    0.525    0.560
+
+trained count           : exact 0.576  balanced 0.479  MAE 0.510
+feasible                : PASS (trained beats every trivial baseline and the head reads the input)
+diagnostic JSON        : output/count_diagnostics/anywhere_resnet_count.json
+Total time: 44.643898487091064 seconds
+Total runtime: 50 seconds

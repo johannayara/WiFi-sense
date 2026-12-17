@@ -1,0 +1,38 @@
+Log: output/logs/diagnose_localizer_meeting_room_synth_resnet1d_20261215_024557.log
+meeting_room_synth: X (180, 400, 270) | 5 distinct positions | span 4.50 x 2.60 m
+constant baseline      : 1.850 m
+centroid baseline      : 0.361 m
+untrained output std   : [0.0099  0.01041]  (input dependence: present)
+  step    0  loss 3.2420  train 5.466 m  valid 5.402 m  ema 5.402 m
+  step   40  loss 0.2167  train 3.446 m  valid 3.738 m  ema 5.442 m
+  step   80  loss 0.1766  train 1.360 m  valid 1.386 m  ema 4.834 m
+  step  120  loss 0.1085  train 2.841 m  valid 2.687 m  ema 4.689 m
+  step  160  loss 0.0850  train 2.219 m  valid 2.068 m  ema 4.538 m
+  step  200  loss 0.0940  train 0.633 m  valid 0.461 m  ema 4.357 m
+  step  240  loss 0.0820  train 1.231 m  valid 0.761 m  ema 4.119 m
+  step  280  loss 0.1381  train 0.949 m  valid 0.745 m  ema 3.974 m
+  step  320  loss 0.0986  train 0.208 m  valid 0.210 m  ema 3.780 m
+  step  360  loss 0.0691  train 0.122 m  valid 0.086 m  ema 3.623 m
+  step  399  loss 0.0743  train 0.629 m  valid 0.398 m  ema 3.501 m
+trained resnet1d for 400 steps (3.2s) on 144 train / 36 valid windows
+valid: best 0.086 m @ step 360 | last 0.398 m | weight-EMA 3.501 m
+
+per-location confusion on 36 held-out windows (rows true, cols predicted; positions are the true coordinates, in meters):
+  centroid  (data separability): per-location accuracy 0.861 over 5 positions (36 frames)
+      true\pred      0     1     2     3     4
+              0      6     1     0     0     0
+              1      0     3     0     0     0
+              2      0     0     7     0     4
+              3      0     0     0     5     0
+              4      0     0     0     0    10
+  resnet1d  (trained model): per-location accuracy 1.000 over 5 positions (36 frames)
+      true\pred      0     1     2     3     4
+              0      7     0     0     0     0
+              1      0     3     0     0     0
+              2      0     0    11     0     0
+              3      0     0     0     5     0
+              4      0     0     0     0    10
+  positions (m): (0.30,2.85) (0.30,5.45) (2.55,4.15) (4.80,2.85) (4.80,5.45)
+diagnostic JSON        : output/localizer_diagnostics/meeting_room_synth_resnet1d.json
+Total time: 33.61697697639465 seconds
+Total runtime: 41 seconds

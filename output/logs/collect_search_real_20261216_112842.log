@@ -1,0 +1,32 @@
+Log: output/logs/collect_search_real_20261216_112842.log
+======================================================================================================================
+CROSS-DOMAIN HYPERPARAMETER SEARCH - nested WiMANS leave-one-room-out
+======================================================================================================================
+Selection is always on the real inner rooms. Each row is the mean of the untouched
+outer-fold scores under the listed test profile. Lower is better for every search
+metric; metric families and test profiles are not mixed.
+
+profile    variant              metric                n      mean       se     const      gain  cntMAE  cntAcc  config
+--------------------------------------------------------------------------------------------------------------------------------------
+real       resnet_count         avg_mae               3    1.0857   0.0750         -         -  1.0857  0.3134  lr=0.003 weight_decay=0.0001 batch_size=16
+real       that                 avg_mean_error_m      3    2.0318   0.1220    1.8878   -0.1440       -       -  lr=0.003 weight_decay=0.0 batch_size=32
+real       resnet1d             avg_mean_error_m      3    2.0937   0.0924    1.8878   -0.2059       -       -  lr=0.003 weight_decay=0.0001 batch_size=16
+real       coords               avg_position_error_m  3    5.2603   1.0855    4.0829   -1.1774  1.3241  0.3009  lr=0.0012 weight_decay=0.0 batch_size=32
+real       coords_resnet1d      avg_position_error_m  3    5.8990   1.2168    4.0829   -1.8161  1.4889  0.2469  lr=0.003 weight_decay=0.0 batch_size=16
+
+BEST WITHIN EACH TEST PROFILE AND METRIC FAMILY
+----------------------------------------------------------------------------------------------------------------------
+real       count            resnet_count         avg_mae              1.0857 +/- 0.0750
+                            apply: --hp nn.lr=0.003 --hp nn.weight_decay=0.0001 --hp nn.batch_size=16
+real       position_m       that                 avg_mean_error_m     2.0318 +/- 0.1220
+                            apply: --hp hwild.lr=0.003 --hp hwild.weight_decay=0.0 --hp hwild.batch_size=32
+
+
+BEST COUNT WITHIN EACH TEST PROFILE (count-capable variants; lower count MAE)
+----------------------------------------------------------------------------------------------------------------------
+real       resnet_count         countMAE 1.0857  countAcc 0.3134  rank metric 1.0857 avg_mae
+
+NOT RANKED (missing/incomplete): real:density, real:density_resnet1d, real:density_dem, real:density_dem_resnet1d, real:amar, real:amar_thatv, real:amar_count
+
+Wrote output/hyperparameter_search/cross_domain_ranking.json
+Wrote output/hyperparameter_search/cross_domain_ranking.md

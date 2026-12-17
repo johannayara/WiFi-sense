@@ -1,0 +1,175 @@
+[cross_domain] lr=1e-3 batch=32 [few  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 23[few_shot] lr=1e-3 batch=64 -> mean MDE 2.513 m (const 2.186, teacher 2.460)
+[few_shot] lr=1e-3 batch=128 ...
+[few_shot] lr=1e-3 batch=128 -> mean MDE 2.363 m (const 2.186, teacher 2.352)
+[few_shot] lr=1e-3 batch=256 ...
+[few_shot] lr=1e-3 batch=256 -> mean MDE 2.417 m (const 2.186, teacher 2.408)
+[few_shot] lr=3e-4 batch=32 ...
+[few_shot] lr=3e-4 batch=32 -> mean MDE 2.313 m (const 2.186, teacher 2.480)
+[few_shot] lr=3e-4 batch=64 ...
+[few_shot] lr=3e-4 batch=64 -> mean MDE 2.513 m (const 2.186, teacher 2.600)
+[few_shot] lr=3e-4 batch=128 ...
+[few_shot] lr=3e-4 batch=128 -> mean MDE 2.474 m (const 2.186, teacher 2.504)
+[few_shot] lr=3e-4 batch=256 ...
+[few_shot] lr=3e-4 batch=256 -> mean MDE 2.558 m (const 2.186, teacher 2.381)
+
+==============================================================================
+LOCALIZER lr x batch DIAGNOSIS - protocol few_shot
+generated 2026-12-08T19:08:32
+backbone resnet1d | lr swept: 1e-3, 3e-4 | batch swept: 32, 64, 128, 256
+==============================================================================
+
+How to read it: mean student MDE is the metric the protocol reports, averaged over the scored
+rooms; 'const' is the same run's constant baseline and 'teacher' the few-shot run's
+same-protocol non-few-shot reference. A config is worse if it raises the mean, and a
+cross-room number below the constant is the only evidence of transfer.
+
+     lr  batch   student     const   teacher  meeting_ro
+   1e-3     32     2.300     2.186     2.358       2.300
+   1e-3     64     2.513     2.186     2.460       2.513
+   1e-3    128     2.363     2.186     2.352       2.363
+   1e-3    256     2.417     2.186     2.408       2.417
+   3e-4     32     2.313     2.186     2.480       2.313
+   3e-4     64     2.513     2.186     2.600       2.513
+   3e-4    128     2.474     2.186     2.504       2.474
+   3e-4    256     2.558     2.186     2.381       2.558
+  best config: lr=1e-3 batch=32 -> mean MDE 2.300 m
+  current lr=1e-3 batch=32 -> mean MDE 2.300 m (sweep does not improve: +0.000 m)
+  does NOT beat the mean constant baseline (2.186 m)
+  teacher mean MDE 2.358 m (the same-protocol non-few-shot reference)
+
+Diagnosis written to output/diagnose/few_shot_20261208_1908.txt
+CSV written to       output/diagnose/few_shot_20261208_1908.csv
+Total time: 5249.251793622971 seconds
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=1e-3 batch=64 FAILED
+[cross_domain] lr=1e-3 batch=128 ...
+  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 238, in <dictcomp>
+      test_sets = {var_env: _load_localizer_room(var_env, var_features)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+      var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+      var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=1e-3 batch=128 FAILED
+[cross_domain] lr=1e-3 batch=256 ...
+  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 238, in <dictcomp>
+      test_sets = {var_env: _load_localizer_room(var_env, var_features)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+      var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+      var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=1e-3 batch=256 FAILED
+[cross_domain] lr=3e-4 batch=32 ...
+  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 238, in <dictcomp>
+      test_sets = {var_env: _load_localizer_room(var_env, var_features)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+      var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+      var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=3e-4 batch=32 FAILED
+[cross_domain] lr=3e-4 batch=64 ...
+  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 238, in <dictcomp>
+      test_sets = {var_env: _load_localizer_room(var_env, var_features)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+      var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+      var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=3e-4 batch=64 FAILED
+[cross_domain] lr=3e-4 batch=128 ...
+  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 238, in <dictcomp>
+      test_sets = {var_env: _load_localizer_room(var_env, var_features)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+      var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+      var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=3e-4 batch=128 FAILED
+[cross_domain] lr=3e-4 batch=256 ...
+  exit 1, last output:
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 238, in <dictcomp>
+      test_sets = {var_env: _load_localizer_room(var_env, var_features)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/scripts/run_cross_domain.py", line 213, in _load_localizer_room
+      var_x, var_y = load_wimans_room_targets(var_env, var_length=preset["hwild"]["window"],
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 222, in load_wimans_room_targets
+      var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 145, in load_wimans_room
+      var_data_x = csi_dir(var_data_x)
+                   ^^^^^^^^^^^^^^^^^^^
+    File "/cluster/raid/home/jajo/WiFi-sense/src/data/phase.py", line 98, in csi_dir
+      raise FileNotFoundError(
+  FileNotFoundError: csi_type='phase' but the phase directory 'dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/phase' does not exist; extract it with `python src/data/preprocess.py --what phase`. Note only the real WiMANS source has raw .mat captures -- the simulated and anywhere sources ship amplitude only, so disable them (preset['data']['synth_wimans']) for a phase run.
+[cross_domain] lr=3e-4 batch=256 FAILED
+
+==============================================================================
+LOCALIZER lr x batch DIAGNOSIS - protocol cross_domain
+generated 2026-12-08T19:08:59
+backbone resnet1d | lr swept: 1e-3, 3e-4 | batch swept: 32, 64, 128, 256
+==============================================================================
+
+How to read it: mean MDE is the metric the protocol reports, averaged over the scored
+rooms; 'const' is the same run's constant baseline and 'teacher' the few-shot run's
+same-protocol non-few-shot reference. A config is worse if it raises the mean, and a
+cross-room number below the constant is the only evidence of transfer.
+  no successful cell
+
+Diagnosis written to output/diagnose/cross_domain_20261208_1908.txt
+CSV written to       output/diagnose/cross_domain_20261208_1908.csv
+Total time: 6077.405467987061 seconds

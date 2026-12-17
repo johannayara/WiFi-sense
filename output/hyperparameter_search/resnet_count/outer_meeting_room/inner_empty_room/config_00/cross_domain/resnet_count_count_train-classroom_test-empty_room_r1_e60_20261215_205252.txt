@@ -1,0 +1,14 @@
+================================================================================
+EXPERIMENT RESULTS - Model: resnet_count, Task: count
+================================================================================
+PER_ENV_RESULTS:
+
+empty_room:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.4221 ± 0.0000 (SE)
+  Balanced-count Accuracy: 0.3878 ± 0.0000 (SE)
+  Count MAE: 0.9517 ± 0.0000 (SE)
+  Occupancy Accuracy: nan ± 0.0000 (SE)
+  Occupancy F1: nan ± 0.0000 (SE)
+  Per-count Accuracy: 0:0.000, 1:0.347, 2:0.980, 3:0.306, 4:0.370, 5:0.323
+  Decision: EmptyThr nan

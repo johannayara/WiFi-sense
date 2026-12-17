@@ -1,0 +1,49 @@
+{
+    "protocol": "train the localizer on the selected source rooms -> test the target rooms in a shared transmitter-anchored frame",
+    "model": "localizer",
+    "backbone": "that",
+    "task": "localization",
+    "train_dataset": "wimans",
+    "test_dataset": "wimans",
+    "train_profile": "wimans",
+    "test_profile": "wimans",
+    "train_envs": [
+        "empty_room",
+        "classroom"
+    ],
+    "test_envs": [
+        "meeting_room"
+    ],
+    "repeat": 3,
+    "epochs": 60,
+    "window": 400,
+    "features": "avg",
+    "standardize": "window",
+    "tx_frame_rect_m": [
+        -10.399999618530273,
+        8.800000190734863,
+        -11.699999809265137,
+        14.0
+    ],
+    "per_env": {
+        "meeting_room": {
+            "avg_mean_error_m": 2.2745394523318594,
+            "std_mean_error_m": 0.032717341947018155,
+            "se_mean_error_m": 0.01888936618027997,
+            "avg_rmse_m": 2.4885207350334846,
+            "std_rmse_m": 0.03676075694639638,
+            "se_rmse_m": 0.021223832918616355,
+            "avg_median_error_m": 2.4403964709293073,
+            "std_median_error_m": 0.08193841758136261,
+            "se_median_error_m": 0.04730716744757167,
+            "avg_mean_error_norm": 0.10987466563330311,
+            "std_mean_error_norm": 0.0010489700378293432,
+            "se_mean_error_norm": 0.0006056231337126232,
+            "avg_occupancy_accuracy": 0.3866442199775533,
+            "std_occupancy_accuracy": 0.017278119324736968,
+            "se_occupancy_accuracy": 0.009975526843227363,
+            "avg_const_mean_error_m": 2.1738255708174945,
+            "avg_const_occupancy_accuracy": 0.4090909090909091
+        }
+    }
+}

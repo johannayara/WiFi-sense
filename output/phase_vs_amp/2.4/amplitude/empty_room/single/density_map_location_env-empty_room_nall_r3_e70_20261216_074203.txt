@@ -1,0 +1,17 @@
+================================================================================
+EXPERIMENT RESULTS - Model: density_map, Task: location
+================================================================================
+SINGLE MODEL RESULTS:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.5115 ± 0.0174 (SE)
+  Balanced-count Accuracy: 0.5733 ± 0.0139 (SE)
+  Count MAE: 0.5873 ± 0.0186 (SE)
+  Occupancy Accuracy: 0.8243 ± 0.0034 (SE)
+  Occupancy F1: 0.8258 ± 0.0034 (SE)
+  Layout-free Mass Accuracy: 0.7954 ± 0.0018 (SE)
+  Layout-free Mass MAE: 0.2187 ± 0.0098 (SE)
+  Position Error (m): 1.6695 ± 0.5413 (SE)
+  Position Miss Rate: 0.0997 ± 0.0397 (SE)
+  Position False Positive Rate: 0.1375 ± 0.0350 (SE)
+  Per-count Accuracy: 0:1.000, 1:0.308, 2:0.529, 3:0.226, 4:0.378, 5:1.000
+  Decision: Thr 0.4800 - EmptyThr nan - peakThr 0.4956 - mass/person 25.379

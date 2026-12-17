@@ -1,0 +1,12 @@
+================================================================================
+EXPERIMENT RESULTS - Model: AMAR_WO_RVQ, Task: location
+================================================================================
+PER_ENV_RESULTS:
+
+meeting_room:
+  Avg Accuracy: 0.5332 ± 0.0000 (SE)
+  Avg Precision: 0.5498 ± 0.0000 (SE)
+  Avg Recall: 0.4261 ± 0.0000 (SE)
+  Avg F1 Score: 0.4742 ± 0.0000 (SE)
+  Avg Perfect Prediction %: 5.3695 ± 0.0000 (SE)
+  Avg Total Error: 2.3424 ± 0.0000 (SE)

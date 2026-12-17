@@ -1,0 +1,288 @@
+Log: output/logs/density_checkpoint_meeting_room_classroom_20261215_025037.log
+Using device: cuda
+Training rooms: ['meeting_room', 'classroom'] (3386 train / 376 valid) | Test rooms: ['empty_room']
+DensityMapNet(
+  5.06 M, 99.946% Params, 827.57 MMac, 91.779% MACs, 
+  (backbone): THAT(
+    4.91 M, 97.009% Params, 825.18 MMac, 91.514% MACs, 
+    (layer_left_pooling): AvgPool1d(0, 0.000% Params, 810.0 KMac, 0.090% MACs, kernel_size=(20,), stride=(20,), padding=(0,))
+    (layer_left_gaussian): Gaussian_Position(0, 0.000% Params, 0.0 Mac, 0.000% MACs, )
+    (layer_left_encoder): ModuleList(
+      (0-3): 4 x Encoder(
+        952.29 k, 18.813% Params, 155.3 MMac, 17.223% MACs, 
+        (layer_norm_0): LayerNorm(540, 0.011% Params, 40.5 KMac, 0.004% MACs, (270,), eps=1e-06, elementwise_affine=True)
+        (layer_attention): MultiheadAttention(
+          292.68 k, 5.782% Params, 56.32 MMac, 6.246% MACs, 
+          (out_proj): NonDynamicallyQuantizableLinear(0, 0.000% Params, 0.0 Mac, 0.000% MACs, in_features=270, out_features=270, bias=True)
+        )
+        (layer_dropout_0): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+        (layer_norm_1): LayerNorm(540, 0.011% Params, 40.5 KMac, 0.004% MACs, (270,), eps=1e-06, elementwise_affine=True)
+        (layer_cnn): ModuleList(
+          (0): Sequential(
+            73.71 k, 1.456% Params, 11.1 MMac, 1.231% MACs, 
+            (0): SamePadConv1d(
+              73.17 k, 1.445% Params, 10.98 MMac, 1.217% MACs, 
+              (layer_conv): Conv1d(73.17 k, 1.445% Params, 10.98 MMac, 1.217% MACs, 270, 270, kernel_size=(1,), stride=(1,))
+            )
+            (1): BatchNorm1d(540, 0.011% Params, 81.0 KMac, 0.009% MACs, 270, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+            (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+            (3): LeakyReLU(0, 0.000% Params, 40.5 KMac, 0.004% MACs, negative_slope=0.01)
+          )
+          (1): Sequential(
+            219.51 k, 4.336% Params, 32.97 MMac, 3.656% MACs, 
+            (0): SamePadConv1d(
+              218.97 k, 4.326% Params, 32.85 MMac, 3.643% MACs, 
+              (layer_conv): Conv1d(218.97 k, 4.326% Params, 32.85 MMac, 3.643% MACs, 270, 270, kernel_size=(3,), stride=(1,))
+            )
+            (1): BatchNorm1d(540, 0.011% Params, 81.0 KMac, 0.009% MACs, 270, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+            (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+            (3): LeakyReLU(0, 0.000% Params, 40.5 KMac, 0.004% MACs, negative_slope=0.01)
+          )
+          (2): Sequential(
+            365.31 k, 7.217% Params, 54.84 MMac, 6.082% MACs, 
+            (0): SamePadConv1d(
+              364.77 k, 7.206% Params, 54.72 MMac, 6.068% MACs, 
+              (layer_conv): Conv1d(364.77 k, 7.206% Params, 54.72 MMac, 6.068% MACs, 270, 270, kernel_size=(5,), stride=(1,))
+            )
+            (1): BatchNorm1d(540, 0.011% Params, 81.0 KMac, 0.009% MACs, 270, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+            (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+            (3): LeakyReLU(0, 0.000% Params, 40.5 KMac, 0.004% MACs, negative_slope=0.01)
+          )
+        )
+        (layer_dropout_1): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+      )
+    )
+    (layer_left_norm): LayerNorm(540, 0.011% Params, 40.5 KMac, 0.004% MACs, (270,), eps=1e-06, elementwise_affine=True)
+    (layer_left_cnn_0): Conv1d(276.61 k, 5.464% Params, 39.55 MMac, 4.387% MACs, 270, 128, kernel_size=(8,), stride=(1,))
+    (layer_left_cnn_1): Conv1d(553.09 k, 10.926% Params, 74.67 MMac, 8.281% MACs, 270, 128, kernel_size=(16,), stride=(1,))
+    (layer_left_dropout): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.5, inplace=False)
+    (layer_right_pooling): AvgPool1d(0, 0.000% Params, 810.0 KMac, 0.090% MACs, kernel_size=(20,), stride=(20,), padding=(0,))
+    (layer_right_encoder): ModuleList(
+      (0): Encoder(
+        227.55 k, 4.495% Params, 84.12 MMac, 9.329% MACs, 
+        (layer_norm_0): LayerNorm(300, 0.006% Params, 40.5 KMac, 0.004% MACs, (150,), eps=1e-06, elementwise_affine=True)
+        (layer_attention): MultiheadAttention(
+          90.6 k, 1.790% Params, 47.1 MMac, 5.224% MACs, 
+          (out_proj): NonDynamicallyQuantizableLinear(0, 0.000% Params, 0.0 Mac, 0.000% MACs, in_features=150, out_features=150, bias=True)
+        )
+        (layer_dropout_0): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+        (layer_norm_1): LayerNorm(300, 0.006% Params, 40.5 KMac, 0.004% MACs, (150,), eps=1e-06, elementwise_affine=True)
+        (layer_cnn): ModuleList(
+          (0): Sequential(
+            22.95 k, 0.453% Params, 6.24 MMac, 0.692% MACs, 
+            (0): SamePadConv1d(
+              22.65 k, 0.447% Params, 6.12 MMac, 0.678% MACs, 
+              (layer_conv): Conv1d(22.65 k, 0.447% Params, 6.12 MMac, 0.678% MACs, 150, 150, kernel_size=(1,), stride=(1,))
+            )
+            (1): BatchNorm1d(300, 0.006% Params, 81.0 KMac, 0.009% MACs, 150, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+            (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+            (3): LeakyReLU(0, 0.000% Params, 40.5 KMac, 0.004% MACs, negative_slope=0.01)
+          )
+          (1): Sequential(
+            45.45 k, 0.898% Params, 12.31 MMac, 1.365% MACs, 
+            (0): SamePadConv1d(
+              45.15 k, 0.892% Params, 12.19 MMac, 1.352% MACs, 
+              (layer_conv): Conv1d(45.15 k, 0.892% Params, 12.19 MMac, 1.352% MACs, 150, 150, kernel_size=(2,), stride=(1,))
+            )
+            (1): BatchNorm1d(300, 0.006% Params, 81.0 KMac, 0.009% MACs, 150, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+            (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+            (3): LeakyReLU(0, 0.000% Params, 40.5 KMac, 0.004% MACs, negative_slope=0.01)
+          )
+          (2): Sequential(
+            67.95 k, 1.342% Params, 18.39 MMac, 2.039% MACs, 
+            (0): SamePadConv1d(
+              67.65 k, 1.336% Params, 18.27 MMac, 2.026% MACs, 
+              (layer_conv): Conv1d(67.65 k, 1.336% Params, 18.27 MMac, 2.026% MACs, 150, 150, kernel_size=(3,), stride=(1,))
+            )
+            (1): BatchNorm1d(300, 0.006% Params, 81.0 KMac, 0.009% MACs, 150, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+            (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+            (3): LeakyReLU(0, 0.000% Params, 40.5 KMac, 0.004% MACs, negative_slope=0.01)
+          )
+        )
+        (layer_dropout_1): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.1, inplace=False)
+      )
+    )
+    (layer_right_norm): LayerNorm(300, 0.006% Params, 40.5 KMac, 0.004% MACs, (150,), eps=1e-06, elementwise_affine=True)
+    (layer_right_cnn_0): Conv1d(4.82 k, 0.095% Params, 1.3 MMac, 0.144% MACs, 150, 16, kernel_size=(2,), stride=(1,))
+    (layer_right_cnn_1): Conv1d(9.62 k, 0.190% Params, 2.57 MMac, 0.285% MACs, 150, 16, kernel_size=(4,), stride=(1,))
+    (layer_right_dropout): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.5, inplace=False)
+    (layer_leakyrelu): LeakyReLU(0, 0.000% Params, 44.16 KMac, 0.005% MACs, negative_slope=0.01)
+    (layer_output): Linear(28.9 k, 0.571% Params, 28.9 KMac, 0.003% MACs, in_features=288, out_features=100, bias=True)
+  )
+  (decoder_fc): Sequential(
+    103.42 k, 2.043% Params, 104.45 KMac, 0.012% MACs, 
+    (0): Linear(103.42 k, 2.043% Params, 103.42 KMac, 0.011% MACs, in_features=100, out_features=1024, bias=True)
+    (1): LeakyReLU(0, 0.000% Params, 1.02 KMac, 0.000% MACs, negative_slope=0.01)
+    (2): Dropout(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.3, inplace=False)
+  )
+  (decoder_conv): Sequential(
+    45.27 k, 0.894% Params, 2.29 MMac, 0.254% MACs, 
+    (0): ConvTranspose2d(32.8 k, 0.648% Params, 526.34 KMac, 0.058% MACs, 64, 32, kernel_size=(4, 4), stride=(2, 2), padding=(1, 1))
+    (1): LeakyReLU(0, 0.000% Params, 2.05 KMac, 0.000% MACs, negative_slope=0.01)
+    (2): Dropout2d(0, 0.000% Params, 0.0 Mac, 0.000% MACs, p=0.3, inplace=False)
+    (3): ConvTranspose2d(8.21 k, 0.162% Params, 528.38 KMac, 0.059% MACs, 32, 16, kernel_size=(4, 4), stride=(2, 2), padding=(1, 1))
+    (4): LeakyReLU(0, 0.000% Params, 4.1 KMac, 0.000% MACs, negative_slope=0.01)
+    (5): ConvTranspose2d(4.11 k, 0.081% Params, 1.06 MMac, 0.118% MACs, 16, 16, kernel_size=(4, 4), stride=(2, 2), padding=(1, 1))
+    (6): LeakyReLU(0, 0.000% Params, 16.38 KMac, 0.002% MACs, negative_slope=0.01)
+    (7): Conv2d(145, 0.003% Params, 148.48 KMac, 0.016% MACs, 16, 1, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1))
+  )
+)wandb: WARNING Using a boolean value for 'reinit' is deprecated. Use 'return_previous' or 'finish_previous' instead.
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261215_025140-1p6rl1a2
+wandb: View this run in the terminal with `wandb leet`
+
+Parameters: 5061987 - FLOPs: 1803388992
+Repeat 0
+Epoch 0/70 - 20.506s - Loss 0.268398 - ValidLoss 0.199328 - Valid Acc 0.2447 - Valid Bal 0.3672 - Valid MAE 1.2606 - Thr 0.50 - EmptyThr nan - PeakThr 0.4896
+Epoch 1/70 - 15.623s - Loss 0.175592 - ValidLoss 0.187786 - Valid Acc 0.1755 - Valid Bal 0.3125 - Valid MAE 1.2979 - Thr 0.50 - EmptyThr nan - PeakThr 0.5019
+Epoch 2/70 - 15.186s - Loss 0.171641 - ValidLoss 0.192277 - Valid Acc 0.1915 - Valid Bal 0.3089 - Valid MAE 2.8378 - Thr 0.50 - EmptyThr nan - PeakThr 0.5211
+Epoch 3/70 - 12.079s - Loss 0.168789 - ValidLoss 0.184097 - Valid Acc 0.1543 - Valid Bal 0.2884 - Valid MAE 1.5160 - Thr 0.50 - EmptyThr nan - PeakThr 0.5345
+Epoch 4/70 - 11.763s - Loss 0.168110 - ValidLoss 0.180080 - Valid Acc 0.3324 - Valid Bal 0.4342 - Valid MAE 1.2500 - Thr 0.50 - EmptyThr nan - PeakThr 0.3890
+Epoch 5/70 - 11.317s - Loss 0.164578 - ValidLoss 0.183655 - Valid Acc 0.2926 - Valid Bal 0.3845 - Valid MAE 1.4202 - Thr 0.50 - EmptyThr nan - PeakThr 0.3924
+Epoch 6/70 - 12.177s - Loss 0.166044 - ValidLoss 0.179871 - Valid Acc 0.2739 - Valid Bal 0.4152 - Valid MAE 1.1303 - Thr 0.50 - EmptyThr nan - PeakThr 0.4281
+Epoch 7/70 - 10.843s - Loss 0.164794 - ValidLoss 0.179872 - Valid Acc 0.2713 - Valid Bal 0.4245 - Valid MAE 0.9441 - Thr 0.50 - EmptyThr nan - PeakThr 0.5855
+Epoch 8/70 - 10.853s - Loss 0.161528 - ValidLoss 0.182116 - Valid Acc 0.2846 - Valid Bal 0.4188 - Valid MAE 1.0186 - Thr 0.50 - EmptyThr nan - PeakThr 0.3993
+Epoch 9/70 - 11.059s - Loss 0.161603 - ValidLoss 0.177388 - Valid Acc 0.3165 - Valid Bal 0.4479 - Valid MAE 1.0239 - Thr 0.50 - EmptyThr nan - PeakThr 0.4038
+Epoch 10/70 - 11.637s - Loss 0.162541 - ValidLoss 0.177440 - Valid Acc 0.2872 - Valid Bal 0.4207 - Valid MAE 0.9574 - Thr 0.50 - EmptyThr nan - PeakThr 0.3554
+Epoch 11/70 - 10.991s - Loss 0.161748 - ValidLoss 0.176582 - Valid Acc 0.2793 - Valid Bal 0.4244 - Valid MAE 0.9441 - Thr 0.50 - EmptyThr nan - PeakThr 0.6701
+Epoch 12/70 - 11.528s - Loss 0.161565 - ValidLoss 0.179206 - Valid Acc 0.2979 - Valid Bal 0.4404 - Valid MAE 0.8963 - Thr 0.50 - EmptyThr nan - PeakThr 0.4832
+Epoch 13/70 - 11.270s - Loss 0.162100 - ValidLoss 0.178226 - Valid Acc 0.3750 - Valid Bal 0.4973 - Valid MAE 0.8670 - Thr 0.50 - EmptyThr nan - PeakThr 0.3721
+Epoch 14/70 - 11.587s - Loss 0.164568 - ValidLoss 0.176210 - Valid Acc 0.3457 - Valid Bal 0.4768 - Valid MAE 0.9362 - Thr 0.50 - EmptyThr nan - PeakThr 0.3597
+Epoch 15/70 - 11.067s - Loss 0.161920 - ValidLoss 0.175683 - Valid Acc 0.2979 - Valid Bal 0.4535 - Valid MAE 0.9867 - Thr 0.50 - EmptyThr nan - PeakThr 0.3584
+Epoch 16/70 - 10.930s - Loss 0.160195 - ValidLoss 0.174082 - Valid Acc 0.3484 - Valid Bal 0.4361 - Valid MAE 1.2314 - Thr 0.50 - EmptyThr nan - PeakThr 0.3039
+Epoch 17/70 - 11.299s - Loss 0.159194 - ValidLoss 0.175744 - Valid Acc 0.2713 - Valid Bal 0.4237 - Valid MAE 0.9681 - Thr 0.50 - EmptyThr nan - PeakThr 0.6656
+Epoch 18/70 - 10.978s - Loss 0.159361 - ValidLoss 0.173237 - Valid Acc 0.3830 - Valid Bal 0.4862 - Valid MAE 0.8059 - Thr 0.50 - EmptyThr nan - PeakThr 0.3241
+Epoch 19/70 - 11.043s - Loss 0.159867 - ValidLoss 0.174775 - Valid Acc 0.3085 - Valid Bal 0.4482 - Valid MAE 0.9973 - Thr 0.50 - EmptyThr nan - PeakThr 0.3274
+Epoch 20/70 - 10.607s - Loss 0.161866 - ValidLoss 0.173764 - Valid Acc 0.3457 - Valid Bal 0.4676 - Valid MAE 0.8165 - Thr 0.50 - EmptyThr nan - PeakThr 0.3363
+Epoch 21/70 - 10.530s - Loss 0.159776 - ValidLoss 0.174035 - Valid Acc 0.3644 - Valid Bal 0.4852 - Valid MAE 0.9122 - Thr 0.50 - EmptyThr nan - PeakThr 0.3298
+Epoch 22/70 - 11.324s - Loss 0.158860 - ValidLoss 0.173416 - Valid Acc 0.3378 - Valid Bal 0.4456 - Valid MAE 1.1223 - Thr 0.50 - EmptyThr nan - PeakThr 0.2805
+Epoch 23/70 - 10.961s - Loss 0.160258 - ValidLoss 0.172404 - Valid Acc 0.3697 - Valid Bal 0.5005 - Valid MAE 0.8085 - Thr 0.50 - EmptyThr nan - PeakThr 0.3096
+Epoch 24/70 - 10.542s - Loss 0.155892 - ValidLoss 0.174461 - Valid Acc 0.3457 - Valid Bal 0.4740 - Valid MAE 0.8431 - Thr 0.50 - EmptyThr nan - PeakThr 0.3951
+Epoch 25/70 - 10.821s - Loss 0.158086 - ValidLoss 0.170692 - Valid Acc 0.3564 - Valid Bal 0.4774 - Valid MAE 0.8351 - Thr 0.50 - EmptyThr nan - PeakThr 0.2995
+Epoch 26/70 - 10.892s - Loss 0.157637 - ValidLoss 0.171653 - Valid Acc 0.2686 - Valid Bal 0.4230 - Valid MAE 0.9255 - Thr 0.50 - EmptyThr nan - PeakThr 0.6964
+Epoch 27/70 - 11.336s - Loss 0.160025 - ValidLoss 0.171266 - Valid Acc 0.4202 - Valid Bal 0.4931 - Valid MAE 0.8191 - Thr 0.50 - EmptyThr nan - PeakThr 0.2928
+Epoch 28/70 - 10.771s - Loss 0.154858 - ValidLoss 0.170271 - Valid Acc 0.3777 - Valid Bal 0.4955 - Valid MAE 0.7606 - Thr 0.50 - EmptyThr nan - PeakThr 0.3175
+Epoch 29/70 - 10.457s - Loss 0.156693 - ValidLoss 0.170325 - Valid Acc 0.4601 - Valid Bal 0.5291 - Valid MAE 0.7261 - Thr 0.50 - EmptyThr nan - PeakThr 0.3187
+Epoch 30/70 - 11.350s - Loss 0.156892 - ValidLoss 0.170887 - Valid Acc 0.4947 - Valid Bal 0.5586 - Valid MAE 0.6596 - Thr 0.50 - EmptyThr nan - PeakThr 0.2817
+Epoch 31/70 - 10.616s - Loss 0.153915 - ValidLoss 0.169615 - Valid Acc 0.3590 - Valid Bal 0.4869 - Valid MAE 0.7979 - Thr 0.50 - EmptyThr nan - PeakThr 0.3238
+Epoch 32/70 - 10.901s - Loss 0.156885 - ValidLoss 0.170242 - Valid Acc 0.3564 - Valid Bal 0.4795 - Valid MAE 0.8803 - Thr 0.50 - EmptyThr nan - PeakThr 0.3515
+Epoch 33/70 - 10.396s - Loss 0.154538 - ValidLoss 0.169413 - Valid Acc 0.3830 - Valid Bal 0.4950 - Valid MAE 0.7367 - Thr 0.50 - EmptyThr nan - PeakThr 0.3456
+Epoch 34/70 - 10.638s - Loss 0.153748 - ValidLoss 0.168784 - Valid Acc 0.4069 - Valid Bal 0.5291 - Valid MAE 0.7420 - Thr 0.50 - EmptyThr nan - PeakThr 0.3361
+Epoch 35/70 - 10.942s - Loss 0.152824 - ValidLoss 0.169904 - Valid Acc 0.3590 - Valid Bal 0.4745 - Valid MAE 0.8005 - Thr 0.50 - EmptyThr nan - PeakThr 0.3093
+Epoch 36/70 - 11.013s - Loss 0.154320 - ValidLoss 0.168564 - Valid Acc 0.4415 - Valid Bal 0.5456 - Valid MAE 0.6622 - Thr 0.50 - EmptyThr nan - PeakThr 0.3384
+Epoch 37/70 - 10.566s - Loss 0.153768 - ValidLoss 0.167451 - Valid Acc 0.3484 - Valid Bal 0.4952 - Valid MAE 0.7473 - Thr 0.50 - EmptyThr nan - PeakThr 0.4285
+Epoch 38/70 - 10.649s - Loss 0.153811 - ValidLoss 0.166566 - Valid Acc 0.3883 - Valid Bal 0.5121 - Valid MAE 0.7181 - Thr 0.50 - EmptyThr nan - PeakThr 0.3527
+Epoch 39/70 - 10.961s - Loss 0.152865 - ValidLoss 0.166985 - Valid Acc 0.4335 - Valid Bal 0.5332 - Valid MAE 0.6649 - Thr 0.50 - EmptyThr nan - PeakThr 0.3463
+Epoch 40/70 - 10.739s - Loss 0.151631 - ValidLoss 0.165854 - Valid Acc 0.3803 - Valid Bal 0.5034 - Valid MAE 0.7394 - Thr 0.50 - EmptyThr nan - PeakThr 0.3289
+Epoch 41/70 - 10.453s - Loss 0.154659 - ValidLoss 0.167515 - Valid Acc 0.5133 - Valid Bal 0.5845 - Valid MAE 0.5718 - Thr 0.50 - EmptyThr nan - PeakThr 0.3493
+Epoch 42/70 - 10.166s - Loss 0.152553 - ValidLoss 0.165292 - Valid Acc 0.3883 - Valid Bal 0.5230 - Valid MAE 0.7101 - Thr 0.50 - EmptyThr nan - PeakThr 0.3945
+Epoch 43/70 - 10.661s - Loss 0.153166 - ValidLoss 0.165987 - Valid Acc 0.3617 - Valid Bal 0.5004 - Valid MAE 0.7207 - Thr 0.50 - EmptyThr nan - PeakThr 0.4072
+Epoch 44/70 - 10.767s - Loss 0.152270 - ValidLoss 0.165122 - Valid Acc 0.4229 - Valid Bal 0.5386 - Valid MAE 0.6463 - Thr 0.50 - EmptyThr nan - PeakThr 0.4672
+Epoch 45/70 - 10.881s - Loss 0.149803 - ValidLoss 0.164020 - Valid Acc 0.4122 - Valid Bal 0.5244 - Valid MAE 0.6941 - Thr 0.50 - EmptyThr nan - PeakThr 0.2984
+Epoch 46/70 - 10.520s - Loss 0.149336 - ValidLoss 0.164554 - Valid Acc 0.3883 - Valid Bal 0.4912 - Valid MAE 0.7580 - Thr 0.50 - EmptyThr nan - PeakThr 0.3126
+Epoch 47/70 - 10.567s - Loss 0.148569 - ValidLoss 0.163671 - Valid Acc 0.4176 - Valid Bal 0.5173 - Valid MAE 0.7101 - Thr 0.50 - EmptyThr nan - PeakThr 0.2767
+Epoch 48/70 - 11.072s - Loss 0.149854 - ValidLoss 0.163542 - Valid Acc 0.4282 - Valid Bal 0.5419 - Valid MAE 0.6596 - Thr 0.50 - EmptyThr nan - PeakThr 0.3645
+Epoch 49/70 - 10.637s - Loss 0.147306 - ValidLoss 0.163298 - Valid Acc 0.4362 - Valid Bal 0.5450 - Valid MAE 0.6410 - Thr 0.50 - EmptyThr nan - PeakThr 0.4086
+Epoch 50/70 - 10.507s - Loss 0.149653 - ValidLoss 0.161529 - Valid Acc 0.3936 - Valid Bal 0.5345 - Valid MAE 0.6835 - Thr 0.50 - EmptyThr nan - PeakThr 0.4421
+Epoch 51/70 - 10.175s - Loss 0.147812 - ValidLoss 0.161922wandb: 
+wandb: Run history:
+wandb:                                                  epoch ▁▁▁▁▂▂▂▂▂▂▂▃▃▃▃▄▄▄▄▄▅▅▅▅▅▅▅▆▆▆▇▇▇▇▇▇▇▇██
+wandb:                                          learning_rate ████████▇▇▇▆▆▆▆▅▅▅▅▅▄▄▄▃▃▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁
+wandb:               test_results_per_env/empty_room/accuracy ▁
+wandb:      test_results_per_env/empty_room/balanced_accuracy ▁
+wandb:                    test_results_per_env/empty_room/mae ▁
+wandb:          test_results_per_env/empty_room/mass_accuracy ▁
+wandb: test_results_per_env/empty_room/mass_balanced_accuracy ▁
+wandb:               test_results_per_env/empty_room/mass_mae ▁
+wandb:     test_results_per_env/empty_room/occupancy_accuracy ▁
+wandb:           test_results_per_env/empty_room/occupancy_f1 ▁
+wandb:                                                    +24 ...
+wandb: 
+wandb: Run summary:
+wandb:                                                  epoch 69
+wandb:                                          learning_rate 0.00012
+wandb:               test_results_per_env/empty_room/accuracy 0.18235
+wandb:      test_results_per_env/empty_room/balanced_accuracy 0.19501
+wandb:        test_results_per_env/empty_room/empty_threshold nan
+wandb:                    test_results_per_env/empty_room/mae 1.73206
+wandb:          test_results_per_env/empty_room/mass_accuracy 0.2823
+wandb: test_results_per_env/empty_room/mass_balanced_accuracy 0.2486
+wandb:               test_results_per_env/empty_room/mass_mae 1.31313
+wandb:     test_results_per_env/empty_room/occupancy_accuracy 0.55056
+wandb:                                                    +24 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261215_025140-1p6rl1a2
+wandb: Find logs at: ./wandb/offline-run-20261215_025140-1p6rl1a2/logs
+ - Valid Acc 0.3830 - Valid Bal 0.5174 - Valid MAE 0.6489 - Thr 0.50 - EmptyThr nan - PeakThr 0.5750
+Epoch 52/70 - 10.605s - Loss 0.146256 - ValidLoss 0.161560 - Valid Acc 0.4202 - Valid Bal 0.5512 - Valid MAE 0.6543 - Thr 0.50 - EmptyThr nan - PeakThr 0.4501
+Epoch 53/70 - 10.600s - Loss 0.146407 - ValidLoss 0.160763 - Valid Acc 0.4335 - Valid Bal 0.5479 - Valid MAE 0.6356 - Thr 0.50 - EmptyThr nan - PeakThr 0.3744
+Epoch 54/70 - 10.742s - Loss 0.149495 - ValidLoss 0.160399 - Valid Acc 0.4043 - Valid Bal 0.5421 - Valid MAE 0.6676 - Thr 0.50 - EmptyThr nan - PeakThr 0.4671
+Epoch 55/70 - 10.304s - Loss 0.146053 - ValidLoss 0.160948 - Valid Acc 0.4176 - Valid Bal 0.5422 - Valid MAE 0.6596 - Thr 0.50 - EmptyThr nan - PeakThr 0.4646
+Epoch 56/70 - 10.053s - Loss 0.145861 - ValidLoss 0.160506 - Valid Acc 0.4362 - Valid Bal 0.5598 - Valid MAE 0.6303 - Thr 0.50 - EmptyThr nan - PeakThr 0.4604
+Epoch 57/70 - 10.606s - Loss 0.147792 - ValidLoss 0.160330 - Valid Acc 0.4122 - Valid Bal 0.5445 - Valid MAE 0.6489 - Thr 0.50 - EmptyThr nan - PeakThr 0.5128
+Epoch 58/70 - 10.159s - Loss 0.145485 - ValidLoss 0.159677 - Valid Acc 0.4282 - Valid Bal 0.5568 - Valid MAE 0.5984 - Thr 0.50 - EmptyThr nan - PeakThr 0.6669
+Epoch 59/70 - 10.336s - Loss 0.146725 - ValidLoss 0.158970 - Valid Acc 0.4574 - Valid Bal 0.5744 - Valid MAE 0.5931 - Thr 0.50 - EmptyThr nan - PeakThr 0.5469
+Epoch 60/70 - 10.163s - Loss 0.143452 - ValidLoss 0.159508 - Valid Acc 0.4176 - Valid Bal 0.5529 - Valid MAE 0.6516 - Thr 0.50 - EmptyThr nan - PeakThr 0.4414
+Epoch 61/70 - 10.314s - Loss 0.147856 - ValidLoss 0.158955 - Valid Acc 0.4867 - Valid Bal 0.5970 - Valid MAE 0.5638 - Thr 0.50 - EmptyThr nan - PeakThr 0.4391
+Epoch 62/70 - 10.557s - Loss 0.143706 - ValidLoss 0.158734 - Valid Acc 0.4388 - Valid Bal 0.5702 - Valid MAE 0.6303 - Thr 0.50 - EmptyThr nan - PeakThr 0.4474
+Epoch 63/70 - 10.218s - Loss 0.145027 - ValidLoss 0.158869 - Valid Acc 0.4309 - Valid Bal 0.5592 - Valid MAE 0.6197 - Thr 0.50 - EmptyThr nan - PeakThr 0.5045
+Epoch 64/70 - 10.307s - Loss 0.146020 - ValidLoss 0.159398 - Valid Acc 0.4495 - Valid Bal 0.5699 - Valid MAE 0.6197 - Thr 0.50 - EmptyThr nan - PeakThr 0.4356
+Epoch 65/70 - 10.206s - Loss 0.146030 - ValidLoss 0.158867 - Valid Acc 0.4415 - Valid Bal 0.5696 - Valid MAE 0.6090 - Thr 0.50 - EmptyThr nan - PeakThr 0.5801
+Epoch 66/70 - 10.240s - Loss 0.146733 - ValidLoss 0.158836 - Valid Acc 0.4681 - Valid Bal 0.5929 - Valid MAE 0.5585 - Thr 0.50 - EmptyThr nan - PeakThr 0.6132
+Epoch 67/70 - 10.465s - Loss 0.143374 - ValidLoss 0.158546 - Valid Acc 0.4441 - Valid Bal 0.5697 - Valid MAE 0.6144 - Thr 0.50 - EmptyThr nan - PeakThr 0.5378
+Epoch 68/70 - 10.080s - Loss 0.141902 - ValidLoss 0.158287 - Valid Acc 0.4388 - Valid Bal 0.5690 - Valid MAE 0.6011 - Thr 0.50 - EmptyThr nan - PeakThr 0.4829
+Epoch 69/70 - 10.575s - Loss 0.143906 - ValidLoss 0.159229 - Valid Acc 0.4282 - Valid Bal 0.5517 - Valid MAE 0.6543 - Thr 0.50 - EmptyThr nan - PeakThr 0.4469
+Epoch that the model was saved 66
+Best smoothed balanced count accuracy: 0.575330, smoothed count MAE: 0.598384
+  [empty_room] COUNT Acc 0.1823 - Bal 0.1950 - MAE 1.7321 - Occ Acc 0.5506 - Occ F1 0.4289 (Thr 0.50, EmptyThr nan)
+  [empty_room] LAYOUT-FREE mass Acc 0.2823 - mass MAE 1.3131 - position err 6.697 m (miss 0.434, fp 0.252)
+  Checkpoint saved to output/density_checkpoints/meeting_room_classroom/model.pth
+  [sample 1880] true [] m | pred (4.84, 5.47) m | count peaks 1 mass 1
+  [sample 464] true (3.70, 2.65) m | pred (0.47, 2.97), (4.84, 2.97), (2.66, 4.22), (0.47, 5.47) m | count peaks 4 mass 4
+  [sample 756] true (3.70, 6.25), (1.40, 2.65) m | pred (2.66, 4.22) m | count peaks 1 mass 2
+  [sample 1135] true (3.70, 6.25), (3.70, 2.65), (1.40, 2.65) m | pred [] m | count peaks 0 mass 1
+  [sample 1393] true (3.70, 6.25), (3.70, 2.65), (2.55, 4.45), (1.40, 2.65) m | pred (2.66, 4.22) m | count peaks 1 mass 2
+  [sample 1496] true (3.70, 6.25), (3.70, 2.65), (2.55, 4.45), (1.40, 6.25), (1.40, 2.65) m | pred (1.09, 5.78), (4.22, 6.09) m | count peaks 2 mass 3
+
+Visualizations saved at output/density_checkpoints/meeting_room_classroom/empty_room
+
+Detailed Performance Analysis:
+Mean Error: 0.4494 ± 0.2692
+
+Class-wise Mean Absolute Error:
+Class a: 0.4136
+Class b: 0.4678
+Class c: 0.4413
+Class d: 0.4551
+Class e: 0.4694
+
+Perfect Predictions: 10.90%
+
+[empty_room] avg over 1 repeats: Accuracy 0.1823 ± 0.0000 | Balanced 0.1950 ± 0.0000 | MAE 1.7321 ± 0.0000 | Occ Acc 0.5506 ± 0.0000 | Occ F1 0.4289 ± 0.0000
+================================================================================
+EXPERIMENT RESULTS - Model: density_map, Task: location
+================================================================================
+PER_ENV_RESULTS:
+
+empty_room:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.1823 ± 0.0000 (SE)
+  Balanced-count Accuracy: 0.1950 ± 0.0000 (SE)
+  Count MAE: 1.7321 ± 0.0000 (SE)
+  Occupancy Accuracy: 0.5506 ± 0.0000 (SE)
+  Occupancy F1: 0.4289 ± 0.0000 (SE)
+  Layout-free Mass Accuracy: 0.2823 ± 0.0000 (SE)
+  Layout-free Mass MAE: 1.3131 ± 0.0000 (SE)
+  Position Error (m): 6.6973 ± 0.0000 (SE)
+  Constant-position Baseline (m): 9.2324 ± 0.0000 (SE) [mean training-room position; beat it to show a transferable mapping]
+  Position Miss Rate: 0.4337 ± 0.0000 (SE)
+  Position False Positive Rate: 0.2519 ± 0.0000 (SE)
+  Per-count Accuracy: 0:0.313, 1:0.194, 2:0.266, 3:0.125, 4:0.158, 5:0.114
+  Decision: Thr 0.5000 - EmptyThr nan - peakThr 0.6132 - mass/person 39.508
+
+Results saved to: output/cross_domain/density_map_location_train-meeting_room+classroom_test-empty_room_r1_e70_20261215_030642.json
+Report saved to:  output/cross_domain/density_map_location_train-meeting_room+classroom_test-empty_room_r1_e70_20261215_030642.txt
+Total time: 959.3590242862701 seconds
+Total runtime: 966 seconds

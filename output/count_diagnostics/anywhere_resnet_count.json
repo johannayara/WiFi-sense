@@ -1,0 +1,33 @@
+{
+  "room": "anywhere",
+  "model": "resnet_count",
+  "features": "avg",
+  "train_samples": 2172,
+  "valid_samples": 543,
+  "count_min": 0,
+  "count_max": 5,
+  "count_mean": 2.983425414364641,
+  "empty_fraction": 0.0055248618784530384,
+  "constant_mean": 2.994475138121547,
+  "constant_mean_mae": 1.2367347354069371,
+  "best_fixed_count": 3,
+  "best_fixed_mae": 1.2357274401473297,
+  "centroid_mae": 1.9576427255985267,
+  "untrained_output_std": 0.023803571239113808,
+  "input_dependence": true,
+  "best_valid_mae": 0.5102503895759583,
+  "best_step": 480,
+  "last_valid_mae": 0.546460747718811,
+  "ema_valid_mae": 1.2528915405273438,
+  "exact_accuracy": 0.576427255985267,
+  "balanced_accuracy": 0.4791164882028462,
+  "per_class_accuracy": {
+    "0": 0.0,
+    "1": 0.6587301587301587,
+    "2": 0.5957446808510638,
+    "3": 0.4803921568627451,
+    "4": 0.5798319327731093,
+    "5": 0.56
+  },
+  "feasible": true
+}

@@ -1,0 +1,14 @@
+================================================================================
+EXPERIMENT RESULTS - Model: room_localizer-resnet1d, Task: localization
+Train env: meeting_room+empty_room+anywhere | Few-shot ratio: 0.1 | KD weight: 0.3
+Student lr 0.001 | batch 32 | teacher lr 0.001 | teacher batch 32
+================================================================================
+PER_ENV_RESULTS:
+
+CLASSROOM:
+  Student MDE: 1.5361 ± 0.0249 m (SE) | RMSE 1.8392 ± 0.0179 m (SE) | Median 1.3030 ± 0.0328 m (SE)
+  Student Occupancy Accuracy: 0.2467 ± 0.0335 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 2.3629 ± 0.0000 m (SE) | RMSE 2.6436 ± 0.0000 m (SE) | Median 2.1774 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.0915 ± 0.0000 (SE)
+  Constant(training) MDE: 1.7333 m | RMSE 1.9064 m | Median 2.0239 m | OccAcc 0.2017  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.7337 m | RMSE 1.9040 m | Median 2.0823 m | OccAcc 0.2017  (mean support position; beat this to show the few-shot step learned anything)

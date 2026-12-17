@@ -1,0 +1,46 @@
+{
+    "protocol": "train the localizer on WiMANS (real, simulated and/or anywhere) -> test the held-out WiMANS rooms, shared transmitter-anchored metric frame",
+    "model": "resnet1d",
+    "backbone": "resnet1d",
+    "task": "location",
+    "train_envs": [
+        "empty_room",
+        "classroom",
+        "anywhere"
+    ],
+    "test_envs": [
+        "meeting_room"
+    ],
+    "repeat": 3,
+    "epochs": 60,
+    "window": 400,
+    "features": "full",
+    "standardize": "none",
+    "tx_frame_rect_m": [
+        -0.20000001788139343,
+        5.299999713897705,
+        -0.0020000040531158447,
+        8.958000183105469
+    ],
+    "per_env": {
+        "meeting_room": {
+            "avg_mean_error_m": 2.281877599674079,
+            "std_mean_error_m": 0.13434837237289712,
+            "se_mean_error_m": 0.07756606895468024,
+            "avg_rmse_m": 2.4559199450992875,
+            "std_rmse_m": 0.12445945846505646,
+            "se_rmse_m": 0.0718567018479954,
+            "avg_median_error_m": 2.4997703693180107,
+            "std_median_error_m": 0.12754191297718265,
+            "se_median_error_m": 0.07363635779033623,
+            "avg_mean_error_norm": 0.3726782056371753,
+            "std_mean_error_norm": 0.018479321282479727,
+            "se_mean_error_norm": 0.010669041116881252,
+            "avg_occupancy_accuracy": 0.12850729517396184,
+            "std_occupancy_accuracy": 0.07871758161613228,
+            "se_occupancy_accuracy": 0.04544761693603031,
+            "avg_const_mean_error_m": 2.1731074702676443,
+            "avg_const_occupancy_accuracy": 0.19696969696969693
+        }
+    }
+}

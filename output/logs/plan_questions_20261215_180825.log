@@ -1,0 +1,178 @@
+Log: output/logs/plan_questions_20261215_180825.log
+preflight: does nn.backbone reach the encoder?
+
+  head    backbone        built      expected   verdict
+  density default         THAT       THAT       ok
+  density thatv           THATV      THATV      ok
+  density thatv-nostats   THATV      THATV      ok
+  density thatv-nopool    THATV      THATV      ok
+  density thatv-notokens  THATV      THATV      ok
+  density cnn             Backbone   Backbone   ok
+  density resnet1d        ResNet1D   ResNet1D   ok
+  coords  default         THAT       THAT       ok
+  coords  thatv           THATV      THATV      ok
+  coords  thatv-nostats   THATV      THATV      ok
+  coords  thatv-nopool    THATV      THATV      ok
+  coords  thatv-notokens  THATV      THATV      ok
+  coords  cnn             Backbone   Backbone   ok
+  coords  resnet1d        ResNet1D   ResNet1D   ok
+
+no blocked cells: every requested encoder is the encoder that would be built
+
+idx cell                               questions    knob                                                
+------------------------------------------------------------------------------------------------------------
+  0 q2_balance_empty_room-balanced     Q2           density.balance_empty_class=true                    
+  1 q2_balance_empty_room-plain        Q2           density.balance_empty_class=false                   
+  2 q2_balance_meeting_room-balanced   Q2           density.balance_empty_class=true                    
+  3 q2_balance_meeting_room-plain      Q2           density.balance_empty_class=false                   
+  4 q2_balance_classroom-balanced      Q2           density.balance_empty_class=true                    
+  5 q2_balance_classroom-plain         Q2           density.balance_empty_class=false                   
+  6 q1_gate_empty_room                 Q1           density.staged_count / density.empty_threshold      
+  7 q1_gate_meeting_room               Q1           density.staged_count / density.empty_threshold      
+  8 q1_gate_classroom                  Q1           density.staged_count / density.empty_threshold      
+  9 q3_empty_room-density-default      Q3,Q4        nn.backbone=default + density.head=density          
+ 10 q3_empty_room-coords-default       Q3,Q4        nn.backbone=default + density.head=coords           
+ 11 q3_empty_room-density-thatv        Q3,Q4        nn.backbone=thatv + density.head=density            
+ 12 q3_empty_room-coords-thatv         Q3,Q4        nn.backbone=thatv + density.head=coords             
+ 13 q3_empty_room-density-thatv-nostats Q3,Q4        nn.backbone=thatv-nostats + density.head=density    
+ 14 q3_empty_room-coords-thatv-nostats Q3,Q4        nn.backbone=thatv-nostats + density.head=coords     
+ 15 q3_empty_room-density-thatv-nopool Q3,Q4        nn.backbone=thatv-nopool + density.head=density     
+ 16 q3_empty_room-coords-thatv-nopool  Q3,Q4        nn.backbone=thatv-nopool + density.head=coords      
+ 17 q3_empty_room-density-thatv-notokens Q3,Q4        nn.backbone=thatv-notokens + density.head=density   
+ 18 q3_empty_room-coords-thatv-notokens Q3,Q4        nn.backbone=thatv-notokens + density.head=coords    
+ 19 q3_empty_room-density-cnn          Q3,Q4        nn.backbone=cnn + density.head=density              
+ 20 q3_empty_room-coords-cnn           Q3,Q4        nn.backbone=cnn + density.head=coords               
+ 21 q3_empty_room-density-resnet1d     Q3,Q4        nn.backbone=resnet1d + density.head=density         
+ 22 q3_empty_room-coords-resnet1d      Q3,Q4        nn.backbone=resnet1d + density.head=coords          
+ 23 q3_meeting_room-density-default    Q3,Q4        nn.backbone=default + density.head=density          
+ 24 q3_meeting_room-coords-default     Q3,Q4        nn.backbone=default + density.head=coords           
+ 25 q3_meeting_room-density-thatv      Q3,Q4        nn.backbone=thatv + density.head=density            
+ 26 q3_meeting_room-coords-thatv       Q3,Q4        nn.backbone=thatv + density.head=coords             
+ 27 q3_meeting_room-density-thatv-nostats Q3,Q4        nn.backbone=thatv-nostats + density.head=density    
+ 28 q3_meeting_room-coords-thatv-nostats Q3,Q4        nn.backbone=thatv-nostats + density.head=coords     
+ 29 q3_meeting_room-density-thatv-nopool Q3,Q4        nn.backbone=thatv-nopool + density.head=density     
+ 30 q3_meeting_room-coords-thatv-nopool Q3,Q4        nn.backbone=thatv-nopool + density.head=coords      
+ 31 q3_meeting_room-density-thatv-notokens Q3,Q4        nn.backbone=thatv-notokens + density.head=density   
+ 32 q3_meeting_room-coords-thatv-notokens Q3,Q4        nn.backbone=thatv-notokens + density.head=coords    
+ 33 q3_meeting_room-density-cnn        Q3,Q4        nn.backbone=cnn + density.head=density              
+ 34 q3_meeting_room-coords-cnn         Q3,Q4        nn.backbone=cnn + density.head=coords               
+ 35 q3_meeting_room-density-resnet1d   Q3,Q4        nn.backbone=resnet1d + density.head=density         
+ 36 q3_meeting_room-coords-resnet1d    Q3,Q4        nn.backbone=resnet1d + density.head=coords          
+ 37 q3_classroom-density-default       Q3,Q4        nn.backbone=default + density.head=density          
+ 38 q3_classroom-coords-default        Q3,Q4        nn.backbone=default + density.head=coords           
+ 39 q3_classroom-density-thatv         Q3,Q4        nn.backbone=thatv + density.head=density            
+ 40 q3_classroom-coords-thatv          Q3,Q4        nn.backbone=thatv + density.head=coords             
+ 41 q3_classroom-density-thatv-nostats Q3,Q4        nn.backbone=thatv-nostats + density.head=density    
+ 42 q3_classroom-coords-thatv-nostats  Q3,Q4        nn.backbone=thatv-nostats + density.head=coords     
+ 43 q3_classroom-density-thatv-nopool  Q3,Q4        nn.backbone=thatv-nopool + density.head=density     
+ 44 q3_classroom-coords-thatv-nopool   Q3,Q4        nn.backbone=thatv-nopool + density.head=coords      
+ 45 q3_classroom-density-thatv-notokens Q3,Q4        nn.backbone=thatv-notokens + density.head=density   
+ 46 q3_classroom-coords-thatv-notokens Q3,Q4        nn.backbone=thatv-notokens + density.head=coords    
+ 47 q3_classroom-density-cnn           Q3,Q4        nn.backbone=cnn + density.head=density              
+ 48 q3_classroom-coords-cnn            Q3,Q4        nn.backbone=cnn + density.head=coords               
+ 49 q3_classroom-density-resnet1d      Q3,Q4        nn.backbone=resnet1d + density.head=density         
+ 50 q3_classroom-coords-resnet1d       Q3,Q4        nn.backbone=resnet1d + density.head=coords          
+ 51 q6_baseline                        Q6                                                               
+ 52 q6_dump_empty_room                 Q6           density.count_rule=layout_free (peak vs mass)       
+ 53 q6_dump_meeting_room               Q6           density.count_rule=layout_free (peak vs mass)       
+ 54 q6_dump_classroom                  Q6           density.count_rule=layout_free (peak vs mass)       
+ 55 q6_compare                         Q6                                                               
+ 56 q5_lor_all_set-default             Q5,Q6        head=set + backbone=default                         
+ 57 q5_lor_all_set-resnet1d            Q5,Q6        head=set + backbone=resnet1d                        
+ 58 q5_lor_all_density-default         Q5,Q6        head=density + backbone=default                     
+ 59 q5_lor_all_density-resnet1d        Q5,Q6        head=density + backbone=resnet1d                    
+ 60 q5_hwild_Conference_that           Q5           --backbone that                                     
+ 61 q5_hwild_Conference_resnet1d       Q5           --backbone resnet1d                                 
+ 62 q5_hwild_Laboratory_that           Q5           --backbone that                                     
+ 63 q5_hwild_Laboratory_resnet1d       Q5           --backbone resnet1d                                 
+ 64 q5_hwild_Office_that               Q5           --backbone that                                     
+ 65 q5_hwild_Office_resnet1d           Q5           --backbone resnet1d                                 
+ 66 q5_hwild_Lounge_that               Q5           --backbone that                                     
+ 67 q5_hwild_Lounge_resnet1d           Q5           --backbone resnet1d                                 
+ 68 q5_wimans_to_wimans_empty_room_that Q5           wimans->wimans --backbone that                      
+ 69 q5_wimans_to_wimans_empty_room_resnet1d Q5           wimans->wimans --backbone resnet1d                  
+ 70 q5_wimans_to_wimans_meeting_room_that Q5           wimans->wimans --backbone that                      
+ 71 q5_wimans_to_wimans_meeting_room_resnet1d Q5           wimans->wimans --backbone resnet1d                  
+ 72 q5_wimans_to_wimans_classroom_that Q5           wimans->wimans --backbone that                      
+ 73 q5_wimans_to_wimans_classroom_resnet1d Q5           wimans->wimans --backbone resnet1d                  
+ 74 q5_wimans_synth_to_wimans_empty_room_that Q5           wimans_synth->wimans --backbone that                
+ 75 q5_wimans_synth_to_wimans_empty_room_resnet1d Q5           wimans_synth->wimans --backbone resnet1d            
+ 76 q5_wimans_synth_to_wimans_meeting_room_that Q5           wimans_synth->wimans --backbone that                
+ 77 q5_wimans_synth_to_wimans_meeting_room_resnet1d Q5           wimans_synth->wimans --backbone resnet1d            
+ 78 q5_wimans_synth_to_wimans_classroom_that Q5           wimans_synth->wimans --backbone that                
+ 79 q5_wimans_synth_to_wimans_classroom_resnet1d Q5           wimans_synth->wimans --backbone resnet1d            
+ 80 q5_anywhere_to_wimans_empty_room_that Q5           anywhere->wimans --backbone that                    
+ 81 q5_anywhere_to_wimans_empty_room_resnet1d Q5           anywhere->wimans --backbone resnet1d                
+ 82 q5_anywhere_to_wimans_meeting_room_that Q5           anywhere->wimans --backbone that                    
+ 83 q5_anywhere_to_wimans_meeting_room_resnet1d Q5           anywhere->wimans --backbone resnet1d                
+ 84 q5_anywhere_to_wimans_classroom_that Q5           anywhere->wimans --backbone that                    
+ 85 q5_anywhere_to_wimans_classroom_resnet1d Q5           anywhere->wimans --backbone resnet1d                
+ 86 q5_hwild_to_wimans_empty_room_that Q5           hwild->wimans --backbone that                       
+ 87 q5_hwild_to_wimans_empty_room_resnet1d Q5           hwild->wimans --backbone resnet1d                   
+ 88 q5_hwild_to_wimans_meeting_room_that Q5           hwild->wimans --backbone that                       
+ 89 q5_hwild_to_wimans_meeting_room_resnet1d Q5           hwild->wimans --backbone resnet1d                   
+ 90 q5_hwild_to_wimans_classroom_that  Q5           hwild->wimans --backbone that                       
+ 91 q5_hwild_to_wimans_classroom_resnet1d Q5           hwild->wimans --backbone resnet1d                   
+ 92 q5_mix_to_wimans_empty_room_that   Q5           mix->wimans --backbone that                         
+ 93 q5_mix_to_wimans_empty_room_resnet1d Q5           mix->wimans --backbone resnet1d                     
+ 94 q5_mix_to_wimans_meeting_room_that Q5           mix->wimans --backbone that                         
+ 95 q5_mix_to_wimans_meeting_room_resnet1d Q5           mix->wimans --backbone resnet1d                     
+ 96 q5_mix_to_wimans_classroom_that    Q5           mix->wimans --backbone that                         
+ 97 q5_mix_to_wimans_classroom_resnet1d Q5           mix->wimans --backbone resnet1d                     
+ 98 q5_mix_to_mix_Conference_that      Q5           mix->mix --backbone that                            
+ 99 q5_mix_to_mix_Conference_resnet1d  Q5           mix->mix --backbone resnet1d                        
+100 q5_mix_to_mix_Laboratory_that      Q5           mix->mix --backbone that                            
+101 q5_mix_to_mix_Laboratory_resnet1d  Q5           mix->mix --backbone resnet1d                        
+102 q5_mix_to_mix_Office_that          Q5           mix->mix --backbone that                            
+103 q5_mix_to_mix_Office_resnet1d      Q5           mix->mix --backbone resnet1d                        
+104 q5_mix_to_mix_Lounge_that          Q5           mix->mix --backbone that                            
+105 q5_mix_to_mix_Lounge_resnet1d      Q5           mix->mix --backbone resnet1d                        
+106 q5_mix_to_mix_empty_room_that      Q5           mix->mix --backbone that                            
+107 q5_mix_to_mix_empty_room_resnet1d  Q5           mix->mix --backbone resnet1d                        
+108 q5_mix_to_mix_meeting_room_that    Q5           mix->mix --backbone that                            
+109 q5_mix_to_mix_meeting_room_resnet1d Q5           mix->mix --backbone resnet1d                        
+110 q5_mix_to_mix_classroom_that       Q5           mix->mix --backbone that                            
+111 q5_mix_to_mix_classroom_resnet1d   Q5           mix->mix --backbone resnet1d                        
+112 q5_anywhere_to_hwild_Conference_that Q5           anywhere->hwild --backbone that                     
+113 q5_anywhere_to_hwild_Conference_resnet1d Q5           anywhere->hwild --backbone resnet1d                 
+114 q5_anywhere_to_hwild_Laboratory_that Q5           anywhere->hwild --backbone that                     
+115 q5_anywhere_to_hwild_Laboratory_resnet1d Q5           anywhere->hwild --backbone resnet1d                 
+116 q5_anywhere_to_hwild_Office_that   Q5           anywhere->hwild --backbone that                     
+117 q5_anywhere_to_hwild_Office_resnet1d Q5           anywhere->hwild --backbone resnet1d                 
+118 q5_anywhere_to_hwild_Lounge_that   Q5           anywhere->hwild --backbone that                     
+119 q5_anywhere_to_hwild_Lounge_resnet1d Q5           anywhere->hwild --backbone resnet1d                 
+120 q5_wimans_to_hwild_Conference_that Q5           wimans->hwild --backbone that                       
+121 q5_wimans_to_hwild_Conference_resnet1d Q5           wimans->hwild --backbone resnet1d                   
+122 q5_wimans_to_hwild_Laboratory_that Q5           wimans->hwild --backbone that                       
+123 q5_wimans_to_hwild_Laboratory_resnet1d Q5           wimans->hwild --backbone resnet1d                   
+124 q5_wimans_to_hwild_Office_that     Q5           wimans->hwild --backbone that                       
+125 q5_wimans_to_hwild_Office_resnet1d Q5           wimans->hwild --backbone resnet1d                   
+126 q5_wimans_to_hwild_Lounge_that     Q5           wimans->hwild --backbone that                       
+127 q5_wimans_to_hwild_Lounge_resnet1d Q5           wimans->hwild --backbone resnet1d                   
+128 q5_anywhere_to_mix_Conference_that Q5           anywhere->mix --backbone that                       
+129 q5_anywhere_to_mix_Conference_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+130 q5_anywhere_to_mix_Laboratory_that Q5           anywhere->mix --backbone that                       
+131 q5_anywhere_to_mix_Laboratory_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+132 q5_anywhere_to_mix_Office_that     Q5           anywhere->mix --backbone that                       
+133 q5_anywhere_to_mix_Office_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+134 q5_anywhere_to_mix_Lounge_that     Q5           anywhere->mix --backbone that                       
+135 q5_anywhere_to_mix_Lounge_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+136 q5_anywhere_to_mix_empty_room_that Q5           anywhere->mix --backbone that                       
+137 q5_anywhere_to_mix_empty_room_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+138 q5_anywhere_to_mix_meeting_room_that Q5           anywhere->mix --backbone that                       
+139 q5_anywhere_to_mix_meeting_room_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+140 q5_anywhere_to_mix_classroom_that  Q5           anywhere->mix --backbone that                       
+141 q5_anywhere_to_mix_classroom_resnet1d Q5           anywhere->mix --backbone resnet1d                   
+142 q5_diag_meeting_room_resnet1d      Q5           --backbone resnet1d                                 
+143 q5_diag_empty_room_synth_resnet1d  Q5           --backbone resnet1d                                 
+144 q5_diag_meeting_room_that          Q5           --backbone that                                     
+145 q5_diag_empty_room_synth_that      Q5           --backbone that                                     
+
+146 cells -> sbatch --array=0-145 scripts/run_questions.sh [Q1|Q2|Q3/Q4|Q5|Q6]
+kinds: count_baseline=1, count_compare=1, count_dump=3, diagnose_fit=4, lor_all=4, run_cross_domain=48, run_hwild=8, run_localizer=74, train_then_gate=3
+Q1 3
+Q2 6
+Q3/Q4 42
+Q5 90
+Q6 9
+Total runtime: 17 seconds

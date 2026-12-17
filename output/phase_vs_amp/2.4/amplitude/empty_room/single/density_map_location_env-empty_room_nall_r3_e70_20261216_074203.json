@@ -1,0 +1,175 @@
+{
+    "avg_accuracy": 0.5114638447971781,
+    "se_accuracy": 0.017370119579887322,
+    "valid_avg_accuracy": 0.4911347517730496,
+    "se_valid_accuracy": 0.02647727752317035,
+    "avg_balanced_accuracy": 0.5733353615444826,
+    "se_balanced_accuracy": 0.013875281503469688,
+    "valid_avg_balanced_accuracy": 0.5989321947007716,
+    "se_valid_balanced_accuracy": 0.007220740465821952,
+    "avg_mae": 0.5873015873015873,
+    "se_mae": 0.018581399916847874,
+    "valid_avg_mae": 0.601063829787234,
+    "se_valid_mae": 0.029295588017479272,
+    "avg_mass_accuracy": 0.7954144620811286,
+    "se_mass_accuracy": 0.0017636684303351156,
+    "valid_avg_mass_accuracy": 0.8049645390070922,
+    "se_valid_mass_accuracy": 0.004691048423873385,
+    "avg_mass_balanced_accuracy": 0.8083934666248349,
+    "se_mass_balanced_accuracy": 0.006755393636500832,
+    "valid_avg_mass_balanced_accuracy": 0.8201412086963064,
+    "se_valid_mass_balanced_accuracy": 0.00700877239215967,
+    "avg_mass_mae": 0.21869488536155202,
+    "se_mass_mae": 0.009819690234268116,
+    "valid_avg_mass_mae": 0.20921985815602837,
+    "se_valid_mass_mae": 0.006392821410397145,
+    "avg_position_error_m": 1.6695049352900624,
+    "se_position_error_m": 0.5412676531599624,
+    "valid_avg_position_error_m": 1.889419161098238,
+    "se_valid_position_error_m": 0.5866467882300715,
+    "avg_position_miss_rate": 0.09971509971509972,
+    "se_position_miss_rate": 0.03971396541154031,
+    "valid_avg_position_miss_rate": 0.1139784946236559,
+    "se_valid_position_miss_rate": 0.04308237763818415,
+    "avg_position_false_positive_rate": 0.13746438746438747,
+    "se_position_false_positive_rate": 0.03498739057212289,
+    "valid_avg_position_false_positive_rate": 0.12903225806451613,
+    "se_valid_position_false_positive_rate": 0.03310710606094764,
+    "avg_occupancy_accuracy": 0.8243386243386244,
+    "se_occupancy_accuracy": 0.0034016404800680366,
+    "valid_avg_occupancy_accuracy": 0.8120567375886525,
+    "se_valid_occupancy_accuracy": 0.0049645390070921745,
+    "avg_occupancy_f1": 0.825768086329507,
+    "se_occupancy_f1": 0.0034482205454435884,
+    "valid_avg_occupancy_f1": 0.8116990588589476,
+    "se_valid_occupancy_f1": 0.0016224390189431117,
+    "avg_threshold": 0.48,
+    "avg_empty_threshold": NaN,
+    "avg_peak_threshold": 0.49556391437848407,
+    "avg_per_person_mass": 25.3790749512951,
+    "per_class_accuracy": {
+        "0": 1.0,
+        "1": 0.3076923076923077,
+        "2": 0.528735632183908,
+        "3": 0.22580645161290322,
+        "4": 0.37777777777777777,
+        "5": 1.0
+    },
+    "mass_per_class_accuracy": {
+        "0": 1.0,
+        "1": 0.8205128205128206,
+        "2": 0.9885057471264368,
+        "3": 0.4838709677419355,
+        "4": 0.8333333333333334,
+        "5": 0.7241379310344828
+    },
+    "model": "density_map",
+    "task": "location",
+    "env": "empty_room",
+    "repeat": 3,
+    "train_samples": 0,
+    "epochs": 70,
+    "data": {
+        "num_users": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+        ],
+        "wifi_band": [
+            "2.4"
+        ],
+        "environment": [
+            "empty_room",
+            "meeting_room",
+            "classroom"
+        ],
+        "length": 3000,
+        "csi_type": "amplitude",
+        "phase": {
+            "sanitize": "linear"
+        },
+        "synth_wimans": {
+            "enabled": false,
+            "anywhere": true,
+            "data_x": "dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/amp",
+            "data_y": "dataset/synth_wimans/fewshot-groups-3x3-wimans/annotation.csv",
+            "wifi_band": [
+                "2.4"
+            ],
+            "suffix": "_synth"
+        },
+        "preprocess": {
+            "static_removal": false,
+            "temporal_zscore": false,
+            "per_room_zscore": false
+        }
+    },
+    "nn": {
+        "lr": 0.0012,
+        "optimizer": "adam",
+        "momentum": 0.0,
+        "epoch": 70,
+        "batch_size": 32,
+        "select_metric": "ppp",
+        "threshold": 0.5,
+        "scheduler": {
+            "type": "cosine_warmup",
+            "num_warmup_epochs": 1,
+            "min_lr_ratio": 0.1
+        },
+        "loss": {
+            "cost_class_weight": 1.0,
+            "aux_loss_weight": 0.25,
+            "label_smoothing": 0.2,
+            "class_imbalance_weight": 0.25,
+            "separation_weight": 0.0,
+            "separation_temperature": 0.1
+        },
+        "cross_attention_temp": 1,
+        "weight_decay": 0.0002,
+        "encoder_norm": "batch",
+        "backbone": "default",
+        "num_obj_queries": 20,
+        "num_decoder_layers": 6,
+        "dim_FFN": 512,
+        "token_length": 188,
+        "d_embedding": 64,
+        "n_layers_encoder": 4,
+        "n_attention_heads": 4,
+        "query_dropout_rate": 0,
+        "commitment_cost": 0.5,
+        "num_codes": 16,
+        "num_rvq_layers": 4,
+        "quantization_dropout": 0.3,
+        "num_classes": 6,
+        "num_count_classes": 6
+    },
+    "density": {
+        "grid_size": 32,
+        "sigma": 0.08,
+        "count_loss_weight": 1.0,
+        "peak_threshold": 0.25,
+        "count_rule": "layout_free",
+        "head": "density",
+        "peak_abs_floor": 0.0,
+        "balance_empty_class": true,
+        "decoder_hidden": 64,
+        "decoder_dropout": 0.3,
+        "eval_threshold": null,
+        "staged_count": false,
+        "empty_threshold": null
+    },
+    "hp_overrides": {
+        "data.wifi_band": [
+            "2.4"
+        ],
+        "data.csi_type": "amplitude",
+        "data.phase.sanitize": "linear",
+        "data.synth_wimans.enabled": false,
+        "density.count_rule": "layout_free",
+        "path.save_dir": "output/phase_vs_amp/2.4/amplitude/empty_room"
+    }
+}

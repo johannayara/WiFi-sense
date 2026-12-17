@@ -1,0 +1,127 @@
+{
+    "per_env": {
+        "empty_room": {
+            "avg_accuracy": 0.26262626262626265,
+            "std_accuracy": 0.0,
+            "se_accuracy": 0.0,
+            "avg_balanced_accuracy": 0.21184062850729515,
+            "std_balanced_accuracy": 0.0,
+            "se_balanced_accuracy": 0.0,
+            "avg_mae": 1.698575479150262,
+            "std_mae": 0.0,
+            "se_mae": 0.0,
+            "avg_occupancy_accuracy": NaN,
+            "std_occupancy_accuracy": 0.0,
+            "se_occupancy_accuracy": 0.0,
+            "avg_occupancy_f1": NaN,
+            "std_occupancy_f1": 0.0,
+            "se_occupancy_f1": 0.0,
+            "per_class_accuracy": {
+                "0": 0.0,
+                "1": 0.39225589225589225,
+                "2": 0.6262626262626263,
+                "3": 0.1919191919191919,
+                "4": 0.04377104377104377,
+                "5": 0.016835016835016835
+            },
+            "avg_empty_threshold": NaN,
+            "avg_empty_score": 0.0,
+            "avg_gated_fraction": 0.0
+        }
+    },
+    "model": "resnet_count",
+    "task": "count",
+    "repeat": 1,
+    "train_envs": [
+        "meeting_room"
+    ],
+    "test_envs": [
+        "empty_room"
+    ],
+    "epochs": 60,
+    "data": {
+        "num_users": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+        ],
+        "wifi_band": [
+            "2.4"
+        ],
+        "environment": [
+            "empty_room",
+            "meeting_room",
+            "classroom"
+        ],
+        "length": 3000,
+        "csi_type": "amplitude",
+        "phase": {
+            "sanitize": "linear"
+        },
+        "synth_wimans": {
+            "enabled": false,
+            "anywhere": true,
+            "data_x": "dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/amp",
+            "data_y": "dataset/synth_wimans/fewshot-groups-3x3-wimans/annotation.csv",
+            "wifi_band": [
+                "2.4"
+            ],
+            "suffix": "_synth"
+        },
+        "preprocess": {
+            "static_removal": false,
+            "temporal_zscore": false,
+            "per_room_zscore": false
+        }
+    },
+    "nn": {
+        "lr": 0.003,
+        "optimizer": "adam",
+        "momentum": 0.0,
+        "epoch": 60,
+        "batch_size": 32,
+        "select_metric": "ppp",
+        "threshold": 0.5,
+        "scheduler": {
+            "type": "cosine_warmup",
+            "num_warmup_epochs": 1,
+            "min_lr_ratio": 0.1
+        },
+        "loss": {
+            "cost_class_weight": 1.0,
+            "aux_loss_weight": 0.25,
+            "label_smoothing": 0.2,
+            "class_imbalance_weight": 0.25,
+            "separation_weight": 0.0,
+            "separation_temperature": 0.1
+        },
+        "cross_attention_temp": 1,
+        "weight_decay": 0.0001,
+        "encoder_norm": "batch",
+        "backbone": "default",
+        "num_obj_queries": 20,
+        "num_decoder_layers": 6,
+        "dim_FFN": 512,
+        "token_length": 188,
+        "d_embedding": 64,
+        "n_layers_encoder": 4,
+        "n_attention_heads": 4,
+        "query_dropout_rate": 0,
+        "commitment_cost": 0.5,
+        "num_codes": 16,
+        "num_rvq_layers": 4,
+        "quantization_dropout": 0.3,
+        "num_classes": 6,
+        "num_count_classes": 6
+    },
+    "hp_overrides": {
+        "nn.lr": 0.003,
+        "nn.weight_decay": 0.0001,
+        "nn.batch_size": 32,
+        "path.save_dir": "output/hyperparameter_search/resnet_count/outer_classroom/inner_empty_room/config_11"
+    },
+    "location_positions_m": null
+}

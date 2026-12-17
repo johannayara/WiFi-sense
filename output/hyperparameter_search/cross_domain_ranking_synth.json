@@ -1,0 +1,30 @@
+{
+  "protocol": "nested WiMANS leave-one-room-out; inner real-room selection, outer test profile",
+  "generated": "2026-12-16T11:29:05",
+  "rooms": [
+    "empty_room",
+    "meeting_room",
+    "classroom"
+  ],
+  "test_profiles": [
+    "synth"
+  ],
+  "variants_requested": [
+    "that",
+    "resnet1d",
+    "resnet_count",
+    "density",
+    "density_resnet1d",
+    "coords",
+    "coords_resnet1d",
+    "density_dem",
+    "density_dem_resnet1d",
+    "amar",
+    "amar_thatv",
+    "amar_count"
+  ],
+  "variants_ranked": [],
+  "best_by_profile_and_metric_family": {},
+  "best_count_by_profile": {},
+  "rows": []
+}

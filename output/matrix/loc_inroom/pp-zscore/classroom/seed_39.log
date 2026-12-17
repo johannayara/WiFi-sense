@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/test_scripts/diagnose_localizer_fit.py", line 328, in <module>
+    run()
+  File "/cluster/raid/home/jajo/WiFi-sense/scripts/test_scripts/diagnose_localizer_fit.py", line 216, in run
+    var_x, var_y = load_wimans_room_targets(var_args.room, var_max_samples=var_args.max_samples,
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 245, in load_wimans_room_targets
+    var_x, var_pos, var_mask = load_wimans_room(var_room, var_max_samples=var_max_samples,
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/src/data/unified_rooms.py", line 225, in load_wimans_room
+    var_x = preprocess_csi(var_x, var_lengths, var_preprocess, var_room_stats)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/cluster/raid/home/jajo/WiFi-sense/src/data/csi_preprocess.py", line 301, in preprocess_csi
+    raise ValueError(
+ValueError: per_room_zscore needs per_room_stats fitted on the training rows (csi_preprocess.fit_room_stats); fitting on the array passed here would include every row of this split, i.e. leak the validation/test rows into the input scale
