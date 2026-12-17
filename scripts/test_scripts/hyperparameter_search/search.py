@@ -59,20 +59,22 @@ VARIANTS = {
     "resnet_count": {"model": "resnet_count", "task": "count", "metric": "avg_mae",
                      "prefix": "nn"},
     "density": {"model": "density_map", "task": "location", "metric": "avg_position_error_m",
-                "prefix": "nn", "head": "density"},
+                "prefix": "nn", "head": "density", "count_rule": "layout_free"},
     "density_resnet1d": {"model": "density_map", "task": "location",
                          "metric": "avg_position_error_m", "prefix": "nn",
-                         "head": "density", "nn_backbone": "resnet1d"},
+                         "head": "density", "nn_backbone": "resnet1d",
+                         "count_rule": "layout_free"},
     "coords": {"model": "density_map", "task": "location", "metric": "avg_position_error_m",
                "prefix": "nn", "head": "coords"},
     "coords_resnet1d": {"model": "density_map", "task": "location",
                         "metric": "avg_position_error_m", "prefix": "nn",
                         "head": "coords", "nn_backbone": "resnet1d"},
     "density_dem": {"model": "density_map_dem", "task": "location",
-                    "metric": "avg_position_error_m", "prefix": "nn"},
+                    "metric": "avg_position_error_m", "prefix": "nn",
+                    "count_rule": "layout_free"},
     "density_dem_resnet1d": {"model": "density_map_dem", "task": "location",
                              "metric": "avg_position_error_m", "prefix": "nn",
-                             "nn_backbone": "resnet1d"},
+                             "nn_backbone": "resnet1d", "count_rule": "layout_free"},
     "amar": {"model": "AMAR_WO_RVQ", "task": "location", "metric": "avg_total_error",
              "prefix": "nn"},
     "amar_thatv": {"model": "AMAR_WO_RVQ", "task": "location",
@@ -178,6 +180,8 @@ def _run(var_variant_name, var_variant, var_config, var_train_rooms, var_test_ro
         var_cmd.extend(["--hp", f"density.head={var_variant['head']}"])
     if var_variant.get("nn_backbone"):
         var_cmd.extend(["--hp", f"nn.backbone={var_variant['nn_backbone']}"])
+    if var_variant.get("count_rule"):
+        var_cmd.extend(["--hp", f"density.count_rule={var_variant['count_rule']}"])
     print(f"Running {var_variant_name} {var_config}: {' '.join(var_cmd)}")
     subprocess.run(var_cmd, check=True)
     var_result, var_result_path = _read_result(var_save_dir)
