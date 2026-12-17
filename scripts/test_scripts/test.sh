@@ -1,9 +1,20 @@
+#!/usr/bin/env bash
 
+#SBATCH --cpus-per-task 1
+#SBATCH --mem 32G
+#SBATCH --qos normal
+#SBATCH --time 4:00:00
+#SBATCH --gres gpu:v100:1
+
+set -euo pipefail
 
 source .venv/bin/activate
+mkdir -p ./output/smoke/density_1ep
+export WANDB_MODE=offline PYTHONUNBUFFERED=1 AMAR_CSI_PREPROCESS=none
+python scripts/run_cross_domain.py \
+  --model density_map --task location \
+  --train_envs meeting_room,classroom --test_envs empty_room \
+  --repeat 1 --epochs 1 \
+  --run_dir output/smoke/density_1ep \
+  --hp density.head=density
 
-for R in classroom meeting_room empty_room; do for B in resnet1d that; do
-  python scripts/test_scripts/diagnose_localizer_fit.py --room $R --backbone $B --steps 2000
-done; done
-
-> "./output/diagnose_loc.txt" 2>&1

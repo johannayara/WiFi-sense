@@ -86,10 +86,12 @@ for room in "${rooms[@]}"; do
             echo "=== room=${room} band=${band} csi_type=${csi_type} ==="
             echo "    output: ${out_dir}"
             ## data.wifi_band is a list in preset; pass JSON so parse_hp_value keeps it a list.
-            if ! python scripts/run_main.py \
-                --model density_map \
+            if ! python scripts/run_cross_domain.py \
+                --model resnet1d \
                 --task location \
-                --env "${room}" \
+                --train_envs meeting_room,classroom \
+                --test_envs empty_room \
+                --train_dataset wimans --test_dataset wimans \
                 --users "${USERS}" \
                 --repeat "${REPEAT}" \
                 --epochs "${EPOCHS}" \

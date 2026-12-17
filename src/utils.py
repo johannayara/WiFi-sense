@@ -893,9 +893,9 @@ def visualize_location_position_scatter(var_true_pos, var_pred_pos, var_room, va
     var_series = []
     if var_prior_pos is not None:
         var_series.append((np.asarray(var_prior_pos, dtype=float).reshape(-1, 2), PRIOR_COLOR,
-                           var_prior_label, "s", 16, 1))
-    var_series += [(var_true_pos, GT_COLOR, "true", "o", 16, 1),
-                   (var_pred_pos, PRED_COLOR, "pred", "^", 16, 1)]
+                           var_prior_label, "s", 18, 1))
+    var_series += [(var_true_pos, GT_COLOR, "true", "o", 16, 0.7),
+                   (var_pred_pos, PRED_COLOR, "pred", "^", 18, 1)]
     for var_pos, var_color, var_label in ((var_const_pos, CONST_COLOR, var_const_label),
                                           (var_const_train_pos, CONST_TRAIN_COLOR, var_const_train_label)):
         if var_pos is None:
