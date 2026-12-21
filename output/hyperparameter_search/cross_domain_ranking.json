@@ -1,6 +1,6 @@
 {
   "protocol": "nested WiMANS leave-one-room-out; inner real-room selection, outer test profile",
-  "generated": "2026-12-17T11:29:04",
+  "generated": "2026-12-21T10:48:21",
   "rooms": [
     "empty_room",
     "meeting_room",
@@ -27,6 +27,8 @@
     "real:that",
     "real:resnet1d",
     "real:resnet_count",
+    "real:density",
+    "real:density_resnet1d",
     "real:coords",
     "real:coords_resnet1d",
     "real:amar",
@@ -218,6 +220,134 @@
           "result_path": "output/hyperparameter_search/resnet_count/outer_classroom/final/cross_domain/resnet_count_count_train-empty_room+meeting_room_test-classroom_r3_e60_20261216_015556.json",
           "count_mae": 1.1339912956094311,
           "count_accuracy": 0.29346092503987237
+        }
+      }
+    },
+    {
+      "variant": "density",
+      "test_profile": "real",
+      "test_dataset": "wimans",
+      "model": "density_map",
+      "task": "location",
+      "metric": "avg_position_error_m",
+      "metric_family": "position_m",
+      "hp_prefix": "nn",
+      "n": 3,
+      "mean": 5.909442653296647,
+      "se": 1.5381663745331557,
+      "constant": 4.082891826277826,
+      "gain_vs_constant": -1.8265508270188215,
+      "count_mae": 1.6335282651072125,
+      "count_accuracy": 0.21223935259022983,
+      "overall_selection": {
+        "lr": 0.0003,
+        "weight_decay": 0.0001,
+        "batch_size": 16
+      },
+      "overall_selection_score": 4.003014295136482,
+      "folds": {
+        "empty_room": {
+          "score": 5.2949560563521665,
+          "const": 3.9709473100194437,
+          "test_room": "empty_room",
+          "selected_config": {
+            "lr": 0.0012,
+            "weight_decay": 0.0001,
+            "batch_size": 32
+          },
+          "result_path": "output/hyperparameter_search/density/outer_empty_room/final/cross_domain/density_map_location_train-meeting_room+classroom_test-empty_room_r3_e60_20261217_183707.json",
+          "count_mae": 1.6046429204323942,
+          "count_accuracy": 0.23267765373028534
+        },
+        "meeting_room": {
+          "score": 8.827178635892922,
+          "const": 4.298022213357823,
+          "test_room": "meeting_room",
+          "selected_config": {
+            "lr": 0.003,
+            "weight_decay": 0.0001,
+            "batch_size": 32
+          },
+          "result_path": "output/hyperparameter_search/density/outer_meeting_room/final/cross_domain/density_map_location_train-empty_room+classroom_test-meeting_room_r3_e60_20261217_225024.json",
+          "count_mae": 1.9806840333156124,
+          "count_accuracy": 0.16569200779727097
+        },
+        "classroom": {
+          "score": 3.606193267644852,
+          "const": 3.979705955456211,
+          "test_room": "classroom",
+          "selected_config": {
+            "lr": 0.0003,
+            "weight_decay": 0.0001,
+            "batch_size": 16
+          },
+          "result_path": "output/hyperparameter_search/density/outer_classroom/final/cross_domain/density_map_location_train-empty_room+meeting_room_test-classroom_r3_e60_20261218_030139.json",
+          "count_mae": 1.315257841573631,
+          "count_accuracy": 0.2383483962431331
+        }
+      }
+    },
+    {
+      "variant": "density_resnet1d",
+      "test_profile": "real",
+      "test_dataset": "wimans",
+      "model": "density_map",
+      "task": "location",
+      "metric": "avg_position_error_m",
+      "metric_family": "position_m",
+      "hp_prefix": "nn",
+      "n": 3,
+      "mean": 5.330514733308522,
+      "se": 1.448422879493054,
+      "constant": 4.082891826277826,
+      "gain_vs_constant": -1.2476229070306966,
+      "count_mae": 1.364935908795558,
+      "count_accuracy": 0.2969460688758935,
+      "overall_selection": {
+        "lr": 0.003,
+        "weight_decay": 0.0001,
+        "batch_size": 32
+      },
+      "overall_selection_score": 3.9565950952677515,
+      "folds": {
+        "empty_room": {
+          "score": 2.5806187367884132,
+          "const": 3.9709473100194437,
+          "test_room": "empty_room",
+          "selected_config": {
+            "lr": 0.0012,
+            "weight_decay": 0.0001,
+            "batch_size": 32
+          },
+          "result_path": "output/hyperparameter_search/density_resnet1d/outer_empty_room/final/cross_domain/density_map_location_train-meeting_room+classroom_test-empty_room_r3_e60_20261217_175450.json",
+          "count_mae": 1.0393407761828815,
+          "count_accuracy": 0.3553074605706185
+        },
+        "meeting_room": {
+          "score": 5.91657711263586,
+          "const": 4.298022213357823,
+          "test_room": "meeting_room",
+          "selected_config": {
+            "lr": 0.003,
+            "weight_decay": 0.0001,
+            "batch_size": 32
+          },
+          "result_path": "output/hyperparameter_search/density_resnet1d/outer_meeting_room/final/cross_domain/density_map_location_train-empty_room+classroom_test-meeting_room_r3_e60_20261217_212850.json",
+          "count_mae": 1.4063441431862485,
+          "count_accuracy": 0.30356193514088253
+        },
+        "classroom": {
+          "score": 7.494348350501295,
+          "const": 3.979705955456211,
+          "test_room": "classroom",
+          "selected_config": {
+            "lr": 0.003,
+            "weight_decay": 0.0001,
+            "batch_size": 32
+          },
+          "result_path": "output/hyperparameter_search/density_resnet1d/outer_classroom/final/cross_domain/density_map_location_train-empty_room+meeting_room_test-classroom_r3_e60_20261218_010131.json",
+          "count_mae": 1.6491228070175439,
+          "count_accuracy": 0.23196881091617935
         }
       }
     },
