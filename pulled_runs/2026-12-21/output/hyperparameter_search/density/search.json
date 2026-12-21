@@ -1,0 +1,899 @@
+{
+  "protocol": "nested WiMANS leave-one-room-out; inner real-room selection, outer room untouched; final target profile real",
+  "variant": "density",
+  "model": "density_map",
+  "task": "location",
+  "selection_profile": "real",
+  "test_profile": "real",
+  "test_dataset": "wimans",
+  "selection_metric": "avg_position_error_m",
+  "epochs": 60,
+  "search_repeat": 1,
+  "final_repeat": 3,
+  "grid": [
+    {
+      "lr": 0.0003,
+      "weight_decay": 0.0,
+      "batch_size": 16
+    },
+    {
+      "lr": 0.0003,
+      "weight_decay": 0.0,
+      "batch_size": 32
+    },
+    {
+      "lr": 0.0003,
+      "weight_decay": 0.0001,
+      "batch_size": 16
+    },
+    {
+      "lr": 0.0003,
+      "weight_decay": 0.0001,
+      "batch_size": 32
+    },
+    {
+      "lr": 0.0012,
+      "weight_decay": 0.0,
+      "batch_size": 16
+    },
+    {
+      "lr": 0.0012,
+      "weight_decay": 0.0,
+      "batch_size": 32
+    },
+    {
+      "lr": 0.0012,
+      "weight_decay": 0.0001,
+      "batch_size": 16
+    },
+    {
+      "lr": 0.0012,
+      "weight_decay": 0.0001,
+      "batch_size": 32
+    },
+    {
+      "lr": 0.003,
+      "weight_decay": 0.0,
+      "batch_size": 16
+    },
+    {
+      "lr": 0.003,
+      "weight_decay": 0.0,
+      "batch_size": 32
+    },
+    {
+      "lr": 0.003,
+      "weight_decay": 0.0001,
+      "batch_size": 16
+    },
+    {
+      "lr": 0.003,
+      "weight_decay": 0.0001,
+      "batch_size": 32
+    }
+  ],
+  "outer_folds": {
+    "empty_room": {
+      "train_rooms": [
+        "meeting_room",
+        "classroom"
+      ],
+      "inner_results": [
+        {
+          "score": 7.580876480257033,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_00/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_143302.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 0
+        },
+        {
+          "score": 7.404441124699089,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_01/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_144105.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 1
+        },
+        {
+          "score": 6.662148145625297,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_02/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_145021.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 2
+        },
+        {
+          "score": 8.914700881224773,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_03/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_145834.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 3
+        },
+        {
+          "score": 6.970278011308949,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_04/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_150733.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 4
+        },
+        {
+          "score": 7.296458841509185,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_05/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_151511.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 5
+        },
+        {
+          "score": 6.5256682861670265,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_06/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_152422.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 6
+        },
+        {
+          "score": 5.784119708407025,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_07/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_153213.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 7
+        },
+        {
+          "score": 7.071960402203788,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_08/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_154118.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 8
+        },
+        {
+          "score": 7.735291589135431,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_09/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_154903.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 9
+        },
+        {
+          "score": 8.112886045872413,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_10/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_155809.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 10
+        },
+        {
+          "score": 6.609860946232885,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_meeting_room/config_11/cross_domain/density_map_location_train-classroom_test-meeting_room_r1_e60_20261217_160557.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 11
+        },
+        {
+          "score": 4.796252693459705,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_00/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_161505.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 0
+        },
+        {
+          "score": 3.6227658946780097,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_01/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_162308.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 1
+        },
+        {
+          "score": 2.2726897845031875,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_02/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_163232.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 2
+        },
+        {
+          "score": 3.014538054446397,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_03/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_164046.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 3
+        },
+        {
+          "score": 4.897232593943988,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_04/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_164951.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 4
+        },
+        {
+          "score": 4.258003371233308,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_05/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_165738.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 5
+        },
+        {
+          "score": 2.956013152675616,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_06/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_170651.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 6
+        },
+        {
+          "score": 1.917275026735753,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_07/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_171448.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 7
+        },
+        {
+          "score": 3.5602147915109295,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_08/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_172412.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 8
+        },
+        {
+          "score": 4.86299834851775,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_09/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_173211.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 9
+        },
+        {
+          "score": 3.3275425016966995,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_10/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_174136.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 10
+        },
+        {
+          "score": 2.798713077525781,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/inner_classroom/config_11/cross_domain/density_map_location_train-meeting_room_test-classroom_r1_e60_20261217_174942.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 11
+        }
+      ],
+      "config_mean_scores": {
+        "0": 6.188564586858369,
+        "1": 5.513603509688549,
+        "2": 4.467418965064242,
+        "3": 5.964619467835585,
+        "4": 5.933755302626468,
+        "5": 5.7772311063712465,
+        "6": 4.740840719421321,
+        "7": 3.850697367571389,
+        "8": 5.316087596857359,
+        "9": 6.299144968826591,
+        "10": 5.720214273784556,
+        "11": 4.704287011879333
+      },
+      "selected_config": {
+        "lr": 0.0012,
+        "weight_decay": 0.0001,
+        "batch_size": 32
+      },
+      "selection_score": 3.850697367571389,
+      "final_outer_score": 5.2949560563521665,
+      "final_test_room": "empty_room",
+      "final_result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_empty_room/final/cross_domain/density_map_location_train-meeting_room+classroom_test-empty_room_r3_e60_20261217_183707.json"
+    },
+    "meeting_room": {
+      "train_rooms": [
+        "empty_room",
+        "classroom"
+      ],
+      "inner_results": [
+        {
+          "score": 4.696572456634592,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_00/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_184616.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 0
+        },
+        {
+          "score": 4.093688999631509,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_01/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_185419.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 1
+        },
+        {
+          "score": 2.1094712000992297,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_02/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_190342.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 2
+        },
+        {
+          "score": 5.273332625698862,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_03/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_191159.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 3
+        },
+        {
+          "score": 3.9656559305400925,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_04/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_192059.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 4
+        },
+        {
+          "score": 3.7061861899088866,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_05/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_192838.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 5
+        },
+        {
+          "score": 2.4634309371460485,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_06/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_193747.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 6
+        },
+        {
+          "score": 2.2427558436771466,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_07/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_194540.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 7
+        },
+        {
+          "score": 4.620617322029746,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_08/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_195446.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 8
+        },
+        {
+          "score": 4.259462269802771,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_09/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_200234.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 9
+        },
+        {
+          "score": 3.7635028862775726,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_10/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_201148.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 10
+        },
+        {
+          "score": 2.0357699316847886,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_empty_room/config_11/cross_domain/density_map_location_train-classroom_test-empty_room_r1_e60_20261217_201942.json",
+          "train_rooms": [
+            "classroom"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 11
+        },
+        {
+          "score": 3.624457518351636,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_00/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_202847.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 0
+        },
+        {
+          "score": 3.371953852876825,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_01/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_203652.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 1
+        },
+        {
+          "score": 2.202825067786067,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_02/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_204613.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 2
+        },
+        {
+          "score": 2.0323451329463516,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_03/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_205428.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 3
+        },
+        {
+          "score": 3.027582142340927,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_04/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_210332.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 4
+        },
+        {
+          "score": 4.181880503199163,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_05/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_211121.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 5
+        },
+        {
+          "score": 3.2912614475989534,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_06/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_212037.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 6
+        },
+        {
+          "score": 3.118908956026849,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_07/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_212840.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 7
+        },
+        {
+          "score": 5.177168767166745,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_08/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_213753.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 8
+        },
+        {
+          "score": 2.726382745015999,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_09/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_214551.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 9
+        },
+        {
+          "score": 2.295252326342699,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_10/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_215506.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 10
+        },
+        {
+          "score": 2.2607969031744766,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/inner_classroom/config_11/cross_domain/density_map_location_train-empty_room_test-classroom_r1_e60_20261217_220302.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "classroom",
+          "test_profile": "real",
+          "config_index": 11
+        }
+      ],
+      "config_mean_scores": {
+        "0": 4.160514987493114,
+        "1": 3.7328214262541675,
+        "2": 2.156148133942648,
+        "3": 3.6528388793226068,
+        "4": 3.4966190364405096,
+        "5": 3.9440333465540247,
+        "6": 2.877346192372501,
+        "7": 2.680832399851998,
+        "8": 4.898893044598246,
+        "9": 3.4929225074093853,
+        "10": 3.0293776063101356,
+        "11": 2.1482834174296324
+      },
+      "selected_config": {
+        "lr": 0.003,
+        "weight_decay": 0.0001,
+        "batch_size": 32
+      },
+      "selection_score": 2.1482834174296324,
+      "final_outer_score": 8.827178635892922,
+      "final_test_room": "meeting_room",
+      "final_result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_meeting_room/final/cross_domain/density_map_location_train-empty_room+classroom_test-meeting_room_r3_e60_20261217_225024.json"
+    },
+    "classroom": {
+      "train_rooms": [
+        "empty_room",
+        "meeting_room"
+      ],
+      "inner_results": [
+        {
+          "score": 4.943281386917958,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_00/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_225937.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 0
+        },
+        {
+          "score": 3.953017507597157,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_01/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_230746.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 1
+        },
+        {
+          "score": 3.643917416884619,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_02/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_231713.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 2
+        },
+        {
+          "score": 3.9352344201931024,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_03/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_232530.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 3
+        },
+        {
+          "score": 4.586022923654325,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_04/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_233437.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 4
+        },
+        {
+          "score": 6.091012710834312,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_05/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_234224.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 5
+        },
+        {
+          "score": 5.5207891306245775,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_06/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_235141.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 6
+        },
+        {
+          "score": 4.253776279232914,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_07/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261217_235943.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 7
+        },
+        {
+          "score": 5.0659241293418615,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_08/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261218_000849.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 8
+        },
+        {
+          "score": 5.4388136727345655,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_09/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261218_001644.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 9
+        },
+        {
+          "score": 5.958304407746352,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_10/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261218_002559.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 10
+        },
+        {
+          "score": 5.2245771410486315,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_empty_room/config_11/cross_domain/density_map_location_train-meeting_room_test-empty_room_r1_e60_20261218_003402.json",
+          "train_rooms": [
+            "meeting_room"
+          ],
+          "test_room": "empty_room",
+          "test_profile": "real",
+          "config_index": 11
+        },
+        {
+          "score": 7.03208780732157,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_00/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_004318.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 0
+        },
+        {
+          "score": 7.865260029841952,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_01/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_005121.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 1
+        },
+        {
+          "score": 7.127034155920492,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_02/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_010045.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 2
+        },
+        {
+          "score": 7.089787738828884,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_03/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_010840.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 3
+        },
+        {
+          "score": 6.982916127114317,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_04/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_011710.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 4
+        },
+        {
+          "score": 6.637244896083979,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_05/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_012429.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 5
+        },
+        {
+          "score": 9.05099889998211,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_06/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_013310.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 6
+        },
+        {
+          "score": 8.178407581638695,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_07/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_014038.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 7
+        },
+        {
+          "score": 8.055002389675517,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_08/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_014925.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 8
+        },
+        {
+          "score": 7.315538076692485,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_09/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_015652.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 9
+        },
+        {
+          "score": 7.832101233727494,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_10/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_020536.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 10
+        },
+        {
+          "score": 6.18601357169224,
+          "result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/inner_meeting_room/config_11/cross_domain/density_map_location_train-empty_room_test-meeting_room_r1_e60_20261218_021309.json",
+          "train_rooms": [
+            "empty_room"
+          ],
+          "test_room": "meeting_room",
+          "test_profile": "real",
+          "config_index": 11
+        }
+      ],
+      "config_mean_scores": {
+        "0": 5.987684597119764,
+        "1": 5.909138768719554,
+        "2": 5.385475786402555,
+        "3": 5.512511079510993,
+        "4": 5.784469525384321,
+        "5": 6.3641288034591454,
+        "6": 7.285894015303343,
+        "7": 6.216091930435804,
+        "8": 6.560463259508689,
+        "9": 6.377175874713526,
+        "10": 6.895202820736923,
+        "11": 5.705295356370436
+      },
+      "selected_config": {
+        "lr": 0.0003,
+        "weight_decay": 0.0001,
+        "batch_size": 16
+      },
+      "selection_score": 5.385475786402555,
+      "final_outer_score": 3.606193267644852,
+      "final_test_room": "classroom",
+      "final_result_path": "pulled_runs/2026-12-21/output/hyperparameter_search/density/outer_classroom/final/cross_domain/density_map_location_train-empty_room+meeting_room_test-classroom_r3_e60_20261218_030139.json"
+    }
+  },
+  "overall_selection": {
+    "config": {
+      "lr": 0.0003,
+      "weight_decay": 0.0001,
+      "batch_size": 16
+    },
+    "mean_inner_room_score": 4.003014295136482,
+    "note": "selected from inner room-validation scores; outer-fold scores above remain the unbiased evaluation"
+  }
+}

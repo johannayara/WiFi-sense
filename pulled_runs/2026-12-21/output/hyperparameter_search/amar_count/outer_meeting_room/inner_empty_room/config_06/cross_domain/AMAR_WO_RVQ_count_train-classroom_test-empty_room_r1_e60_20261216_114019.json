@@ -1,0 +1,118 @@
+{
+  "per_env": {
+    "empty_room": {
+      "avg_accuracy": 0.43434343434343436,
+      "std_accuracy": 0.0,
+      "se_accuracy": 0.0,
+      "avg_balanced_accuracy": 0.38159371492704824,
+      "std_balanced_accuracy": 0.0,
+      "se_balanced_accuracy": 0.0,
+      "avg_mae": 0.8761297182349814,
+      "std_mae": 0.0,
+      "se_mae": 0.0,
+      "per_class_accuracy": {
+        "0": 0.0,
+        "1": 0.4612794612794613,
+        "2": 0.8956228956228957,
+        "3": 0.23905723905723905,
+        "4": 0.45454545454545453,
+        "5": 0.23905723905723905
+      }
+    }
+  },
+  "model": "AMAR_WO_RVQ",
+  "task": "count",
+  "repeat": 1,
+  "train_envs": [
+    "classroom"
+  ],
+  "test_envs": [
+    "empty_room"
+  ],
+  "epochs": 60,
+  "data": {
+    "num_users": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+    ],
+    "wifi_band": [
+      "2.4"
+    ],
+    "environment": [
+      "empty_room",
+      "meeting_room",
+      "classroom"
+    ],
+    "length": 3000,
+    "csi_type": "amplitude",
+    "phase": {
+      "sanitize": "linear"
+    },
+    "synth_wimans": {
+      "enabled": false,
+      "anywhere": true,
+      "data_x": "dataset/synth_wimans/fewshot-groups-3x3-wimans/wifi_csi/amp",
+      "data_y": "dataset/synth_wimans/fewshot-groups-3x3-wimans/annotation.csv",
+      "wifi_band": [
+        "2.4"
+      ],
+      "suffix": "_synth"
+    },
+    "preprocess": {
+      "static_removal": false,
+      "temporal_zscore": false,
+      "per_room_zscore": false
+    }
+  },
+  "nn": {
+    "lr": 0.0012,
+    "optimizer": "adam",
+    "momentum": 0.0,
+    "epoch": 60,
+    "batch_size": 16,
+    "select_metric": "ppp",
+    "threshold": 0.5,
+    "scheduler": {
+      "type": "cosine_warmup",
+      "num_warmup_epochs": 1,
+      "min_lr_ratio": 0.1
+    },
+    "loss": {
+      "cost_class_weight": 1.0,
+      "aux_loss_weight": 0.25,
+      "label_smoothing": 0.2,
+      "class_imbalance_weight": 0.25,
+      "separation_weight": 0.0,
+      "separation_temperature": 0.1
+    },
+    "cross_attention_temp": 1,
+    "weight_decay": 0.0001,
+    "encoder_norm": "batch",
+    "backbone": "default",
+    "num_obj_queries": 20,
+    "num_decoder_layers": 6,
+    "dim_FFN": 512,
+    "token_length": 188,
+    "d_embedding": 64,
+    "n_layers_encoder": 4,
+    "n_attention_heads": 4,
+    "query_dropout_rate": 0,
+    "commitment_cost": 0.5,
+    "num_codes": 16,
+    "num_rvq_layers": 4,
+    "quantization_dropout": 0.3,
+    "num_classes": 10,
+    "num_count_classes": 6
+  },
+  "hp_overrides": {
+    "nn.lr": 0.0012,
+    "nn.weight_decay": 0.0001,
+    "nn.batch_size": 16,
+    "path.save_dir": "pulled_runs/2026-12-21/output/hyperparameter_search/amar_count/outer_meeting_room/inner_empty_room/config_06"
+  },
+  "location_positions_m": null
+}

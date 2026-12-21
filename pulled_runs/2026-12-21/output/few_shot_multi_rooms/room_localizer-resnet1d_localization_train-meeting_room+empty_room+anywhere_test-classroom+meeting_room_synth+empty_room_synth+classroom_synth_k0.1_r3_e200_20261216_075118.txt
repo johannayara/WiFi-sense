@@ -1,0 +1,38 @@
+================================================================================
+EXPERIMENT RESULTS - Model: room_localizer-resnet1d, Task: localization
+Train env: meeting_room+empty_room+anywhere | Few-shot ratio: 0.1 | KD weight: 0.3
+Student lr 0.001 | batch 32 | teacher lr 0.001 | teacher batch 32
+================================================================================
+PER_ENV_RESULTS:
+
+CLASSROOM:
+  Student MDE: 1.9579 ± 0.2350 m (SE) | RMSE 2.1632 ± 0.2735 m (SE) | Median 1.9862 ± 0.2098 m (SE)
+  Student Occupancy Accuracy: 0.3832 ± 0.0000 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 2.0938 ± 0.0000 m (SE) | RMSE 2.3205 ± 0.0000 m (SE) | Median 2.0202 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.3705 ± 0.0000 (SE)
+  Constant(training) MDE: 1.7350 m | RMSE 1.9066 m | Median 2.0239 m | OccAcc 0.3832  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.7416 m | RMSE 1.9109 m | Median 2.0823 m | OccAcc 0.3832  (mean support position; beat this to show the few-shot step learned anything)
+
+CLASSROOM_SYNTH:
+  Student MDE: 1.9502 ± 0.1736 m (SE) | RMSE 2.0971 ± 0.1820 m (SE) | Median 2.0510 ± 0.2441 m (SE)
+  Student Occupancy Accuracy: 0.4731 ± 0.0000 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 1.5991 ± 0.0000 m (SE) | RMSE 1.7167 ± 0.0000 m (SE) | Median 1.4907 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.4731 ± 0.0000 (SE)
+  Constant(training) MDE: 1.7600 m | RMSE 1.9261 m | Median 2.0239 m | OccAcc 0.4731  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.7249 m | RMSE 1.8843 m | Median 2.0823 m | OccAcc 0.4731  (mean support position; beat this to show the few-shot step learned anything)
+
+EMPTY_ROOM_SYNTH:
+  Student MDE: 2.1777 ± 0.2574 m (SE) | RMSE 2.3914 ± 0.3457 m (SE) | Median 2.0744 ± 0.0499 m (SE)
+  Student Occupancy Accuracy: 0.6145 ± 0.0000 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 2.0885 ± 0.0000 m (SE) | RMSE 2.2946 ± 0.0000 m (SE) | Median 1.7524 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.6145 ± 0.0000 (SE)
+  Constant(training) MDE: 1.8039 m | RMSE 1.9602 m | Median 2.0886 m | OccAcc 0.6145  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 1.8289 m | RMSE 1.9628 m | Median 2.0677 m | OccAcc 0.6145  (mean support position; beat this to show the few-shot step learned anything)
+
+MEETING_ROOM_SYNTH:
+  Student MDE: 2.3863 ± 0.1947 m (SE) | RMSE 2.5635 ± 0.1873 m (SE) | Median 2.5800 ± 0.2869 m (SE)
+  Student Occupancy Accuracy: 0.4654 ± 0.0000 (SE)
+  Teacher (frozen, no fine-tuning) MDE: 1.8919 ± 0.0000 m (SE) | RMSE 2.0441 ± 0.0000 m (SE) | Median 1.9729 ± 0.0000 m (SE)
+  Teacher (frozen, no fine-tuning) Occupancy Accuracy: 0.4654 ± 0.0000 (SE)
+  Constant(training) MDE: 1.9905 m | RMSE 2.2459 m | Median 2.5032 m | OccAcc 0.4654  (mean training position; beat this to show a transferable mapping)
+  Constant(support) MDE: 2.0714 m | RMSE 2.2761 m | Median 2.5376 m | OccAcc 0.4654  (mean support position; beat this to show the few-shot step learned anything)

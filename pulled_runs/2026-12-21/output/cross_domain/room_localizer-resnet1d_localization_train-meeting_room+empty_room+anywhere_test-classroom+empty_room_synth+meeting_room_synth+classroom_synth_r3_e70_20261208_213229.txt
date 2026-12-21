@@ -1,0 +1,31 @@
+================================================================================
+ROOM-AGNOSTIC LOCALIZATION - train meeting_room+empty_room+anywhere, test classroom+empty_room_synth+meeting_room_synth+classroom_synth
+================================================================================
+
+classroom:
+  Mean Distance Error: 2.2112 ± 0.1345 m (SE)
+  RMSE:                2.5164 ± 0.2076 m (SE)
+  Median Error:        2.0855 ± 0.0428 m (SE)
+  Constant-baseline:   1.9984 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.1038 ± 0.0113 (SE) | constant 0.0000  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)
+
+empty_room_synth:
+  Mean Distance Error: 3.9627 ± 0.0563 m (SE)
+  RMSE:                4.1272 ± 0.0557 m (SE)
+  Median Error:        3.7754 ± 0.1206 m (SE)
+  Constant-baseline:   2.0506 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.0019 ± 0.0019 (SE) | constant 0.0000  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)
+
+meeting_room_synth:
+  Mean Distance Error: 3.1978 ± 0.0356 m (SE)
+  RMSE:                3.6022 ± 0.0207 m (SE)
+  Median Error:        2.6693 ± 0.0755 m (SE)
+  Constant-baseline:   2.1396 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.0093 ± 0.0093 (SE) | constant 0.0000  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)
+
+classroom_synth:
+  Mean Distance Error: 3.3636 ± 0.0326 m (SE)
+  RMSE:                3.6302 ± 0.0315 m (SE)
+  Median Error:        2.7961 ± 0.0577 m (SE)
+  Constant-baseline:   1.9528 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.0111 ± 0.0085 (SE) | constant 0.0000  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)

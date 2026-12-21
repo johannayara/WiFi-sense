@@ -1,0 +1,11 @@
+================================================================================
+EXPERIMENT RESULTS - Model: AMAR_WO_RVQ, Task: count
+================================================================================
+PER_ENV_RESULTS:
+
+empty_room:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.4327 ± 0.0000 (SE)
+  Balanced-count Accuracy: 0.3232 ± 0.0000 (SE)
+  Count MAE: 0.9399 ± 0.0000 (SE)
+  Per-count Accuracy: 0:0.030, 1:0.822, 2:0.845, 3:0.104, 4:0.098, 5:0.040

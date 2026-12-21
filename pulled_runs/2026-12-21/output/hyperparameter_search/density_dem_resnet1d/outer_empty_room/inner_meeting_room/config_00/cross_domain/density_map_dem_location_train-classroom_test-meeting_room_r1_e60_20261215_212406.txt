@@ -1,0 +1,14 @@
+================================================================================
+EXPERIMENT RESULTS - Model: density_map_dem, Task: location
+================================================================================
+PER_ENV_RESULTS:
+
+meeting_room:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.2552 ± 0.0000 (SE)
+  Balanced-count Accuracy: 0.2915 ± 0.0000 (SE)
+  Count MAE: 1.5545 ± 0.0000 (SE)
+  Occupancy Accuracy: 0.5203 ± 0.0000 (SE)
+  Occupancy F1: 0.3704 ± 0.0000 (SE)
+  Per-count Accuracy: 0:1.000, 1:0.534, 2:0.094, 3:0.094, 4:0.027, 5:0.000
+  Decision: Thr 0.4500 - EmptyThr nan - peakThr nan - mass/person nan

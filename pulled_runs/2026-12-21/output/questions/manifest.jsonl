@@ -1,0 +1,1 @@
+{"name": "q6_baseline", "questions": ["Q6"], "knob": "", "cmd": ["/home/johanna/Documents/WiFi-sense/.venv/bin/python", "scripts/test_scripts/count_frame_analysis.py", "baseline", "--band", "2.4", "--out", "output/questions/q6_count/constant_baseline.json"], "started": "2026-12-08T20:49:08", "returncode": 0, "ok": true, "finished": "2026-12-08T20:49:08", "artifacts": []}

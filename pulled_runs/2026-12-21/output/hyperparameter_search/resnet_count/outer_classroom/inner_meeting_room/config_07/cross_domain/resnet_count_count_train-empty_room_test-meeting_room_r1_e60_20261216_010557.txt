@@ -1,0 +1,14 @@
+================================================================================
+EXPERIMENT RESULTS - Model: resnet_count, Task: count
+================================================================================
+PER_ENV_RESULTS:
+
+meeting_room:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.2562 ± 0.0000 (SE)
+  Balanced-count Accuracy: 0.1667 ± 0.0000 (SE)
+  Count MAE: 1.4339 ± 0.0000 (SE)
+  Occupancy Accuracy: nan ± 0.0000 (SE)
+  Occupancy F1: nan ± 0.0000 (SE)
+  Per-count Accuracy: 0:0.000, 1:0.623, 2:0.037, 3:0.236, 4:0.101, 5:0.003
+  Decision: EmptyThr nan

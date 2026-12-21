@@ -1,0 +1,436 @@
+  empty_room   X (594, 400, 270) XY (594, 2) (5 distinct positions)
+  meeting_room X (594, 400, 270) XY (594, 2) (5 distinct positions)
+  classroom    X (594, 400, 270) XY (594, 2) (5 distinct positions)
+  anywhere     X (540, 400, 270) XY (540, 2) (540 distinct positions)
+CSI: raw amplitude
+
+Shared transmitter-anchored frame rectangle (m): x [-0.20, 5.30], y [-0.00, 8.96]  (span 5.50 x 8.96 m)
+Using device: cuda | localizer ResNet1DLocalizer
+Training rooms: ['empty_room', 'meeting_room'] (1070 train / 118 valid) | Test rooms: ['classroom', 'anywhere']
+Constant-position baseline (mean training position): [0.505 0.483]
+Repeat 0
+wandb: WARNING Using a boolean value for 'reinit' is deprecated. Use 'return_previous' or 'finish_previous' instead.
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261210_141529-28am4k6v
+wandb: View this run in the terminal with `wandb leet`
+Epoch 0/60 - 16.42s - Loss 0.091433 - ValidLoss 0.317072 - ValidErr 8.6008 m - Smooth 8.6008 m
+Epoch 1/60 - 18.45s - Loss 0.031925 - ValidLoss 0.037112 - ValidErr 2.3022 m - Smooth 6.7112 m
+Epoch 2/60 - 18.97s - Loss 0.030980 - ValidLoss 0.027346 - ValidErr 1.9653 m - Smooth 5.2874 m
+Epoch 3/60 - 16.47s - Loss 0.028618 - ValidLoss 0.027826 - ValidErr 1.9772 m - Smooth 4.2944 m
+Epoch 4/60 - 17.53s - Loss 0.027070 - ValidLoss 0.030804 - ValidErr 2.1007 m - Smooth 3.6363 m
+Epoch 5/60 - 17.89s - Loss 0.026986 - ValidLoss 0.025813 - ValidErr 1.9815 m - Smooth 3.1398 m
+Epoch 6/60 - 17.90s - Loss 0.025130 - ValidLoss 0.027238 - ValidErr 1.8966 m - Smooth 2.7669 m
+Epoch 7/60 - 19.42s - Loss 0.025296 - ValidLoss 0.038364 - ValidErr 2.2333 m - Smooth 2.6068 m
+Epoch 8/60 - 19.13s - Loss 0.024936 - ValidLoss 0.061968 - ValidErr 2.6718 m - Smooth 2.6263 m
+Epoch 9/60 - 18.41s - Loss 0.023686 - ValidLoss 0.031670 - ValidErr 2.2402 m - Smooth 2.5105 m
+Epoch 10/60 - 18.90s - Loss 0.023456 - ValidLoss 0.023017 - ValidErr 1.8747 m - Smooth 2.3198 m
+Epoch 11/60 - 18.13s - Loss 0.022715 - ValidLoss 0.052784 - ValidErr 2.6008 m - Smooth 2.4041 m
+Epoch 12/60 - 18.26s - Loss 0.024457 - ValidLoss 0.026013 - ValidErr 1.8911 m - Smooth 2.2502 m
+Epoch 13/60 - 16.92s - Loss 0.022319 - ValidLoss 0.073139 - ValidErr 2.7906 m - Smooth 2.4123 m
+Epoch 14/60 - 18.42s - Loss 0.022628 - ValidLoss 0.026002 - ValidErr 1.9786 m - Smooth 2.2822 m
+Epoch 15/60 - 16.07s - Loss 0.021786 - ValidLoss 0.031355 - ValidErr 1.9725 m - Smooth 2.1893 m
+Epoch 16/60 - 16.24s - Loss 0.020989 - ValidLoss 0.054943 - ValidErr 2.6526 m - Smooth 2.3283 m
+Epoch 17/60 - 17.81s - Loss 0.020143 - ValidLoss 0.015799 - ValidErr 1.5764 m - Smooth 2.1027 m
+Epoch 18/60 - 17.62s - Loss 0.019732 - ValidLoss 0.044605 - ValidErr 2.5549 m - Smooth 2.2384 m
+Epoch 19/60 - 12.25s - Loss 0.020099 - ValidLoss 0.035748 - ValidErr 2.2147 m - Smooth 2.2313 m
+Epoch 20/60 - 18.15s - Loss 0.017670 - ValidLoss 0.073866 - ValidErr 3.0240 m - Smooth 2.4691 m
+Epoch 21/60 - 15.95s - Loss 0.018421 - ValidLoss 0.024521 - ValidErr 1.8302 m - Smooth 2.2774 m
+Epoch 22/60 - 18.34s - Loss 0.018092 - ValidLoss 0.042749 - ValidErr 2.4667 m - Smooth 2.3342 m
+Epoch 23/60 - 18.01s - Loss 0.018091 - ValidLoss 0.024252 - ValidErr 1.9423 m - Smooth 2.2166 m
+Epoch 24/60 - 18.15s - Loss 0.017083 - ValidLoss 0.063221 - ValidErr 3.0073 m - Smooth 2.4538 m
+Epoch 25/60 - 18.55s - Loss 0.017855 - ValidLoss 0.105717 - ValidErr 3.2054 m - Smooth 2.6793 m
+Epoch 26/60 - 18.12s - Loss 0.016531 - ValidLoss 0.070080 - ValidErr 2.9081 m - Smooth 2.7479 m
+Epoch 27/60 - 18.34s - Loss 0.017023 - ValidLoss 0.022259 - ValidErr 1.7986 m - Smooth 2.4631 m
+Epoch 28/60 - 11.92s - Loss 0.016648 - ValidLoss 0.019277 - ValidErr 1.6655 m - Smooth 2.2239 m
+Epoch 29/60 - 15.41s - Loss 0.016534 - ValidLoss 0.024841 - ValidErr 1.7504 m - Smooth 2.0818 m
+Epoch 30/60 - 17.60s - Loss 0.015748 - ValidLoss 0.044055 - ValidErr 2.2176 m - Smooth 2.1226 m
+Epoch 31/60 - 17.94s - Loss 0.015519 - ValidLoss 0.048956 - ValidErr 2.3412 m - Smooth 2.1881 m
+Epoch 32/60 - 19.08s - Loss 0.014782 - ValidLoss 0.045540 - ValidErr 2.5055 m - Smooth 2.2833 m
+Epoch 33/60 - 18.74s - Loss 0.013527 - ValidLoss 0.031100 - ValidErr 1.9034 m - Smooth 2.1693 m
+Epoch 34/60 - 16.76s - Loss 0.014211 - ValidLoss 0.066759 - ValidErr 2.5305 m - Smooth 2.2777 m
+Epoch 35/60 - 18.34s - Loss 0.013458 - ValidLoss 0.026810 - ValidErr 1.8824 m - Smooth 2.1591 m
+Epoch 36/60 - 17.63s - Loss 0.013818 - ValidLoss 0.034734 - ValidErr 2.1467 m - Smooth 2.1554 m
+Epoch 37/60 - 19.62s - Loss 0.012476 - ValidLoss 0.042363 - ValidErr 2.2497 m - Smooth 2.1837 m
+Epoch 38/60 - 18.45s - Loss 0.012971 - ValidLoss 0.023963 - ValidErr 1.7682 m - Smooth 2.0590 m
+Epoch 39/60 - 19.11s - Loss 0.013642 - ValidLoss 0.024507 - ValidErr 1.8367 m - Smooth 1.9923 m
+Epoch 40/60 - 14.47s - Loss 0.012100 - ValidLoss 0.017619 - ValidErr 1.4511 m - Smooth 1.8300 m
+Epoch 41/60 - 11.88s - Loss 0.012257 - ValidLoss 0.022769 - ValidErr 1.6239 m - Smooth 1.7681 m
+Epoch 42/60 - 18.06s - Loss 0.011153 - ValidLoss 0.046607 - ValidErr 2.1355 m - Smooth 1.8784 m
+Epoch 43/60 - 13.41s - Loss 0.011728 - ValidLoss 0.040330 - ValidErr 2.1732 m - Smooth 1.9668 m
+Epoch 44/60 - 17.76s - Loss 0.011128 - ValidLoss 0.043193 - ValidErr 2.1083 m - Smooth 2.0093 m
+Epoch 45/60 - 18.41s - Loss 0.010890 - ValidLoss 0.042119 - ValidErr 2.0353 m - Smooth 2.0171 m
+Epoch 46/60 - 18.07s - Loss 0.009939 - ValidLoss 0.024672 - ValidErr 1.6951 m - Smooth 1.9205 m
+Epoch 47/60 - 19.31s - Loss 0.010124 - ValidLoss 0.017170 - ValidErr 1.4285 m - Smooth 1.7729 m
+Epoch 48/60 - 18.62s - Loss 0.010022 - ValidLoss 0.016427 - ValidErr 1.3713 m - Smooth 1.6524 m
+Epoch 49/60 - 17.38s - Loss 0.009618 - ValidLoss 0.011059 - ValidErr 1.1039 m - Smooth 1.4878 m
+Epoch 50/60 - 16.44s - Loss 0.009228 - ValidLoss 0.019539 - ValidErr 1.3890 m - Smooth 1.4582 m
+Epoch 51/60 - 18.00s - Loss 0.008829 - ValidLoss 0.008877 - ValidErr 1.0816 m - Smooth 1.3452 m
+Epoch 52/60 - 17.27s - Loss 0.009604 - ValidLoss 0.013385 - ValidErr 1.2320 m - Smooth 1.3112 m
+Epoch 53/60 - 16.62s - Loss 0.010266 - ValidLoss 0.021347 - ValidErr 1.4882 m - Smooth 1.3643 m
+Epoch 54/60 - 14.44s - Loss 0.008667 - ValidLoss 0.018543 - ValidErr 1.4552 m - Smooth 1.3916 m
+Epoch 55/60 - 13.68s - Loss 0.009091 - ValidLoss 0.010722 - ValidErr 1.1732 m - Smooth 1.3261 m
+Epoch 56/60 - 14.21s - Loss 0.008966 - ValidLoss 0.014337 - ValidErr 1.3625 m - Smooth 1.3370 m
+Epoch 57/60 - 12.98s - Loss 0.008693 - ValidLoss 0.021987 - ValidErr 1.5379 m - Smooth 1.3973 m
+Epoch 58/60 - 9.15s - Loss 0.009216 - ValidLoss 0.019860 - ValidErr 1.4839 m - Smooth 1.4233 m
+Epoch 59/60 - 9.07s - Loss 0.008887 - ValidLoss 0.023008 - ValidErr 1.5770 m - Smooth 1.4694 m
+Epoch that the model was saved 52 - best smoothed error 1.3112 m
+  [classroom] MDE 2.3439 m - RMSE 2.5973 m - Median 2.1879 m - OccAcc 0.0943 - const 1.7567 m
+  [anywhere] MDE 2.4747 m - RMSE 2.7389 m - Median 2.2501 m - OccAcc 0.0611 - const 2.3067 m
+Repeat 1
+wandb: Finishing previous runs because reinit is set to True.
+wandb: 
+wandb: Run history:
+wandb:                                             epoch ▁▁▁▁▂▂▂▂▂▃▃▃▃▃▃▄▄▄▄▄▄▅▅▅▅▆▆▆▆▆▆▇▇▇▇▇▇███
+wandb:                                     learning_rate ████████▇▇▇▇▆▆▆▅▅▅▄▄▄▄▃▃▃▃▂▂▂▁▁▁▁▁▁▁▁▁▁▁
+wandb:        test_results_per_env/anywhere/mean_error_m ▁
+wandb:      test_results_per_env/anywhere/median_error_m ▁
+wandb:  test_results_per_env/anywhere/occupancy_accuracy ▁
+wandb:              test_results_per_env/anywhere/rmse_m ▁
+wandb:       test_results_per_env/classroom/mean_error_m ▁
+wandb:     test_results_per_env/classroom/median_error_m ▁
+wandb: test_results_per_env/classroom/occupancy_accuracy ▁
+wandb:             test_results_per_env/classroom/rmse_m ▁
+wandb:                                                +4 ...
+wandb: 
+wandb: Run summary:
+wandb:                                             epoch 59
+wandb:                                     learning_rate 0.0001
+wandb:        test_results_per_env/anywhere/mean_error_m 2.47471
+wandb:      test_results_per_env/anywhere/median_error_m 2.25014
+wandb:  test_results_per_env/anywhere/occupancy_accuracy 0.06111
+wandb:              test_results_per_env/anywhere/rmse_m 2.73887
+wandb:       test_results_per_env/classroom/mean_error_m 2.34392
+wandb:     test_results_per_env/classroom/median_error_m 2.18786
+wandb: test_results_per_env/classroom/occupancy_accuracy 0.09428
+wandb:             test_results_per_env/classroom/rmse_m 2.59727
+wandb:                                                +4 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261210_141529-28am4k6v
+wandb: Find logs at: ./wandb/offline-run-20261210_141529-28am4k6v/logs
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261210_143306-q71h9363
+wandb: View this run in the terminal with `wandb leet`
+Epoch 0/60 - 7.02s - Loss 0.062925 - ValidLoss 0.238052 - ValidErr 5.6849 m - Smooth 5.6849 m
+Epoch 1/60 - 9.18s - Loss 0.031332 - ValidLoss 0.025679 - ValidErr 1.8915 m - Smooth 4.5469 m
+Epoch 2/60 - 10.53s - Loss 0.029087 - ValidLoss 0.033457 - ValidErr 2.1735 m - Smooth 3.8349 m
+Epoch 3/60 - 9.05s - Loss 0.026940 - ValidLoss 0.029297 - ValidErr 1.9759 m - Smooth 3.2772 m
+Epoch 4/60 - 8.56s - Loss 0.027468 - ValidLoss 0.036005 - ValidErr 2.2878 m - Smooth 2.9804 m
+Epoch 5/60 - 10.37s - Loss 0.026903 - ValidLoss 0.035782 - ValidErr 2.2188 m - Smooth 2.7519 m
+Epoch 6/60 - 11.06s - Loss 0.025374 - ValidLoss 0.029940 - ValidErr 2.0493 m - Smooth 2.5411 m
+Epoch 7/60 - 10.51s - Loss 0.024282 - ValidLoss 0.028369 - ValidErr 1.9892 m - Smooth 2.3755 m
+Epoch 8/60 - 9.87s - Loss 0.025547 - ValidLoss 0.023874 - ValidErr 1.8760 m - Smooth 2.2257 m
+Epoch 9/60 - 10.10s - Loss 0.022329 - ValidLoss 0.069279 - ValidErr 2.8996 m - Smooth 2.4278 m
+Epoch 10/60 - 10.89s - Loss 0.022874 - ValidLoss 0.093042 - ValidErr 3.7448 m - Smooth 2.8229 m
+Epoch 11/60 - 10.22s - Loss 0.022570 - ValidLoss 0.034387 - ValidErr 2.1318 m - Smooth 2.6156 m
+Epoch 12/60 - 8.72s - Loss 0.021640 - ValidLoss 0.030675 - ValidErr 2.0924 m - Smooth 2.4586 m
+Epoch 13/60 - 7.50s - Loss 0.022229 - ValidLoss 0.020329 - ValidErr 1.6655 m - Smooth 2.2207 m
+Epoch 14/60 - 8.42s - Loss 0.021259 - ValidLoss 0.033212 - ValidErr 2.1436 m - Smooth 2.1976 m
+Epoch 15/60 - 8.04s - Loss 0.020925 - ValidLoss 0.048421 - ValidErr 2.5435 m - Smooth 2.3014 m
+Epoch 16/60 - 8.70s - Loss 0.021134 - ValidLoss 0.053894 - ValidErr 2.6907 m - Smooth 2.4182 m
+Epoch 17/60 - 9.18s - Loss 0.021341 - ValidLoss 0.024741 - ValidErr 1.8104 m - Smooth 2.2358 m
+Epoch 18/60 - 10.29s - Loss 0.019594 - ValidLoss 0.038312 - ValidErr 2.2895 m - Smooth 2.2519 m
+Epoch 19/60 - 8.92s - Loss 0.019472 - ValidLoss 0.036381 - ValidErr 2.1953 m - Smooth 2.2349 m
+Epoch 20/60 - 9.07s - Loss 0.018196 - ValidLoss 0.029840 - ValidErr 1.8295 m - Smooth 2.1133 m
+Epoch 21/60 - 10.32s - Loss 0.016783 - ValidLoss 0.023731 - ValidErr 1.8602 m - Smooth 2.0374 m
+Epoch 22/60 - 9.80s - Loss 0.018460 - ValidLoss 0.025434 - ValidErr 1.7879 m - Smooth 1.9625 m
+Epoch 23/60 - 11.18s - Loss 0.018380 - ValidLoss 0.076053 - ValidErr 3.1794 m - Smooth 2.3276 m
+Epoch 24/60 - 11.24s - Loss 0.019542 - ValidLoss 0.047247 - ValidErr 2.4698 m - Smooth 2.3702 m
+Epoch 25/60 - 7.55s - Loss 0.016034 - ValidLoss 0.038078 - ValidErr 2.2028 m - Smooth 2.3200 m
+Epoch 26/60 - 8.75s - Loss 0.016768 - ValidLoss 0.038685 - ValidErr 2.1614 m - Smooth 2.2724 m
+Epoch 27/60 - 9.88s - Loss 0.017143 - ValidLoss 0.046939 - ValidErr 2.2008 m - Smooth 2.2509 m
+Epoch 28/60 - 7.37s - Loss 0.016985 - ValidLoss 0.044504 - ValidErr 2.2625 m - Smooth 2.2544 m
+Epoch 29/60 - 9.91s - Loss 0.016497 - ValidLoss 0.039867 - ValidErr 2.0451 m - Smooth 2.1916 m
+Epoch 30/60 - 8.27s - Loss 0.015797 - ValidLoss 0.028499 - ValidErr 1.8039 m - Smooth 2.0753 m
+Epoch 31/60 - 10.30s - Loss 0.015086 - ValidLoss 0.030643 - ValidErr 1.9834 m - Smooth 2.0478 m
+Epoch 32/60 - 8.27s - Loss 0.015616 - ValidLoss 0.090124 - ValidErr 4.2050 m - Smooth 2.6949 m
+Epoch 33/60 - 9.91s - Loss 0.015546 - ValidLoss 0.038695 - ValidErr 2.1440 m - Smooth 2.5297 m
+Epoch 34/60 - 8.72s - Loss 0.013654 - ValidLoss 0.017516 - ValidErr 1.5346 m - Smooth 2.2311 m
+Epoch 35/60 - 10.94s - Loss 0.013610 - ValidLoss 0.016520 - ValidErr 1.4472 m - Smooth 1.9960 m
+Epoch 36/60 - 11.08s - Loss 0.012815 - ValidLoss 0.036491 - ValidErr 1.9887 m - Smooth 1.9938 m
+Epoch 37/60 - 8.60s - Loss 0.013512 - ValidLoss 0.035002 - ValidErr 2.0449 m - Smooth 2.0091 m
+Epoch 38/60 - 7.27s - Loss 0.013599 - ValidLoss 0.030787 - ValidErr 1.9095 m - Smooth 1.9792 m
+Epoch 39/60 - 9.31s - Loss 0.012714 - ValidLoss 0.020857 - ValidErr 1.5179 m - Smooth 1.8408 m
+Epoch 40/60 - 9.32s - Loss 0.012190 - ValidLoss 0.037761 - ValidErr 2.0573 m - Smooth 1.9058 m
+Epoch 41/60 - 8.05s - Loss 0.012782 - ValidLoss 0.040183 - ValidErr 2.1350 m - Smooth 1.9745 m
+Epoch 42/60 - 8.69s - Loss 0.012008 - ValidLoss 0.018087 - ValidErr 1.4494 m - Smooth 1.8170 m
+Epoch 43/60 - 9.39s - Loss 0.010843 - ValidLoss 0.016497 - ValidErr 1.3515 m - Smooth 1.6773 m
+Epoch 44/60 - 6.51s - Loss 0.011162 - ValidLoss 0.037548 - ValidErr 1.9190 m - Smooth 1.7498 m
+Epoch 45/60 - 2.79s - Loss 0.010271 - ValidLoss 0.027304 - ValidErr 1.6347 m - Smooth 1.7153 m
+Epoch 46/60 - 1.33s - Loss 0.010700 - ValidLoss 0.017108 - ValidErr 1.3529 m - Smooth 1.6066 m
+Epoch 47/60 - 4.03s - Loss 0.009578 - ValidLoss 0.012909 - ValidErr 1.1856 m - Smooth 1.4803 m
+Epoch 48/60 - 2.45s - Loss 0.009004 - ValidLoss 0.017573 - ValidErr 1.2689 m - Smooth 1.4168 m
+Epoch 49/60 - 3.78s - Loss 0.009293 - ValidLoss 0.013881 - ValidErr 1.2881 m - Smooth 1.3782 m
+Epoch 50/60 - 1.66s - Loss 0.009758 - ValidLoss 0.009014 - ValidErr 1.0454 m - Smooth 1.2784 m
+Epoch 51/60 - 2.20s - Loss 0.008473 - ValidLoss 0.016249 - ValidErr 1.2487 m - Smooth 1.2695 m
+Epoch 52/60 - 1.82s - Loss 0.009025 - ValidLoss 0.011047 - ValidErr 1.0163 m - Smooth 1.1935 m
+Epoch 53/60 - 1.27s - Loss 0.009562 - ValidLoss 0.016599 - ValidErr 1.3256 m - Smooth 1.2331 m
+Epoch 54/60 - 1.45s - Loss 0.009574 - ValidLoss 0.014181 - ValidErr 1.3358 m - Smooth 1.2639 m
+Epoch 55/60 - 3.45s - Loss 0.009341 - ValidLoss 0.009372 - ValidErr 1.0548 m - Smooth 1.2012 m
+Epoch 56/60 - 10.27s - Loss 0.008341 - ValidLoss 0.017838 - ValidErr 1.3479 m - Smooth 1.2452 m
+Epoch 57/60 - 8.51s - Loss 0.008861 - ValidLoss 0.024093 - ValidErr 1.5873 m - Smooth 1.3478 m
+Epoch 58/60 - 8.10s - Loss 0.009205 - ValidLoss 0.012956 - ValidErr 1.0117 m - Smooth 1.2470 m
+Epoch 59/60 - 9.87s - Loss 0.008622 - ValidLoss 0.008547 - ValidErr 1.0235 m - Smooth 1.1799 m
+Epoch that the model was saved 59 - best smoothed error 1.1799 m
+  [classroom] MDE 2.2011 m - RMSE 2.4616 m - Median 2.0085 m - OccAcc 0.1145 - const 1.7567 m
+  [anywhere] MDE 2.8377 m - RMSE 3.0773 m - Median 2.9476 m - OccAcc 0.0556 - const 2.3067 m
+Repeat 2
+wandb: Finishing previous runs because reinit is set to True.
+wandb: 
+wandb: Run history:
+wandb:                                             epoch ▁▁▁▁▂▂▂▂▂▂▃▃▃▃▄▄▄▄▄▄▅▅▅▅▅▆▆▆▆▆▆▇▇▇▇▇████
+wandb:                                     learning_rate ███████▇▇▇▇▇▇▆▆▆▆▅▅▅▄▄▄▄▃▂▂▂▂▂▁▁▁▁▁▁▁▁▁▁
+wandb:        test_results_per_env/anywhere/mean_error_m ▁
+wandb:      test_results_per_env/anywhere/median_error_m ▁
+wandb:  test_results_per_env/anywhere/occupancy_accuracy ▁
+wandb:              test_results_per_env/anywhere/rmse_m ▁
+wandb:       test_results_per_env/classroom/mean_error_m ▁
+wandb:     test_results_per_env/classroom/median_error_m ▁
+wandb: test_results_per_env/classroom/occupancy_accuracy ▁
+wandb:             test_results_per_env/classroom/rmse_m ▁
+wandb:                                                +4 ...
+wandb: 
+wandb: Run summary:
+wandb:                                             epoch 59
+wandb:                                     learning_rate 0.0001
+wandb:        test_results_per_env/anywhere/mean_error_m 2.83773
+wandb:      test_results_per_env/anywhere/median_error_m 2.94761
+wandb:  test_results_per_env/anywhere/occupancy_accuracy 0.05556
+wandb:              test_results_per_env/anywhere/rmse_m 3.07733
+wandb:       test_results_per_env/classroom/mean_error_m 2.2011
+wandb:     test_results_per_env/classroom/median_error_m 2.00852
+wandb: test_results_per_env/classroom/occupancy_accuracy 0.11448
+wandb:             test_results_per_env/classroom/rmse_m 2.4616
+wandb:                                                +4 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261210_143306-q71h9363
+wandb: Find logs at: ./wandb/offline-run-20261210_143306-q71h9363/logs
+wandb: Tracking run with wandb version 0.31.3
+wandb: W&B syncing is set to `offline` in this directory. Run `wandb online` or set WANDB_MODE=online to enable cloud syncing.
+wandb: Run data is saved locally in /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261210_144128-2xarv0r8
+wandb: View this run in the terminal with `wandb leet`
+Epoch 0/60 - 9.17s - Loss 0.057910 - ValidLoss 0.049570 - ValidErr 2.7869 m - Smooth 2.7869 m
+Epoch 1/60 - 6.84s - Loss 0.032068 - ValidLoss 0.031115 - ValidErr 2.0799 m - Smooth 2.5748 m
+Epoch 2/60 - 9.80s - Loss 0.030681 - ValidLoss 0.030215 - ValidErr 2.0994 m - Smooth 2.4322 m
+Epoch 3/60 - 8.16s - Loss 0.028332 - ValidLoss 0.032587 - ValidErr 2.0727 m - Smooth 2.3244 m
+Epoch 4/60 - 10.18s - Loss 0.026595 - ValidLoss 0.025045 - ValidErr 1.8957 m - Smooth 2.1958 m
+Epoch 5/60 - 9.46s - Loss 0.025557 - ValidLoss 0.035134 - ValidErr 2.2082 m - Smooth 2.1995 m
+Epoch 6/60 - 9.54s - Loss 0.026704 - ValidLoss 0.044385 - ValidErr 2.4816 m - Smooth 2.2841 m
+Epoch 7/60 - 6.94s - Loss 0.025318 - ValidLoss 0.025410 - ValidErr 1.9057 m - Smooth 2.1706 m
+Epoch 8/60 - 8.34s - Loss 0.025591 - ValidLoss 0.020601 - ValidErr 1.7095 m - Smooth 2.0323 m
+Epoch 9/60 - 9.08s - Loss 0.022995 - ValidLoss 0.029432 - ValidErr 2.0399 m - Smooth 2.0346 m
+Epoch 10/60 - 7.57s - Loss 0.023687 - ValidLoss 0.043167 - ValidErr 2.4526 m - Smooth 2.1600 m
+Epoch 11/60 - 8.82s - Loss 0.024131 - ValidLoss 0.033863 - ValidErr 2.1821 m - Smooth 2.1666 m
+Epoch 12/60 - 8.93s - Loss 0.022688 - ValidLoss 0.028228 - ValidErr 1.9311 m - Smooth 2.0960 m
+Epoch 13/60 - 7.97s - Loss 0.021978 - ValidLoss 0.038761 - ValidErr 2.1217 m - Smooth 2.1037 m
+Epoch 14/60 - 9.90s - Loss 0.021259 - ValidLoss 0.070819 - ValidErr 2.8351 m - Smooth 2.3231 m
+Epoch 15/60 - 9.64s - Loss 0.021030 - ValidLoss 0.028768 - ValidErr 1.9692 m - Smooth 2.2169 m
+Epoch 16/60 - 9.45s - Loss 0.021335 - ValidLoss 0.041665 - ValidErr 2.2320 m - Smooth 2.2214 m
+Epoch 17/60 - 10.25s - Loss 0.019695 - ValidLoss 0.040049 - ValidErr 2.2010 m - Smooth 2.2153 m
+Epoch 18/60 - 8.64s - Loss 0.020797 - ValidLoss 0.036461 - ValidErr 1.9916 m - Smooth 2.1482 m
+Epoch 19/60 - 9.43s - Loss 0.019226 - ValidLoss 0.025879 - ValidErr 1.8777 m - Smooth 2.0670 m
+Epoch 20/60 - 10.45s - Loss 0.018953 - ValidLoss 0.057747 - ValidErr 2.5078 m - Smooth 2.1993 m
+Epoch 21/60 - 9.40s - Loss 0.018819 - ValidLoss 0.030410 - ValidErr 1.9287 m - Smooth 2.1181 m
+Epoch 22/60 - 10.96s - Loss 0.017185 - ValidLoss 0.038887 - ValidErr 2.2236 m - Smooth 2.1498 m
+Epoch 23/60 - 7.16s - Loss 0.019073 - ValidLoss 0.028722 - ValidErr 2.0265 m - Smooth 2.1128 m
+Epoch 24/60 - 7.38s - Loss 0.017114 - ValidLoss 0.033363 - ValidErr 2.0465 m - Smooth 2.0929 m
+Epoch 25/60 - 7.51s - Loss 0.016444 - ValidLoss 0.020154 - ValidErr 1.6844 m - Smooth 1.9703 m
+Epoch 26/60 - 5.54s - Loss 0.017639 - ValidLoss 0.039394 - ValidErr 2.1162 m - Smooth 2.0141 m
+Epoch 27/60 - 9.98s - Loss 0.016265 - ValidLoss 0.032633 - ValidErr 2.0416 m - Smooth 2.0223 m
+Epoch 28/60 - 6.88s - Loss 0.016156 - ValidLoss 0.035398 - ValidErr 1.9458 m - Smooth 1.9994 m
+Epoch 29/60 - 8.20s - Loss 0.017193 - ValidLoss 0.019392 - ValidErr 1.6571 m - Smooth 1.8967 m
+Epoch 30/60 - 8.86s - Loss 0.015269 - ValidLoss 0.019949 - ValidErr 1.6603 m - Smooth 1.8258 m
+Epoch 31/60 - 9.35s - Loss 0.016439 - ValidLoss 0.021123 - ValidErr 1.7228 m - Smooth 1.7949 m
+Epoch 32/60 - 7.63s - Loss 0.015866 - ValidLoss 0.036770 - ValidErr 2.1053 m - Smooth 1.8880 m
+Epoch 33/60 - 8.95s - Loss 0.013394 - ValidLoss 0.034920 - ValidErr 2.1352 m - Smooth 1.9622 m
+Epoch 34/60 - 8.31s - Loss 0.012807 - ValidLoss 0.011555 - ValidErr 1.2866 m - Smooth 1.7595 m
+Epoch 35/60 - 10.03s - Loss 0.013883 - ValidLoss 0.035747 - ValidErr 2.0880 m - Smooth 1.8580 m
+Epoch 36/60 - 11.35s - Loss 0.012764 - ValidLoss 0.022670 - ValidErr 1.6379 m - Smooth 1.7920 m
+Epoch 37/60 - 8.43s - Loss 0.013297 - ValidLoss 0.027961 - ValidErr 1.8059 m - Smooth 1.7962 m
+Epoch 38/60 - 7.88s - Loss 0.012285 - ValidLoss 0.022392 - ValidErr 1.7274 m - Smooth 1.7756 m
+Epoch 39/60 - 9.35s - Loss 0.012676 - ValidLoss 0.012181 - ValidErr 1.2883 m - Smooth 1.6294 m
+Epoch 40/60 - 9.86s - Loss 0.011677 - ValidLoss 0.012574 - ValidErr 1.2309 m - Smooth 1.5098 m
+Epoch 41/60 - 9.09s - Loss 0.012315 - ValidLoss 0.017951 - ValidErr 1.3974 m - Smooth 1.4761 m
+Epoch 42/60 - 10.59s - Loss 0.011623 - ValidLoss 0.007675 - ValidErr 0.9957 m - Smooth 1.3320 m
+Epoch 43/60 - 9.16s - Loss 0.012075 - ValidLoss 0.016010 - ValidErr 1.3522 m - Smooth 1.3381 m
+Epoch 44/60 - 10.14s - Loss 0.010586 - ValidLoss 0.016768 - ValidErr 1.4202 m - Smooth 1.3627 m
+Epoch 45/60 - 10.50s - Loss 0.009518 - ValidLoss 0.023867 - ValidErr 1.4369 m - Smooth 1.3850 m
+Epoch 46/60 - 10.20s - Loss 0.009526 - ValidLoss 0.010384 - ValidErr 1.1535 m - Smooth 1.3155 m
+Epoch 47/60 - 10.14s - Loss 0.009504 - ValidLoss 0.014096 - ValidErr 1.2227 m - Smooth 1.2877 m
+Epoch 48/60 - 8.47s - Loss 0.009425 - ValidLoss 0.026989 - ValidErr 1.5590 m - Smooth 1.3691 m
+Epoch 49/60 - 9.36s - Loss 0.008937 - ValidLoss 0.011811 - ValidErr 1.0778 m - Smooth 1.2817 m
+Epoch 50/60 - 7.61s - Loss 0.009388 - ValidLoss 0.010009 - ValidErr 1.0731 m - Smooth 1.2191 m
+Epoch 51/60 - 8.45s - Loss 0.009654 - ValidLoss 0.007585 - ValidErr 0.9585 m - Smooth 1.1409 m
+Epoch 52/60 - 7.98s - Loss 0.009328 - ValidLoss 0.032377 - ValidErr 1.8996 m - Smooth 1.3685 m
+Epoch 53/60 - 10.25s - Loss 0.008889 - ValidLoss 0.020804 - ValidErr 1.3902 m - Smooth 1.3750 m
+Epoch 54/60 - 8.83s - Loss 0.009443 - ValidLoss 0.010042 - ValidErr 0.9614 m - Smooth 1.2510 m
+Epoch 55/60 - 9.11s - Loss 0.008472 - ValidLoss 0.015192 - ValidErr 1.4062 m - Smooth 1.2975 m
+Epoch 56/60 - 10.39s - Loss 0.008207 - ValidLoss 0.015402 - ValidErr 1.3119 m - Smooth 1.3018 m
+Epoch 57/60 - 8.62s - Loss 0.008662 - ValidLoss 0.012392 - ValidErr 1.2539 m - Smooth 1.2875 m
+Epoch 58/60 - 10.52s - Loss 0.009076 - ValidLoss 0.017700 - ValidErr 1.4885 m - Smooth 1.3478 m
+Epoch 59/60 - 9.17s - Loss 0.009108 - ValidLoss 0.020538 - ValidErr 1.4677 m - Smooth 1.3838 m
+Epoch that the model was saved 51 - best smoothed error 1.1409 m
+  [classroom] MDE 2.4017 m - RMSE 2.7065 m - Median 2.2570 m - OccAcc 0.1010 - const 1.7567 m
+  [anywhere] MDE 2.6615 m - RMSE 2.8992 m - Median 2.6688 m - OccAcc 0.0519 - const 2.3067 m
+wandb: 
+wandb: Run history:
+wandb:                                             epoch ▁▁▁▁▂▂▂▃▃▃▃▃▄▄▄▄▅▅▅▅▅▅▅▆▆▆▆▆▆▆▇▇▇▇▇▇████
+wandb:                                     learning_rate ██████▇▇▇▇▆▆▆▆▆▅▅▅▄▄▃▃▃▂▂▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁
+wandb:        test_results_per_env/anywhere/mean_error_m ▁
+wandb:      test_results_per_env/anywhere/median_error_m ▁
+wandb:  test_results_per_env/anywhere/occupancy_accuracy ▁
+wandb:              test_results_per_env/anywhere/rmse_m ▁
+wandb:       test_results_per_env/classroom/mean_error_m ▁
+wandb:     test_results_per_env/classroom/median_error_m ▁
+wandb: test_results_per_env/classroom/occupancy_accuracy ▁
+wandb:             test_results_per_env/classroom/rmse_m ▁
+wandb:                                                +4 ...
+wandb: 
+wandb: Run summary:
+wandb:                                             epoch 59
+wandb:                                     learning_rate 0.0001
+wandb:        test_results_per_env/anywhere/mean_error_m 2.66152
+wandb:      test_results_per_env/anywhere/median_error_m 2.66877
+wandb:  test_results_per_env/anywhere/occupancy_accuracy 0.05185
+wandb:              test_results_per_env/anywhere/rmse_m 2.89917
+wandb:       test_results_per_env/classroom/mean_error_m 2.40172
+wandb:     test_results_per_env/classroom/median_error_m 2.25702
+wandb: test_results_per_env/classroom/occupancy_accuracy 0.10101
+wandb:             test_results_per_env/classroom/rmse_m 2.70649
+wandb:                                                +4 ...
+wandb: 
+wandb: You can sync this run to the cloud by running:
+wandb: wandb sync /cluster/raid/home/jajo/WiFi-sense/wandb/offline-run-20261210_144128-2xarv0r8
+wandb: Find logs at: ./wandb/offline-run-20261210_144128-2xarv0r8/logs
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+/cluster/raid/home/jajo/WiFi-sense/.venv/lib/python3.11/site-packages/sklearn/metrics/_classification.py:614: UserWarning: A single label was found in 'y_true' and 'y_pred'. For the confusion matrix to have the correct shape, use the 'labels' parameter to pass all known labels.
+  warnings.warn(
+
+Visualizations saved at visualizations/cross_domain/empty_room+meeting_room/1/classroom
+
+Detailed Performance Analysis:
+Mean Error: 0.0719 ± 0.0241
+
+Class-wise Mean Absolute Error:
+Class c00: 0.0000
+Class c01: 0.0000
+Class c02: 0.0000
+Class c03: 0.0000
+Class c04: 0.0000
+Class c10: 0.0000
+Class c11: 0.2020
+Class c12: 0.0067
+Class c13: 0.2104
+Class c14: 0.0118
+Class c20: 0.0051
+Class c21: 0.1027
+Class c22: 0.2492
+Class c23: 0.1768
+Class c24: 0.1111
+Class c30: 0.0000
+Class c31: 0.1987
+Class c32: 0.1010
+Class c33: 0.2997
+Class c34: 0.0690
+Class c40: 0.0000
+Class c41: 0.0000
+Class c42: 0.0320
+Class c43: 0.0152
+Class c44: 0.0067
+
+Perfect Predictions: 10.10%
+
+[classroom] avg over 3 repeats: MDE 2.3156 ± 0.0596 m | RMSE 2.5885 ± 0.0708 m | OccAcc 0.1033 ± 0.0059 | constant-baseline MDE 1.7567 m
+
+Visualizations saved at visualizations/cross_domain/empty_room+meeting_room/1/anywhere
+
+Detailed Performance Analysis:
+Mean Error: 0.0759 ± 0.0177
+
+Class-wise Mean Absolute Error:
+Class c00: 0.0056
+Class c01: 0.0389
+Class c02: 0.0630
+Class c03: 0.0278
+Class c04: 0.0185
+Class c10: 0.0278
+Class c11: 0.0667
+Class c12: 0.0519
+Class c13: 0.0444
+Class c14: 0.0167
+Class c20: 0.0278
+Class c21: 0.0722
+Class c22: 0.1111
+Class c23: 0.5981
+Class c24: 0.0204
+Class c30: 0.0185
+Class c31: 0.0815
+Class c32: 0.0593
+Class c33: 0.3519
+Class c34: 0.0556
+Class c40: 0.0056
+Class c41: 0.0315
+Class c42: 0.0296
+Class c43: 0.0426
+Class c44: 0.0296
+
+Perfect Predictions: 5.19%
+
+[anywhere] avg over 3 repeats: MDE 2.6580 ± 0.1048 m | RMSE 2.9051 ± 0.0978 m | OccAcc 0.0562 ± 0.0027 | constant-baseline MDE 2.3067 m
+================================================================================
+ROOM-AGNOSTIC LOCALIZATION - train empty_room+meeting_room, test classroom+anywhere
+================================================================================
+
+classroom:
+  Mean Distance Error: 2.3156 ± 0.0596 m (SE)
+  RMSE:                2.5885 ± 0.0708 m (SE)
+  Median Error:        2.1511 ± 0.0741 m (SE)
+  Constant-baseline:   1.7567 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.1033 ± 0.0059 (SE) | constant 0.1970  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)
+
+anywhere:
+  Mean Distance Error: 2.6580 ± 0.1048 m (SE)
+  RMSE:                2.9051 ± 0.0978 m (SE)
+  Median Error:        2.6222 ± 0.2027 m (SE)
+  Constant-baseline:   2.3067 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.0562 ± 0.0027 (SE) | constant 0.0648  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)
+
+Results saved to: output/matrix/loc_fold/pp-none/classroom/anywhere-without/cross_domain/room_localizer-resnet1d_localization_train-empty_room+meeting_room_test-classroom+anywhere_r3_e60_20261210_145233.json
+Report saved to:  output/matrix/loc_fold/pp-none/classroom/anywhere-without/cross_domain/room_localizer-resnet1d_localization_train-empty_room+meeting_room_test-classroom+anywhere_r3_e60_20261210_145233.txt
+Total time: 2813.3731260299683 seconds

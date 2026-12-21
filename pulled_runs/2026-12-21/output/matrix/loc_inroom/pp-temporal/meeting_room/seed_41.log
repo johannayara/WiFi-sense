@@ -1,0 +1,35 @@
+meeting_room: X (594, 400, 270) | 5 distinct positions | span 4.50 x 2.60 m
+constant baseline      : 2.112 m
+centroid baseline      : 2.726 m
+untrained output std   : [0.00028 0.00015]  (input dependence: present)
+  step    0  loss 2.8616  train 5.237 m  valid 5.115 m
+  step  200  loss 0.3520  train 1.103 m  valid 1.952 m
+  step  400  loss 0.1336  train 1.448 m  valid 2.342 m
+  step  600  loss 0.1056  train 0.446 m  valid 1.648 m
+  step  800  loss 0.0844  train 0.291 m  valid 1.491 m
+  step 1000  loss 0.1016  train 0.301 m  valid 1.583 m
+  step 1200  loss 0.1483  train 0.213 m  valid 1.510 m
+  step 1400  loss 0.0660  train 0.206 m  valid 1.565 m
+  step 1600  loss 0.0517  train 0.131 m  valid 1.492 m
+  step 1800  loss 0.1171  train 0.203 m  valid 1.513 m
+  step 1999  loss 0.0645  train 0.089 m  valid 1.518 m
+trained resnet1d for 2000 steps (29.9s) on 475 train / 119 valid windows
+valid: best 1.491 m @ step 800 | last 1.518 m
+
+per-location confusion on 119 held-out windows (rows true, cols predicted; positions are the true coordinates, in meters):
+  centroid  (data separability): per-location accuracy 0.218 over 5 positions (119 frames)
+      true\pred      0     1     2     3     4
+              0      6     2     8     6     4
+              1      6     5     1     5     2
+              2      6     4     7     3     3
+              3      9     4     6     2     8
+              4      2     6     3     5     6
+  resnet1d  (trained model): per-location accuracy 0.454 over 5 positions (119 frames)
+      true\pred      0     1     2     3     4
+              0      5     1    18     2     0
+              1      4     0    15     0     0
+              2      0     0    23     0     0
+              3      2     0    15    12     0
+              4      0     0     5     3    14
+  positions (m): (0.30,2.85) (0.30,5.45) (2.55,4.15) (4.80,2.85) (4.80,5.45)
+Total time: 168.6024615764618 seconds

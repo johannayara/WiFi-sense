@@ -1,0 +1,33 @@
+{
+  "room": "meeting_room_synth",
+  "model": "resnet_count",
+  "features": "avg",
+  "train_samples": 724,
+  "valid_samples": 181,
+  "count_min": 0,
+  "count_max": 5,
+  "count_mean": 2.983425414364641,
+  "empty_fraction": 0.0055248618784530384,
+  "constant_mean": 2.9613259668508287,
+  "constant_mean_mae": 1.1337260767375845,
+  "best_fixed_count": 3,
+  "best_fixed_mae": 1.1215469613259668,
+  "centroid_mae": 1.0828729281767955,
+  "untrained_output_std": 0.01868256740272045,
+  "input_dependence": true,
+  "best_valid_mae": 0.46765920519828796,
+  "best_step": 599,
+  "last_valid_mae": 0.46765920519828796,
+  "ema_valid_mae": 1.278738260269165,
+  "exact_accuracy": 0.5966850828729282,
+  "balanced_accuracy": 0.505105625811639,
+  "per_class_accuracy": {
+    "0": 0.0,
+    "1": 0.6206896551724138,
+    "2": 0.4838709677419355,
+    "3": 0.5,
+    "4": 0.5882352941176471,
+    "5": 0.8378378378378378
+  },
+  "feasible": true
+}

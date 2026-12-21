@@ -1,0 +1,65 @@
+{
+    "protocol": "train the localizer on WiMANS (real, simulated and/or anywhere) -> test the held-out WiMANS rooms, shared transmitter-anchored metric frame",
+    "model": "resnet1d",
+    "backbone": "resnet1d",
+    "task": "location",
+    "train_envs": [
+        "empty_room",
+        "classroom"
+    ],
+    "test_envs": [
+        "meeting_room",
+        "anywhere"
+    ],
+    "repeat": 3,
+    "epochs": 60,
+    "window": 400,
+    "features": "full",
+    "standardize": "none",
+    "tx_frame_rect_m": [
+        -0.20000001788139343,
+        5.299999713897705,
+        -0.0020000040531158447,
+        8.958000183105469
+    ],
+    "per_env": {
+        "meeting_room": {
+            "avg_mean_error_m": 2.6223989745704164,
+            "std_mean_error_m": 0.060442267210163124,
+            "se_mean_error_m": 0.03489635924421897,
+            "avg_rmse_m": 2.8372116570444565,
+            "std_rmse_m": 0.07978596346743627,
+            "se_rmse_m": 0.04606444748547798,
+            "avg_median_error_m": 2.6540108224100285,
+            "std_median_error_m": 0.06392401348091345,
+            "se_median_error_m": 0.03690654639088665,
+            "avg_mean_error_norm": 0.4152575065002802,
+            "std_mean_error_norm": 0.006351361361274794,
+            "se_mean_error_norm": 0.0036669601916525904,
+            "avg_occupancy_accuracy": 0.05387205387205387,
+            "std_occupancy_accuracy": 0.0044541267863040255,
+            "se_occupancy_accuracy": 0.002571591299077352,
+            "avg_const_mean_error_m": 2.173796785799943,
+            "avg_const_occupancy_accuracy": 0.19696969696969693
+        },
+        "anywhere": {
+            "avg_mean_error_m": 2.3736944669739537,
+            "std_mean_error_m": 0.023679482635551752,
+            "se_mean_error_m": 0.013671355673906874,
+            "avg_rmse_m": 2.6003213546080546,
+            "std_rmse_m": 0.03870489113218805,
+            "se_rmse_m": 0.022346279314123932,
+            "avg_median_error_m": 2.3116544059660384,
+            "std_median_error_m": 0.043980706896915724,
+            "se_median_error_m": 0.025392272966084324,
+            "avg_mean_error_norm": 0.31895217292117156,
+            "std_mean_error_norm": 0.0018003488558104776,
+            "se_mean_error_norm": 0.0010394318965374141,
+            "avg_occupancy_accuracy": 0.05802469135802468,
+            "std_occupancy_accuracy": 0.007010997957778111,
+            "se_occupancy_accuracy": 0.0040478015582111095,
+            "avg_const_mean_error_m": 2.300513591396006,
+            "avg_const_occupancy_accuracy": 0.06481481481481481
+        }
+    }
+}

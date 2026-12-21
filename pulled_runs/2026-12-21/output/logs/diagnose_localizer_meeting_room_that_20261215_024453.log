@@ -1,0 +1,38 @@
+Log: output/logs/diagnose_localizer_meeting_room_that_20261215_024453.log
+meeting_room: X (594, 400, 270) | 5 distinct positions | span 4.50 x 2.60 m
+constant baseline      : 2.142 m
+centroid baseline      : 2.635 m
+untrained output std   : [0.5891  0.42421]  (input dependence: present)
+  step    0  loss 2.8166  train 4.068 m  valid 4.332 m  ema 4.332 m
+  step   40  loss 1.0913  train 2.240 m  valid 2.336 m  ema 3.835 m
+  step   80  loss 1.1650  train 2.377 m  valid 2.508 m  ema 3.489 m
+  step  120  loss 1.1253  train 2.312 m  valid 2.438 m  ema 3.366 m
+  step  160  loss 1.0057  train 2.094 m  valid 2.239 m  ema 3.283 m
+  step  200  loss 0.9617  train 2.361 m  valid 2.472 m  ema 3.242 m
+  step  240  loss 0.7188  train 2.062 m  valid 2.269 m  ema 3.248 m
+  step  280  loss 0.7709  train 2.120 m  valid 2.298 m  ema 3.238 m
+  step  320  loss 0.6848  train 1.900 m  valid 2.149 m  ema 3.239 m
+  step  360  loss 0.6539  train 1.869 m  valid 2.102 m  ema 3.250 m
+  step  399  loss 0.3787  train 2.022 m  valid 2.289 m  ema 3.254 m
+trained that for 400 steps (10.5s) on 475 train / 119 valid windows
+valid: best 2.102 m @ step 360 | last 2.289 m | weight-EMA 3.254 m
+
+per-location confusion on 119 held-out windows (rows true, cols predicted; positions are the true coordinates, in meters):
+  centroid  (data separability): per-location accuracy 0.252 over 5 positions (119 frames)
+      true\pred      0     1     2     3     4
+              0      7     5     0     2    10
+              1      5     4     0     2     9
+              2      0     7     5     2     7
+              3      3     2     2     0    12
+              4      3     6     0    12    14
+  that      (trained model): per-location accuracy 0.277 over 5 positions (119 frames)
+      true\pred      0     1     2     3     4
+              0     20     0     4     0     0
+              1     13     0     7     0     0
+              2      8     0    13     0     0
+              3      2     0    17     0     0
+              4      3     0    27     5     0
+  positions (m): (0.30,2.85) (0.30,5.45) (2.55,4.15) (4.80,2.85) (4.80,5.45)
+diagnostic JSON        : output/localizer_diagnostics/meeting_room_that.json
+Total time: 55.24243211746216 seconds
+Total runtime: 63 seconds

@@ -1,0 +1,10 @@
+================================================================================
+ROOM-AGNOSTIC LOCALIZATION - train empty_room+meeting_room+anywhere, test classroom
+================================================================================
+
+classroom:
+  Mean Distance Error: 2.0887 ± 0.1754 m (SE)
+  RMSE:                2.3222 ± 0.2048 m (SE)
+  Median Error:        2.1241 ± 0.1384 m (SE)
+  Constant-baseline:   1.7417 m (mean training position; beat this to show a transferable mapping)
+  Occupancy Accuracy:  0.1201 ± 0.0179 (SE) | constant 0.1970  (grid-cell occupancy accuracy: fraction of frames whose predicted position is in the true cell)

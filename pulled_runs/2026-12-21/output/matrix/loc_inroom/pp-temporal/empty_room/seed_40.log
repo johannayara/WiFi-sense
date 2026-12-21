@@ -1,0 +1,35 @@
+empty_room: X (594, 400, 270) | 5 distinct positions | span 2.30 x 3.60 m
+constant baseline      : 1.604 m
+centroid baseline      : 2.459 m
+untrained output std   : [0.00029 0.0002 ]  (input dependence: present)
+  step    0  loss 3.0975  train 5.339 m  valid 5.187 m
+  step  200  loss 0.4259  train 1.549 m  valid 2.022 m
+  step  400  loss 0.1116  train 0.729 m  valid 1.370 m
+  step  600  loss 0.2862  train 0.412 m  valid 1.300 m
+  step  800  loss 0.1278  train 0.257 m  valid 1.316 m
+  step 1000  loss 0.0622  train 0.253 m  valid 1.245 m
+  step 1200  loss 0.0543  train 0.179 m  valid 1.287 m
+  step 1400  loss 0.0544  train 0.172 m  valid 1.275 m
+  step 1600  loss 0.0512  train 0.094 m  valid 1.278 m
+  step 1800  loss 0.0566  train 0.113 m  valid 1.246 m
+  step 1999  loss 0.0534  train 0.095 m  valid 1.265 m
+trained resnet1d for 2000 steps (36.4s) on 475 train / 119 valid windows
+valid: best 1.245 m @ step 1000 | last 1.265 m
+
+per-location confusion on 119 held-out windows (rows true, cols predicted; positions are the true coordinates, in meters):
+  centroid  (data separability): per-location accuracy 0.143 over 5 positions (119 frames)
+      true\pred      0     1     2     3     4
+              0      4     4     6     5     2
+              1      7     2     1     5     4
+              2      7     2     3    12     7
+              3      7     7     4     3     7
+              4      5     5     2     3     5
+  resnet1d  (trained model): per-location accuracy 0.487 over 5 positions (119 frames)
+      true\pred      0     1     2     3     4
+              0     15     0     6     0     0
+              1      0     2    16     0     1
+              2      4     3    23     1     0
+              3      0     1    21     6     0
+              4      0     0     7     1    12
+  positions (m): (1.40,2.65) (1.40,6.25) (2.55,4.45) (3.70,2.65) (3.70,6.25)
+Total time: 178.3451645374298 seconds

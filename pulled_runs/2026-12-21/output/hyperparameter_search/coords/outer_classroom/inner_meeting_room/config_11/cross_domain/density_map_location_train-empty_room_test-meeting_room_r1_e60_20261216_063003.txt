@@ -1,0 +1,16 @@
+================================================================================
+EXPERIMENT RESULTS - Model: density_map, Task: location
+================================================================================
+PER_ENV_RESULTS:
+
+meeting_room:
+  GROUP-COUNT METRICS:
+  Exact-count Accuracy: 0.1111 ± 0.0000 (SE)
+  Balanced-count Accuracy: 0.2264 ± 0.0000 (SE)
+  Count MAE: 2.4173 ± 0.0000 (SE)
+  Occupancy Accuracy: nan ± 0.0000 (SE)
+  Occupancy F1: nan ± 0.0000 (SE)
+  Position Error (m): 8.9102 ± 0.0000 (SE)
+  Constant-position Baseline (m): 4.2901 ± 0.0000 (SE) [mean training-room position; beat it to show a transferable mapping]
+  Per-count Accuracy: 0:1.000, 1:0.012, 2:0.057, 3:0.061, 4:0.044, 5:0.185
+  Decision: Thr 0.3000 - EmptyThr nan

@@ -1,0 +1,18 @@
+Model: density_map nn.backbone=default nn.encoder_norm=batch train_envs=None
+Room classroom: 600 frames, feature shape (3000, 270), preprocessing {'static_removal': False, 'temporal_zscore': False, 'per_room_zscore': False} (env AMAR_CSI_PREPROCESS=none)
+
+INPUT DEPENDENCE (mean |output(condition) - output(real)|, and /|output(real)|):
+  shuffled                             abs=0.07761  rel=0.732  resp_corr=-0.000
+  zeroed                               abs=0.12858  rel=1.212  resp_corr=-0.395
+  mean predicted output (room marginal) abs=0.05884  rel=0.555  resp_corr=nan
+  rel near 0 => the output barely depends on the input (the marginal / prior shortcut).
+
+EMPTY GATE: 32 empty / 568 occupied frames
+  statistic              empty         occupied  Otsu thr  Otsu bal   sup thr  sup bal
+  map max       0.0007+-0.0001   0.7837+-0.1894    0.6125     0.901    0.0944    1.000
+  map mean      0.0000+-0.0000   0.1120+-0.0501    0.1076     0.746    0.0118    1.000
+  max/mean   156.5092+-40.0740   8.1557+-3.4488   80.8681     0.000    4.9561    0.500
+  mass          0.0047+-0.0014114.7255+-51.2612  110.1379     0.746   12.0430    1.000
+  gate fires when the statistic is BELOW the threshold. Otsu = label-free (self-calibrated per room); sup = fitted on these frames (upper bound). 0.5 = chance, 1.0 = clean.
+
+Figure: output/diagnose/classroom/figures/diagnose_classroom_empty_room_meeting_room_20261215_180936.png
