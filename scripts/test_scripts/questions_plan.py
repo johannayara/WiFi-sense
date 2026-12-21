@@ -58,6 +58,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from configs.preset import preset
 from localization_matrix_utils import TRANSFER_PAIRS, localization_folds
+from src.utils import viz_path_for_output
 
 #
 # -------------------------------------------------------------------------------------------- #
@@ -623,13 +624,14 @@ def _train_density_checkpoint(var_model, var_room):
                "--hp", "nn.backbone=default",
                "--hp", "nn.encoder_norm=batch",
                "--hp", f"path.save_dir={var_out}"]
-    var_before = set(glob.glob(os.path.join("visualizations", "cross_domain", "*", "*", "model.pth")))
+    var_viz_root = os.path.join("visualizations",
+                                viz_path_for_output(var_out, "cross_domain"))
+    var_before = set(glob.glob(os.path.join(var_viz_root, "*", "*", "model.pth")))
     print("    no reusable checkpoint; training one")
     print("    " + " ".join(shlex.quote(var_p) for var_p in var_cmd))
     if subprocess.call(var_cmd) != 0:
         return None
-    return newest_checkpoint(os.path.join("visualizations", "cross_domain", "_".join(var_train)),
-                             var_before)
+    return newest_checkpoint(os.path.join(var_viz_root, "_".join(var_train)), var_before)
 
 
 def _q3_cell_name(var_model, var_room):
@@ -698,7 +700,12 @@ def run_cell(var_cell):
                   "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     print(f"=== {var_cell['name']}  [{var_cell['knob']}]")
 
-    var_before = set(glob.glob(os.path.join("visualizations", "cross_domain", "*", "*", "model.pth")))
+    var_viz_root = os.path.join(
+        "visualizations",
+        viz_path_for_output(var_cell["outputs"][0], "cross_domain")) \
+        if var_cell.get("outputs") else os.path.join("visualizations", "cross_domain")
+    var_before = (set(glob.glob(os.path.join(var_viz_root, "*", "*", "model.pth")))
+                  if var_viz_root else set())
     if var_cell["kind"] in ("count_dump",):
         var_room = var_cell.get("room") or var_cell["name"].rsplit("_", 1)[-1]
         var_model = var_cell.get("model") or "density_map"
@@ -719,8 +726,8 @@ def run_cell(var_cell):
 
     if var_record.get("ok") and var_cell["kind"] in ("train_then_gate", "run_cross_domain"):
         var_envs = _cell_train_envs(var_cell)
-        var_ckpt = newest_checkpoint(os.path.join("visualizations", "cross_domain",
-                                                 "_".join(var_envs)), var_before)
+        var_ckpt = newest_checkpoint(os.path.join(var_viz_root, "_".join(var_envs)),
+                                     var_before)
         var_record["checkpoint"] = var_ckpt
         if var_cell["kind"] == "train_then_gate":
             var_room = var_cell.get("room") or var_cell["name"].rsplit("_", 1)[-1]

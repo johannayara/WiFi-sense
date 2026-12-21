@@ -36,7 +36,7 @@ from src.models.room_localization import (run_localization_cross_domain, format_
                                           localizer_class)
 from src.models.room_density import run_room_density_cross_domain, format_room_density_result
 from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
-                       build_parser, apply_hp_overrides)
+                       build_parser, apply_hp_overrides, viz_path_for_output)
 
 #
 ##
@@ -139,8 +139,10 @@ def run_density(var_args, var_train_rooms, var_test_rooms, var_hp_applied, var_u
     var_spans = {var_room: room_span(var_room) for var_room in var_all_rooms}
     var_bounds = {var_room: room_bounds(var_room) for var_room in var_all_rooms}
     #
+    var_output_dir = preset["path"].get("save_dir", "output")
     var_save_path = reserve_viz_dir(
-        path=f"./visualizations/hwild_to_wimans_density/{'_'.join(var_train_rooms)}")
+        path=viz_path_for_output(var_output_dir, "hwild_to_wimans", "density",
+                                 '_'.join(var_train_rooms)))
     os.makedirs(var_save_path, exist_ok=True)
     var_results = run_room_density_cross_domain(train_sets_by_room, test_sets_by_room,
                                                 var_repeat=var_args.repeat, save_path=var_save_path,
@@ -178,7 +180,7 @@ def run_density(var_args, var_train_rooms, var_test_rooms, var_hp_applied, var_u
                               f"r{var_args.repeat}", f"e{preset['nn']['epoch']}",
                               var_args.standardize, run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "hwild_to_wimans", var_stem, var_result, var_formatted)
+        var_output_dir, "hwild_to_wimans", var_stem, var_result, var_formatted)
     #
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
@@ -297,7 +299,9 @@ def run():
     var_bounds = {var_room: var_rect for var_room in list(train_sets_by_room) + list(test_sets_by_room)}
     #
     ## --------------------------------------- run the model ----------------------------------------
-    var_save_path = reserve_viz_dir(path=f"./visualizations/hwild_to_wimans/{'_'.join(var_train_rooms)}")
+    var_output_dir = preset["path"].get("save_dir", "output")
+    var_save_path = reserve_viz_dir(
+        path=viz_path_for_output(var_output_dir, "hwild_to_wimans", '_'.join(var_train_rooms)))
     os.makedirs(var_save_path, exist_ok=True)
     var_results = run_localization_cross_domain(train_sets_by_room, test_sets_by_room,
                                                 var_repeat=var_args.repeat, save_path=var_save_path,
@@ -336,7 +340,7 @@ def run():
                               f"r{var_args.repeat}", f"e{preset['hwild']['epoch']}",
                               var_args.standardize, run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "hwild_to_wimans", var_stem, var_result, var_formatted)
+        var_output_dir, "hwild_to_wimans", var_stem, var_result, var_formatted)
     #
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")

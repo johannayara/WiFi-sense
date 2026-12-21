@@ -258,8 +258,10 @@ def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
         raise ValueError("activity transfer requires non-empty training and test datasets")
     var_num_classes = len(var_activity_classes) + 1
     preset["nn"]["num_classes"] = var_num_classes
+    var_output_dir = preset["path"].get("save_dir", "output")
     var_save_path = _resolve_run_dir(
-        var_args.run_dir, f"cross_domain/{var_train_dataset}_to_{var_test_dataset}")
+        var_args.run_dir,
+        f"{viz_path_for_output(var_output_dir, 'cross_domain')}/{var_train_dataset}_to_{var_test_dataset}")
     var_results = run_AMAR_WO_RVQ_cross_domain(
         train_sets_by_env, test_sets_by_env, var_repeat, "activity",
         list(train_sets_by_env), var_save_path, var_class_names=var_activity_classes)
@@ -286,7 +288,7 @@ def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
         f"test-{var_test_dataset}-{join_envs(list(test_sets_by_env))}",
         f"r{var_repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "cross_domain", var_stem,
+        var_output_dir, "cross_domain", var_stem,
         var_result, var_formatted)
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
@@ -498,8 +500,10 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
     print(f"\nShared transmitter-anchored frame rectangle (m): "
           f"x [{var_rect[0]:.2f}, {var_rect[1]:.2f}], y [{var_rect[2]:.2f}, {var_rect[3]:.2f}]  "
           f"(span {var_rect[1] - var_rect[0]:.2f} x {var_rect[3] - var_rect[2]:.2f} m)")
-    var_save_path = _resolve_run_dir(var_run_dir,
-                                     f"cross_domain/{join_envs(var_train_envs)}")
+    var_output_dir = preset["path"].get("save_dir", "output")
+    var_save_path = _resolve_run_dir(
+        var_run_dir,
+        f"{viz_path_for_output(var_output_dir, 'cross_domain')}/{join_envs(var_train_envs)}")
     var_results = run_localization_cross_domain(
         train_sets, test_sets, var_repeat=var_repeat, save_path=str(var_save_path),
         var_spans=var_spans, var_bounds=var_bounds, var_model_factory=localizer_class(var_backbone))
@@ -531,7 +535,7 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
                               f"test-{join_envs(var_test_envs)}",
                               f"r{var_repeat}", f"e{preset['hwild']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "cross_domain", var_stem, var_result, var_formatted)
+        var_output_dir, "cross_domain", var_stem, var_result, var_formatted)
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
@@ -556,7 +560,8 @@ def parse_args():
                                "not used for training")
     var_args.add_argument("--run_dir", default=None, type=str,
                           help="explicit directory for this run's checkpoints and figures. Default: "
-                               "visualizations/cross_domain/<train_envs>/<next index>. Use this when "
+                               "visualizations/<path.save_dir relative to output>/cross_domain/"
+                               "<train_envs>/<next index>, mirroring the output folder. Use this when "
                                "a later step needs a fixed checkpoint path, e.g. "
                                "--run_dir visualizations/density_checkpoints/meeting_room_classroom")
     var_args.add_argument("--train_dataset", default="wimans",
@@ -843,8 +848,10 @@ def run():
     # create: concurrent runs (the LoR matrix starts several combos per fold at once) would otherwise
     # both see the same leaf free, both pick it, and both write their checkpoints and figures into it.
     # mkdir() is atomic at the OS level, so exactly one run wins a leaf.
-    save_path = _resolve_run_dir(var_args.run_dir,
-                                 f'cross_domain/{"_".join(var_train_envs)}')
+    var_output_dir = preset["path"].get("save_dir", "output")
+    save_path = _resolve_run_dir(
+        var_args.run_dir,
+        f'{viz_path_for_output(var_output_dir, "cross_domain")}/{ "_".join(var_train_envs) }')
     #
     # run WiFi-based model
     # The location runs also get the position scatter, which needs the metres-from-transmitter
@@ -900,7 +907,7 @@ def run():
                               f"train-{join_envs(var_train_envs)}", f"test-{join_envs(var_test_envs)}",
                               f"r{var_repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "cross_domain", var_stem, result, formatted)
+        var_output_dir, "cross_domain", var_stem, result, formatted)
 
     print(formatted)
     print(f"\nResults saved to: {var_json_path}")

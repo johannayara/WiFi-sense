@@ -58,6 +58,7 @@ from src.utils import (
     reserve_viz_dir,
     run_timestamp,
     save_run_outputs,
+    viz_path_for_output,
 )
 
 
@@ -225,7 +226,10 @@ def run():
     # one pool holding every loaded room; the runner is told which rooms are scored on and which
     # may supply the few-shot support, so a support room the query never scores can still be loaded
     var_pool_sets_by_room = {**test_sets_by_room, **support_sets_by_room}
-    var_save_path = reserve_viz_dir(path=f"few_shot_hwild_to_wimans/{'_'.join(var_train_rooms)}")
+    var_output_dir = preset["path"].get("save_dir", "output")
+    var_save_path = reserve_viz_dir(
+        path=viz_path_for_output(var_output_dir, "few_shot_hwild_to_wimans",
+                                 '_'.join(var_train_rooms)))
     var_results = run_few_shot_localization(
         train_sets_by_room, var_pool_sets_by_room,
         var_few_shot_ratio=var_args.few_shot_ratio, var_kd_weight=var_args.kd_weight,
@@ -273,8 +277,7 @@ def run():
                               f"fs{var_args.few_shot_ratio}", f"kd{var_args.kd_weight}",
                               f"r{var_args.repeat}", var_args.standardize, run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "few_shot_hwild_to_wimans", var_stem,
-        var_result, var_formatted)
+        var_output_dir, "few_shot_hwild_to_wimans", var_stem, var_result, var_formatted)
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")

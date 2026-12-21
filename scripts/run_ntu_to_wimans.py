@@ -35,7 +35,7 @@ from src.data.activity_transfer import (ACTIVITY_VOCABULARIES, majority_activity
 from src.models import run_AMAR_WO_RVQ_cross_domain
 from src.data.load_data import wimans_room_names
 from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
-                       build_parser, apply_hp_overrides)
+                       build_parser, apply_hp_overrides, viz_path_for_output)
 
 #
 ##
@@ -169,7 +169,9 @@ def run():
         for var_room, var_query_classes in var_task["query_class_indices_by_env"].items()}
     #
     ## --------------------------------------- run the model ----------------------------------------
-    var_save_path = reserve_viz_dir(path="ntu_to_wimans/ntu_har")
+    var_output_dir = preset["path"].get("save_dir", "output")
+    var_save_path = reserve_viz_dir(
+        path=viz_path_for_output(var_output_dir, "ntu_to_wimans", "ntu_har"))
     var_per_env = run_AMAR_WO_RVQ_cross_domain(var_task["train_sets_by_env"], var_task["query_by_env"],
                                    var_repeat=var_args.repeat, var_task="activity",
                                    var_env=["ntu_har"], save_path=var_save_path,
@@ -212,7 +214,7 @@ def run():
                               f"r{var_args.repeat}", f"e{preset['nn']['epoch']}",
                               var_args.standardize, run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "ntu_to_wimans", var_stem, var_result, var_formatted)
+        var_output_dir, "ntu_to_wimans", var_stem, var_result, var_formatted)
     #
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")

@@ -256,7 +256,8 @@ scatter, and the standard per-location figures on the fixed `preset["viz"]["grid
 
 The older, WiMANS-only cross-domain runner (`scripts/run_cross_domain.py`, driven by
 `scripts/cross-domain.sh` and `scripts/cross_domain_3_env.sh`) trains on one or two WiMANS rooms and
-tests on every remaining one. Its `--task location` runs now also write a **position scatter** per test
+tests on every remaining one. Its localization runs (density/coords heads; `--task localization`) and
+AMAR's discrete a-e location runs (`--task location`) write a **position scatter** per test
 room (`predictions_<room>.png`): the true and the predicted WiMANS location positions in meters from the
 transmitter, one marker per occupied location per frame, plus a **constant-baseline marker** — the
 occurrence-weighted mean of the training rooms' locations, placed in the test room's layout, i.e. the
@@ -274,11 +275,15 @@ figures (density map, coordinate heatmap).
 
 The general cross-domain and multi-room few-shot runners also accept dataset-pair selection:
 
-- Localization: `--task localization --model localizer` (or `room_localizer`) with
-  `--train_dataset` and `--test_dataset` set to `hwild` or `wimans`. Both directions and
+- Localization: `--task localization` means continuous `(x, y)` position prediction: the linear
+  localizer (`--model localizer` or `room_localizer`), the density-map/coords heads
+  (`--model density_map` / `density_map_dem`), and `dummy_model` position baselines. The localizer
+  takes `--train_dataset` and `--test_dataset` set to `hwild` or `wimans`. Both directions and
   within-dataset runs are supported; H-WILD runs automatically use the compatible 90-feature WiMANS
   representation. Same-dataset H-WILD/WiMANS runs use disjoint rooms by default. The WiMANS-only
   `per_room_zscore` preprocessing option is rejected when H-WILD rooms are selected.
+- Discrete location: `--task location` is the WiMANS `a`–`e` class task (AMAR_WO_RVQ's set head).
+  It is not used by ResNet1D or the coordinate/density regression models.
 - Activity: `--task activity --model AMAR_WO_RVQ` with both dataset options set to `wimans` or `ntu`.
   Both runners accept `--activities shared|walk_nothing|union`. Few-shot defaults to `union`, so
   target-only classes can be learned from the support set; cross-domain defaults to `shared` for
@@ -420,7 +425,7 @@ Set `VARIANTS=density,density_resnet1d` and `--array=0-1` to search a subset.
 | `BCE_THAT` | Baseline | Two-stream Transformer + BCE loss | [Li et al., AAAI'21](https://ojs.aaai.org/index.php/AAAI/article/view/16103) |
 | `DEM_ABLSTM` | Baseline | Attention-based Bi-directional LSTM + Smooth L1 | [Chen et al., TMC'19](https://doi.org/10.1109/TMC.2018.2878233) |
 | `DEM_THAT` | Baseline | Two-stream Transformer + Smooth L1 | [Li et al., AAAI'21](https://ojs.aaai.org/index.php/AAAI/article/view/16103) |
-| `resnet1d` | Baseline | ResNet1D encoder over the CSI window + linear head (`scripts/run_main.py`, single-room location / activity) | [WiMANS / ResNet1D design](https://arxiv.org/abs/2402.09430) |
+| `resnet1d` | Baseline | ResNet1D encoder over the CSI window + continuous (x, y) regression head (`scripts/run_main.py --task localization`; also a localizer backbone for `run_cross_domain` / few-shot) | [WiMANS / ResNet1D design](https://arxiv.org/abs/2402.09430) |
 | `resnet_count` | Baseline | ResNet1D encoder + scalar count-regression head (`scripts/run_main.py --task count`) | [WiMANS / ResNet1D design](https://arxiv.org/abs/2402.09430) |
 
 **Note:** BCE variants follow the WiMANS dataset formulation [[Huang et al., arXiv'24]](https://arxiv.org/abs/2402.09430) for multi-label classification. DEM variants use regression to predict activity counts directly.

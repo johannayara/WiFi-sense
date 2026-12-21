@@ -353,7 +353,9 @@ def run():
 
     var_backbone = ("resnet1d" if var_model == "resnet1d" and var_task == "localization"
                     else str(preset["nn"].get("backbone", "default")))
-    save_path = reserve_viz_dir(path = f"{var_model}/{var_backbone}/{var_env}")
+    save_dir = preset["path"].get("save_dir", "output")
+    save_path = reserve_viz_dir(
+        path=viz_path_for_output(save_dir, "single", var_model, var_backbone, var_env))
 
     
     # run WiFi-based model
@@ -389,7 +391,6 @@ def run():
 
     # write the JSON and the human-readable report to auto-named files
     formatted = format_result(var_model, var_task, result)
-    save_dir = preset["path"].get("save_dir", "output")
     sample_tag = "all" if not var_args.train_samples else str(var_args.train_samples)
     var_epochs = (preset["hwild"]["epoch"] if var_model == "resnet1d"
                   and var_task == "localization" else preset["nn"]["epoch"])

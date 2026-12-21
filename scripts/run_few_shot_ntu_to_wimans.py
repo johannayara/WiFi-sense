@@ -63,7 +63,7 @@ from src.data.activity_transfer import (ACTIVITY_VOCABULARIES, majority_activity
 from src.models import run_AMAR_WO_RVQ_few_shot
 from src.data.load_data import wimans_room_names
 from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, reserve_viz_dir,
-                       build_parser, apply_hp_overrides)
+                       build_parser, apply_hp_overrides, viz_path_for_output)
 
 #
 #
@@ -223,7 +223,9 @@ def run():
         for var_room, var_query_classes in var_task["query_class_indices_by_env"].items()}
     #
     # ------------------------------------ run the distillation ------------------------------------
-    var_save_path = reserve_viz_dir(path="few_shot_ntu_to_wimans/ntu_har")
+    var_output_dir = preset["path"].get("save_dir", "output")
+    var_save_path = reserve_viz_dir(
+        path=viz_path_for_output(var_output_dir, "few_shot_ntu_to_wimans", "ntu_har"))
     var_sep_weight = (preset["nn"]["loss"].get("separation_weight", 0.0)
                       if var_args.separation_weight is None else var_args.separation_weight)
     var_real_pool_envs = [var_room for var_room in var_task["pool_by_env"]
@@ -289,8 +291,7 @@ def run():
                               f"fs{var_args.few_shot_ratio}", f"kd{var_args.kd_weight}",
                               f"r{var_args.repeat}", var_args.standardize, run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "few_shot_ntu_to_wimans", var_stem,
-        var_result, var_formatted)
+        var_output_dir, "few_shot_ntu_to_wimans", var_stem, var_result, var_formatted)
     #
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")

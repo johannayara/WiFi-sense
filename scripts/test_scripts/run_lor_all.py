@@ -31,7 +31,7 @@ from src.data.unified_rooms import (unified_room_names, dataset_of, load_unified
                                     room_span, room_bounds)
 from src.models.room_density import run_room_density_cross_domain
 from src.models.set_localization import run_set_localization_cross_domain
-from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp
+from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp, viz_path_for_output
 
 #
 ##
@@ -136,8 +136,11 @@ def run():
               f"train {var_train_rooms}\n{'=' * 88}")
         var_train = {var_room: var_sets[var_room] for var_room in var_train_rooms}
         var_test = {var_holdout: var_sets[var_holdout]}
-        var_save_path = (f"./visualizations/lor_all/{var_args.model}/{var_args.backbone}/"
-                         f"holdout_{var_holdout}")
+        var_output_dir = preset["path"].get("save_dir", "output")
+        var_save_path = os.path.join(
+            "visualizations", viz_path_for_output(var_output_dir, "lor_all",
+                                                  var_args.model, var_args.backbone,
+                                                  f"holdout_{var_holdout}"))
         os.makedirs(var_save_path, exist_ok=True)
         var_runner = run_set_localization_cross_domain if var_args.model == "set" \
             else run_room_density_cross_domain
@@ -192,7 +195,7 @@ def run():
                               f"folds-{join_envs(var_folds)}",
                               f"r{var_args.repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "lor_all", var_stem, var_result, var_formatted)
+        var_output_dir, "lor_all", var_stem, var_result, var_formatted)
     #
     print("\n" + var_formatted)
     print(f"\nResults saved to: {var_json_path}")

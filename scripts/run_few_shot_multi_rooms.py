@@ -68,6 +68,7 @@ from src.utils import (
     reserve_viz_dir,
     run_timestamp,
     save_run_outputs,
+    viz_path_for_output,
 )
 
 # the model families this runner can dispatch to; any other --model value is a plain run label
@@ -716,8 +717,12 @@ def run():
         var_all_rooms = list(dict.fromkeys(var_train_rooms + var_test_rooms
                                           + (var_support_rooms or [])))
         var_position_bank = position_bank(var_all_rooms)
+    var_output_dir = preset["path"].get("save_dir", "output")
     var_save_path = reserve_viz_dir(
-        path=f"few_shot_{var_train_dataset}_to_{var_test_dataset}/{'_'.join(var_train_rooms)}")
+        path=viz_path_for_output(
+            var_output_dir, "few_shot_multi_rooms",
+            f"few_shot_{var_train_dataset}_to_{var_test_dataset}",
+            '_'.join(var_train_rooms)))
     match var_model_family:
         case "room_localizer":
             var_results = run_few_shot_localization(
@@ -839,8 +844,7 @@ def run():
                               f"test-{join_envs(var_test_rooms)}", f"k{var_args.few_shot_ratio}",
                               f"r{var_repeat}", f"e{var_epochs_tag}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "few_shot_multi_rooms", var_stem, var_result,
-        formatted)
+        var_output_dir, "few_shot_multi_rooms", var_stem, var_result, formatted)
 
     print(formatted)
     print(f"\nResults saved to: {var_json_path}")

@@ -1104,13 +1104,46 @@ def select_device():
 
 #
 ##
+def viz_path_for_output(save_dir, category, *parts):
+    """
+    [description]
+    : the relative path under ./visualizations that mirrors an output path. Output data for a run
+      lives at <save_dir>/<category>/..., so the figures/checkpoints go to
+      ./visualizations/<save_dir relative to output>/<category>/<parts>.
+    : save_dir: output root (e.g. "output", "output/hyperparameter_search/density/...", or an
+      absolute path within the repository's output tree)
+    : category: output protocol/category (e.g. "cross_domain", "single", "few_shot_multi_rooms")
+    : parts: optional run-specific path components below the category
+    : return: str relative path (without the leading visualizations/)
+    """
+    var_path = Path(str(save_dir))
+    if var_path.is_absolute():
+        try:
+            var_path = var_path.resolve().relative_to((Path.cwd() / "output").resolve())
+        except ValueError:
+            var_parts = list(var_path.parts)
+            if "output" in var_parts:
+                var_path = Path(*var_parts[var_parts.index("output") + 1:])
+            else:
+                var_path = Path(var_path.name)
+    var_out_parts = [var_p for var_p in var_path.parts if var_p not in ("", ".", os.sep)]
+    if var_out_parts and var_out_parts[0] == "output":
+        var_out_parts = var_out_parts[1:]
+    var_result = Path(*var_out_parts) / category if var_out_parts else Path(category)
+    for var_part in parts:
+        var_result = var_result / var_part
+    return str(var_result)
+
+
 def reserve_viz_dir(path):
     """
     [description]
     : claim a fresh figure/checkpoint directory for one run and return it as a Path.
     : return: Path of the created directory
     """
-    var_root = Path(f'./visualizations/{path}')
+    var_base = Path(path)
+    var_root = var_base if var_base.parts and var_base.parts[0] == 'visualizations' \
+        else Path('visualizations') / var_base
     var_root.mkdir(parents=True, exist_ok=True)
     var_index = 1
     while True:

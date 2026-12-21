@@ -22,7 +22,8 @@ from configs.preset import preset
 from src.data.hwild import room_names, load_hwild_room, room_span, HWILD_ROOMS
 from src.models.room_localization import (run_localization_cross_domain, format_localization_result,
                                           localizer_class)
-from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp, build_parser
+from src.utils import (save_run_outputs, build_run_stem, join_envs, run_timestamp, build_parser,
+                       viz_path_for_output)
 
 #
 ##
@@ -115,7 +116,9 @@ def run():
               f"({var_meta['num_files']} captures, span {room_span(var_room)})")
 
     # run the model
-    var_save_path = f"./visualizations/hwild/{'_'.join(var_train_rooms)}"
+    var_output_dir = preset["path"].get("save_dir", "output")
+    var_save_path = os.path.join(
+        "visualizations", viz_path_for_output(var_output_dir, "hwild", '_'.join(var_train_rooms)))
     os.makedirs(var_save_path, exist_ok=True)
     var_results = run_localization_cross_domain(
         train_sets_by_room, test_sets_by_room, var_repeat=var_args.repeat, save_path=var_save_path,
@@ -142,7 +145,7 @@ def run():
                               f"train-{join_envs(var_train_rooms)}", f"test-{join_envs(var_test_rooms)}",
                               f"r{var_args.repeat}", f"e{preset['hwild']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
-        preset["path"].get("save_dir", "output"), "hwild", var_stem, var_result, var_formatted)
+        var_output_dir, "hwild", var_stem, var_result, var_formatted)
     #
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
