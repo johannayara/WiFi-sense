@@ -24,11 +24,19 @@ from .density_map_dem import (
                           run_density_map_dem_cross_domain,
                           run_density_map_dem_few_shot,
 )
-from .dummy_model import (DUMMY, DUMMYSet, run_DUMMY, run_dummy_cross_domain,
-                          run_dummy_few_shot)
+from .dummy_model import (
+                          DUMMY,
+                          DUMMYSet,
+                          run_DUMMY,
+                          run_dummy_cross_domain,
+                          run_dummy_few_shot,
+)
 from .resnet1d import ResNet1D, ResNet1DLocalizer
-from .resnet_count import (ResNet1DCountRegressor, ResNet1DMultiLabelClassifier,
-                           run_resnet1d, run_resnet_count_cross_domain)
+from .resnet_count import (
+                          ResNet1DCountRegressor,
+                          run_resnet_count_cross_domain,
+)
+from .resnet_runner import run_resnet1d
 from .room_density import run_room_density_cross_domain
 from .room_localization import (
                           load_room_model,
@@ -47,8 +55,13 @@ from .set_clustering import (
 #
 ##
 __all__ = [
+                          "DUMMY",
+                          "DUMMYSet",
                           "DensityMapDEMNet",
                           "DensityMapNet",
+                          "ResNet1D",
+                          "ResNet1DCountRegressor",
+                          "ResNet1DLocalizer",
                           "forward_with_evidence",
                           "load_room_model",
                           "match_samples_to_slots",
@@ -60,8 +73,6 @@ __all__ = [
                           "run_AMAR_WO_RVQ_few_shot",
                           "run_DEM_THAT",
                           "run_DUMMY",
-                          "DUMMY",
-                          "DUMMYSet",
                           "run_bce_that",
                           "run_density_map",
                           "run_density_map_cross_domain",
@@ -75,10 +86,6 @@ __all__ = [
                           "run_resnet1d",
                           "run_resnet_count_cross_domain",
                           "run_room_density_cross_domain",
-                          "ResNet1D",
-                          "ResNet1DCountRegressor",
-                          "ResNet1DLocalizer",
-                          "ResNet1DMultiLabelClassifier",
                           "visualize_density_map",
                           "visualize_query_clustering",
                           "visualize_query_tsne_metadata",

@@ -88,7 +88,7 @@ for room in "${rooms[@]}"; do
             ## data.wifi_band is a list in preset; pass JSON so parse_hp_value keeps it a list.
             if ! python scripts/run_cross_domain.py \
                 --model resnet1d \
-                --task location \
+                --task localization \
                 --train_envs meeting_room,classroom \
                 --test_envs empty_room \
                 --train_dataset wimans --test_dataset wimans \

@@ -139,7 +139,7 @@ def run_trial(var_args, var_stage, var_trial_idx, var_config):
     var_epochs = var_args.stage_epochs
     var_repeats = var_args.stage_repeats
     var_cmd = [sys.executable, os.path.join("scripts", "run_main.py"),
-               "--model", "density_map", "--task", "location",
+               "--model", "density_map", "--task", "localization",
                "--env", var_args.env, "--repeat", str(var_repeats), "--epochs", str(var_epochs)]
     for var_key, var_value in var_hp.items():
         var_cmd += ["--hp", f"{var_key}={format_hp_value(var_value)}"]

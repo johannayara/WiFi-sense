@@ -41,6 +41,7 @@ from src.utils import (
     select_device,
     visualize_room_grid_performance,
 )
+from src.utils_density import ospa_distance_m
 
 
 def render_multi_targets(var_pos, var_mask, var_grid, var_sigma):
@@ -120,6 +121,7 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
     if var_span.ndim == 1:
         var_span = np.tile(var_span, (var_num, 1))
     var_errs, var_matched, var_true_counts, var_pred_counts = [], [], [], []
+    var_ospa = []
     var_tp = var_fp = var_fn = 0
     for var_idx in range(var_num):
         var_pred = np.asarray(var_pred_sets[var_idx], dtype=np.float64)
@@ -130,6 +132,7 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
         var_true_counts.append(var_num_true)
         var_pred_counts.append(var_num_pred)
         var_penalty = 0.5 * float(np.hypot(var_span[var_idx, 0], var_span[var_idx, 1]))
+        var_ospa.append(ospa_distance_m(var_pred_m, var_true_m, var_penalty))
         if var_num_pred and var_num_true:
             var_cost = cdist(var_pred_m, var_true_m)
             var_rows, var_cols = linear_sum_assignment(var_cost)
@@ -155,6 +158,7 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
     var_pred_counts = np.asarray(var_pred_counts)
     return {
         "mean_error_m": float(np.mean(var_errs)),
+        "ospa_m": float(np.mean(var_ospa)),
         "mde_matched_m": float(np.mean(var_matched)) if var_matched else float("nan"),
         "count_mae": float(np.abs(var_true_counts - var_pred_counts).mean()),
         "exact_count_acc": float((var_true_counts == var_pred_counts).mean()),
@@ -243,9 +247,10 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
         num_training_steps=var_epochs * len(var_train_loader),
         min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
     var_history = {var_key: [] for var_key in (
-        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed", "learning_rate")}
+        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed",
+        "valid_ospa_m", "valid_ospa_m_smoothed", "learning_rate")}
     var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
-    var_ema_error, var_ema_decay = None, 0.3
+    var_ema_error, var_ema_ospa, var_ema_decay = None, None, 0.3
     for var_epoch in range(var_epochs):
         var_time = time.time()
         model.train()
@@ -288,9 +293,13 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             _true_sets(var_valid_pos, var_valid_mask), var_span)
         var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
                          else var_ema_decay * var_metrics["mean_error_m"] + (1 - var_ema_decay) * var_ema_error)
+        var_ema_ospa = (var_metrics["ospa_m"] if var_ema_ospa is None
+                        else var_ema_decay * var_metrics["ospa_m"] + (1 - var_ema_decay) * var_ema_ospa)
         wandb.log({"epoch": var_epoch, "train_loss": var_train_loss, "valid_loss": var_valid_loss,
                    "valid_error_m": var_metrics["mean_error_m"],
                    "valid_error_m_smoothed": var_ema_error,
+                   "valid_ospa_m": var_metrics["ospa_m"],
+                   "valid_ospa_m_smoothed": var_ema_ospa,
                    "valid_count_mae": var_metrics["count_mae"],
                    "valid_detection_f1": var_metrics["detection_f1"],
                    "learning_rate": optimizer.param_groups[0]["lr"]})
@@ -305,13 +314,15 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
                                    ("valid_loss", var_valid_loss),
                                    ("valid_error_m", var_metrics["mean_error_m"]),
                                    ("valid_error_m_smoothed", var_ema_error),
+                                   ("valid_ospa_m", var_metrics["ospa_m"]),
+                                   ("valid_ospa_m_smoothed", var_ema_ospa),
                                    ("learning_rate", optimizer.param_groups[0]["lr"])):
             var_history[var_key].append(var_value)
         if var_save_dir is not None:
             _plot_curves(var_history, var_save_dir, var_tag)
-        if var_ema_error < var_best_score:
+        if var_ema_ospa < var_best_score:
             var_best_score, var_best_weight, var_epoch_saved, var_counter = \
-                var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
+                var_ema_ospa, copy.deepcopy(model.state_dict()), var_epoch, 0
         else:
             var_counter += 1
         if var_counter >= patience:
@@ -319,7 +330,7 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             break
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
-    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
+    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed OSPA {var_best_score:.4f} m")
     return var_best_weight, var_history
 
 
@@ -466,7 +477,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
     wandb.finish()
     #
     # ---------------------------------------- aggregate ---------------------------------------------
-    var_metric_names = ("mean_error_m", "mde_matched_m", "count_mae", "exact_count_acc",
+    var_metric_names = ("mean_error_m", "ospa_m", "mde_matched_m", "count_mae", "exact_count_acc",
                         "detection_precision", "detection_recall", "detection_f1", "const_count")
     results = {}
     for var_room, var_rep_list in var_env_rep_metrics.items():
@@ -487,6 +498,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
         visualize_room_grid_performance(var_true_sets, var_pred_sets, os.path.join(save_path, var_room),
                                         var_grid=preset["viz"]["grid"])
         print(f"\n[{var_room}] avg over {var_repeat} repeats: "
+              f"OSPA {var_env_result['avg_ospa_m']:.4f} ± {var_env_result['se_ospa_m']:.4f} m | "
               f"setErr {var_env_result['avg_mean_error_m']:.4f} ± {var_env_result['se_mean_error_m']:.4f} m | "
               f"matchedMDE {var_env_result['avg_mde_matched_m']:.4f} m | "
               f"cntMAE {var_env_result['avg_count_mae']:.3f} | "
@@ -506,6 +518,9 @@ def format_room_density_result(var_train_rooms, var_test_rooms, results):
                  "=" * 88]
     for var_room, var_res in results.items():
         var_lines.append(f"\n{var_room}:")
+        if "avg_ospa_m" in var_res:
+            var_lines.append(f"  OSPA p=2 (m):         {var_res['avg_ospa_m']:.4f} "
+                             f"± {var_res['se_ospa_m']:.4f} m (SE)")
         var_lines.append(f"  Set error (m):        {var_res['avg_mean_error_m']:.4f} "
                          f"± {var_res['se_mean_error_m']:.4f} m (SE)")
         var_lines.append(f"  Matched MDE (m):      {var_res['avg_mde_matched_m']:.4f} "

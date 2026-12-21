@@ -89,9 +89,11 @@ run_combo() {
     mkdir -p "${log_dir}"
     local extra=()
     if [[ "${model}" == "density_map" ]]; then extra=(--hp "density.head=${head}"); fi
+    local task="localization"
+    if [[ "${model}" == "AMAR_WO_RVQ" ]]; then task="location"; fi
     echo "=== model=${model} head=${head} backbone=${backbone} encoder_norm=${encoder} env=${ENV}"
     python scripts/run_main.py \
-        --model "${model}" --task location --repeat "${REPEAT}" --env "${ENV}"\
+        --model "${model}" --task "${task}" --repeat "${REPEAT}" --env "${ENV}"\
         --epochs "${EPOCHS}" \
         --hp "nn.backbone=${backbone}" "${extra[@]}" --hp "nn.encoder_norm=${encoder}"\
         --hp "density.count_rule=layout_free" \

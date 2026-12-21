@@ -29,9 +29,10 @@ from torch import nn
 
 import wandb
 from src.data.activity_transfer import split_target_pool
+from src.data.localization_frame import WIMANS_EXTENT_M
 from src.models.checkpoints import save_dummy_checkpoint
 from src.utils import *
-from src.utils_density import position_error_metrics
+from src.utils_density import ospa_position_metrics, position_error_metrics
 
 
 class DUMMY(nn.Module):
@@ -107,7 +108,7 @@ class DUMMYSet(DUMMY):
     """
 
     def __init__(self, var_position, var_count):
-        #
+        
         var_position = np.asarray(var_position, dtype=np.float32).reshape(1, 2)
         # the inherited constant buffer carries the mean position; num_classes is the position
         # width, not a count class, so super() is only used for the module/buffer plumbing
@@ -134,7 +135,7 @@ class DUMMYSet(DUMMY):
             var_all = np.asarray(var_positions, dtype=np.float32).reshape(-1, 2)
         var_position = var_all.mean(axis=0) if len(var_all) else np.zeros(2, dtype=np.float32)
         var_counts = np.asarray(var_counts, dtype=np.float64).reshape(-1)
-        var_count = int(round(float(var_counts.mean()))) if len(var_counts) else 0
+        var_count = round(float(var_counts.mean())) if len(var_counts) else 0
         return cls(var_position, var_count)
 
     def forward(self, var_input):
@@ -196,7 +197,7 @@ def _label_position_sets(var_labels, var_positions):
                    if int(var_idx) in var_positions]
         var_sets.append(np.asarray([var_positions[var_idx] for var_idx in var_ids],
                                    dtype=np.float32).reshape(-1, 2))
-        var_counts.append(int(round(float(var_row.sum()))))
+        var_counts.append(round(float(var_row.sum())))
     return var_sets, var_counts
 
 
@@ -237,8 +238,10 @@ def _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets):
         return None
     var_const = DUMMYSet.from_labels(var_train_sets, var_train_counts)
     var_pred = var_const(len(var_test_sets)).cpu().numpy()
-    var_metrics = position_error_metrics([var_pred[var_i] for var_i in range(len(var_test_sets))],
-                                         var_test_sets)
+    var_pred_sets = [var_pred[var_i] for var_i in range(len(var_test_sets))]
+    var_metrics = position_error_metrics(var_pred_sets, var_test_sets)
+    var_metrics.update(ospa_position_metrics(var_pred_sets, var_test_sets,
+                                             var_span=WIMANS_EXTENT_M))
     return var_const, var_metrics
 
 
@@ -288,7 +291,7 @@ def run_DUMMY(data_train_x,
               data_train_y,
               data_test_x,
               data_test_y,
-              var_repeat=10, var_task="location", var_env="empty_room", save_path="./visualizations/temp",
+              var_repeat=10, var_task="localization", var_env="empty_room", save_path="./visualizations/temp",
               var_location_positions=None, var_location_bounds=None):
     """
     [description]
@@ -320,7 +323,7 @@ def run_DUMMY(data_train_x,
         "dummy_mean_output": np.round(var_pred.mean(axis=0), 6).tolist(),
     })
     var_positions = _room_position_map(var_location_positions, var_env)
-    if var_task == "location" and var_positions:
+    if var_task == "localization" and var_positions:
         var_train_sets, var_train_counts = _label_position_sets(data_train_y, var_positions)
         var_test_sets, _ = _label_position_sets(data_test_y, var_positions)
         var_position = _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets)
@@ -330,6 +333,9 @@ def run_DUMMY(data_train_x,
                 "const_count": int(var_const_set.count),
                 "constant_position_m": var_const_set.constant_np().round(6).tolist(),
                 "const_position_error_m": var_position_metrics["position_error_m"],
+                "const_position_ospa_m": var_position_metrics.get("position_ospa_m", float("nan")),
+                "const_position_ospa_cutoff_m": var_position_metrics.get(
+                    "position_ospa_cutoff_m", float("nan")),
                 "const_position_miss_rate": var_position_metrics["position_miss_rate"],
                 "const_position_false_positive_rate":
                     var_position_metrics["position_false_positive_rate"],
@@ -354,7 +360,7 @@ def run_DUMMY(data_train_x,
 #
 def run_dummy_cross_domain(train_sets_by_env,
                            test_sets_by_env,
-                           var_repeat=10, var_task="location", var_env="empty_room",
+                           var_repeat=10, var_task="localization", var_env="empty_room",
                            save_path="./visualizations/temp",
                            var_location_positions=None, var_location_bounds=None):
     """
@@ -401,7 +407,7 @@ def run_dummy_cross_domain(train_sets_by_env,
             "train_constant": np.asarray(var_train_constant, dtype=float).tolist(),
             "train_mean_output": np.asarray(var_train_constant, dtype=float).tolist(),
         })
-        if (var_task == "location" and var_location_positions is not None
+        if (var_task == "localization" and var_location_positions is not None
                 and var_env_name in var_location_positions):
             var_room_positions = var_location_positions[var_env_name]
             var_test_position_sets, _ = _label_position_sets(var_y_env, var_room_positions)
@@ -417,6 +423,9 @@ def run_dummy_cross_domain(train_sets_by_env,
                 var_env_result.update({
                     "const_count": int(var_const_set.count),
                     "const_position_error_m": var_position_metrics["position_error_m"],
+                    "const_position_ospa_m": var_position_metrics.get("position_ospa_m", float("nan")),
+                    "const_position_ospa_cutoff_m": var_position_metrics.get(
+                        "position_ospa_cutoff_m", float("nan")),
                     "const_position_miss_rate": var_position_metrics["position_miss_rate"],
                     "const_position_false_positive_rate":
                         var_position_metrics["position_false_positive_rate"],
@@ -457,7 +466,7 @@ def run_dummy_few_shot(train_sets_by_env,
                        var_teacher_epochs=None,
                        var_student_epochs=None,
                        var_compile=True,
-                       var_repeat=10, var_task="location", var_env="empty_room",
+                       var_repeat=10, var_task="localization", var_env="empty_room",
                        save_path="./visualizations/temp",
                        var_support_envs=None, var_query_envs=None, var_seed=39,
                        var_location_positions=None, var_location_bounds=None):
@@ -512,7 +521,7 @@ def run_dummy_few_shot(train_sets_by_env,
     var_pool_counts = np.concatenate(var_pool_counts, axis=0)
     var_support_constant = DUMMY.from_labels(var_pool_counts[var_support_idx]).constant_np()
     var_num_classes = len(var_support_constant)
-    var_use_positions = var_task == "location" and var_location_positions is not None
+    var_use_positions = var_task == "localization" and var_location_positions is not None
     if var_use_positions:
         var_pool_position_sets, var_pool_position_counts = _room_position_sets(
             pool_sets_by_env, var_location_positions)
@@ -567,6 +576,7 @@ def run_dummy_few_shot(train_sets_by_env,
                     "const_count": int(var_support_set.count),
                     "constant_position_m": var_support_set.constant_np().round(6).tolist(),
                     "const_position_error_m": var_support_pos_metrics["position_error_m"],
+                    "const_position_ospa_m": var_support_pos_metrics.get("position_ospa_m", float("nan")),
                     "const_position_miss_rate": var_support_pos_metrics["position_miss_rate"],
                     "const_position_false_positive_rate":
                         var_support_pos_metrics["position_false_positive_rate"],
@@ -577,6 +587,7 @@ def run_dummy_few_shot(train_sets_by_env,
                     "const_train_count": int(var_train_set.count),
                     "const_train_position_m": var_train_set.constant_np().round(6).tolist(),
                     "const_train_position_error_m": var_train_pos_metrics["position_error_m"],
+                    "const_train_position_ospa_m": var_train_pos_metrics.get("position_ospa_m", float("nan")),
                     "const_train_position_miss_rate": var_train_pos_metrics["position_miss_rate"],
                     "const_train_position_false_positive_rate":
                         var_train_pos_metrics["position_false_positive_rate"],

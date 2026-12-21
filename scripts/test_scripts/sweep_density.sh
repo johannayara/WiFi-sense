@@ -94,7 +94,7 @@ run_cell() {
     echo "=== ${env} [${rule}] ${knob}_threshold=${value} (other: empty=${empty_thr} eval=${eval_thr}) ==="
 
     if ! python scripts/run_main.py \
-        --model density_map --task location --env "$env" \
+        --model density_map --task localization --env "$env" \
         --repeat "$REPEAT" --epochs "$EPOCHS" \
         --hp density.count_rule="$rule" \
         --hp density.staged_count=true \

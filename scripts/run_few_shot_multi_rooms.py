@@ -75,22 +75,22 @@ MODEL_FAMILIES = ("room_localizer", "density_map", "density_map_dem", "AMAR", "A
                   "dummy_model")
 TASKS_BY_MODEL_FAMILY = {
     "room_localizer": ("localization",),
-    # the density map is trained on the occupancy grid and reports both the count read off that grid
-    # and the position error of its peak, so it localizes as well as it counts; the task string only
-    # selects which metrics the report highlights
-    "density_map": ("location", "count"),
-    "density_map_dem": ("location", "count"),
+    # localization = continuous x,y position prediction (the density map predicts an occupancy grid
+    # in the shared room frame and reports position error); location = discrete WiMANS a-e classes,
+    # used by AMAR's set head. count is the scalar count readout.
+    "density_map": ("localization", "count"),
+    "density_map_dem": ("localization", "count"),
     "AMAR": ("activity", "location"),
     "AMAR_WO_RVQ": ("activity", "location"),
-    "dummy_model": ("location", "count"),
+    "dummy_model": ("localization", "count"),
 }
 DEFAULT_TASK_BY_MODEL_FAMILY = {
     "room_localizer": "localization",
-    "density_map": "location",
-    "density_map_dem": "location",
+    "density_map": "localization",
+    "density_map_dem": "localization",
     "AMAR": "location",
     "AMAR_WO_RVQ": "location",
-    "dummy_model": "location",
+    "dummy_model": "localization",
 }
 
 
@@ -262,6 +262,17 @@ def format_result(var_model, var_task, result, var_few_shot_ratio, var_kd_weight
                              f"F1 {stats[f'avg_{var_tag}_f1_score']:.4f} | "
                              f"PPP {stats[f'avg_{var_tag}_perfect_prediction_percentage']:.4f} | "
                              f"TotalError {stats[f'avg_{var_tag}_total_error']:.4f}")
+                if f"avg_{var_tag}_position_error_m" in stats:
+                    lines.append(f"  {var_label} Position Error (m): "
+                                 f"{stats[f'avg_{var_tag}_position_error_m']:.4f} "
+                                 f"± {stats[f'se_{var_tag}_position_error_m']:.4f} (SE) | "
+                                 f"Miss {stats[f'avg_{var_tag}_position_miss_rate']:.4f} | "
+                                 f"FP {stats[f'avg_{var_tag}_position_false_positive_rate']:.4f}")
+            if "avg_const_train_position_error_m" in stats:
+                lines.append(f"  Constant(training) Position Error (m): "
+                             f"{stats['avg_const_train_position_error_m']:.4f} | "
+                             f"Constant(support) Position Error (m): "
+                             f"{stats['avg_const_support_position_error_m']:.4f}")
         else:
             # ---- density map: count + occupancy read off the predicted map ----
             for var_name, var_label in (("accuracy", "Count Accuracy"),
@@ -323,14 +334,16 @@ def _dataset_rooms(var_dataset, var_family="room_localizer"):
 def position_bank(var_rooms):
     """
     [description]
-    : build the {room: {class index: (x, y)}} bank the constant baselines use to turn occupancy
-      labels into positions. The index order is sorted(layout), the same order the density and dummy
-      loaders write their occupancy columns in.
+    : build the {room: {class index: (x, y) in meters}} bank the constant baselines use to turn
+      occupancy labels into positions. The index order is sorted(layout), the same order the density
+      and dummy loaders write their occupancy columns in. The preset layouts are normalized by
+      1000 cm, so multiplying by 10 puts the bank in the metres-from-transmitter frame the position
+      error metric expects.
     """
     var_bank = {}
     for var_room in var_rooms:
         var_layout = room_layout(var_room)
-        var_bank[var_room] = {var_idx: tuple(var_layout[var_name])
+        var_bank[var_room] = {var_idx: tuple(float(var_coord) * 10.0 for var_coord in var_layout[var_name])
                               for var_idx, var_name in enumerate(sorted(var_layout))}
     return var_bank
 
@@ -367,7 +380,8 @@ def load_room_targets(var_room, var_args, var_tag, var_family="room_localizer",
         density_map / density_map_dem -- every frame as (X, occupancy), one 0/1 column per location
           in the sorted layout order, i.e. the label encode_occupancy_y builds;
         AMAR_WO_RVQ -- every frame as (X, set labels), using the selected activity or location task;
-        dummy_model -- scalar count for --task count, per-user one-hot locations for --task location.
+        dummy_model -- scalar count for --task count, per-user one-hot locations for --task
+          localization (the position constant is built from those labels).
       load_wimans_room routes a synthetic key to the simulated source through wimans_room_source
       (preset["data"]["synth_wimans"]) while keeping its real room's layout and physical frame.
       --features picks the CSI layout: 270 (full 3 x 3 grid, the default for this WiMANS-only run)
@@ -524,7 +538,7 @@ def run():
     var_repeat = var_args.repeat
     var_users = ([u.strip() for u in var_args.users.split(',')]
                  if var_args.users else preset["data"]["num_users"])
-    if var_task == "localization":
+    if var_model_family == "room_localizer":
         var_default_train_dataset = "hwild"
     elif var_task == "activity":
         var_default_train_dataset = "ntu"
@@ -697,7 +711,8 @@ def run():
 
     var_pool_sets_by_room = {**test_sets_by_room, **support_sets_by_room}
     var_position_bank = None
-    if var_model_family == "dummy_model" and var_task == "location":
+    if ((var_model_family in ("AMAR", "AMAR_WO_RVQ") and var_task == "location")
+            or (var_model_family == "dummy_model" and var_task == "localization")):
         var_all_rooms = list(dict.fromkeys(var_train_rooms + var_test_rooms
                                           + (var_support_rooms or [])))
         var_position_bank = position_bank(var_all_rooms)
@@ -748,7 +763,8 @@ def run():
                 var_compile=not var_args.no_compile,
                 var_repeat=var_repeat, var_task=var_task, var_env=var_train_rooms,
                 save_path=var_save_path, var_class_names=var_class_names,
-                var_support_rooms=var_support_rooms, var_query_rooms=var_test_rooms)
+                var_support_rooms=var_support_rooms, var_query_rooms=var_test_rooms,
+                var_location_positions=var_position_bank)
         case "dummy_model":
             var_results = run_dummy_few_shot(
                 train_sets_by_room, var_pool_sets_by_room,

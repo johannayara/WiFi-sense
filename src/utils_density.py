@@ -19,6 +19,7 @@ from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
 
 from configs.preset import preset
+from src.data.localization_frame import WIMANS_EXTENT_M
 
 # The shared frame stores distances in cm divided by 1000 (see preset["layouts"]), so one grid unit
 # spans 10 m on both axes: a normalized coordinate v is v * 10 m from the transmitter corner. The
@@ -203,6 +204,80 @@ def occupancy_to_positions(var_occupancy, var_layout):
         else:
             var_out.append(np.zeros((0, 2), dtype=np.float32))
     return var_out
+
+
+def room_diagonal_m(var_span):
+    """
+    [description]
+    : diagonal length in meters of a room's (x_span, y_span) frame. Accepts one (2,) span or an
+      (N, 2) array of per-sample spans.
+    """
+    var_span = np.asarray(var_span, dtype=np.float64)
+    return np.hypot(var_span[..., 0], var_span[..., 1])
+
+
+def ospa_distance_m(var_pred, var_true, var_cutoff_m, var_order=2.0):
+    """
+    [description]
+    : OSPA distance between two position sets in meters, with order var_order and cutoff
+      var_cutoff_m. The Hungarian assignment is used for the matched pairs; the cardinality
+      mismatch is charged with var_cutoff_m, so both missed and spurious positions are penalized.
+      A frame with two empty sets scores 0; a frame with one empty set scores var_cutoff_m.
+    : var_pred / var_true: (M, 2) and (K, 2) arrays in meters
+    : var_cutoff_m: cutoff in meters, normally half the room diagonal
+    : return: float OSPA distance in meters
+    """
+    var_pred = np.asarray(var_pred, dtype=np.float64).reshape(-1, 2)
+    var_true = np.asarray(var_true, dtype=np.float64).reshape(-1, 2)
+    var_num_pred, var_num_true = len(var_pred), len(var_true)
+    var_denom = max(var_num_pred, var_num_true)
+    if var_denom == 0:
+        return 0.0
+    var_cutoff_m = float(var_cutoff_m)
+    var_power = float(var_order)
+    var_match_cost = 0.0
+    if var_num_pred and var_num_true:
+        var_cost = cdist(var_true, var_pred) ** var_power
+        var_rows, var_cols = linear_sum_assignment(var_cost)
+        var_match_cost = float(var_cost[var_rows, var_cols].sum())
+    var_cardinality_cost = (var_cutoff_m ** var_power) * abs(var_num_true - var_num_pred)
+    return float(((var_match_cost + var_cardinality_cost) / var_denom) ** (1.0 / var_power))
+
+
+def ospa_position_metrics(var_pred_positions, var_true_positions, var_span=None,
+                          var_cutoff_m=None):
+    """
+    [description]
+    : OSPA p=2 localization error averaged per frame. Positions are already in meters. The cutoff is
+      0.5 * room diagonal unless var_cutoff_m is supplied. This is the primary symmetric position
+      metric: unlike the legacy position_error_metrics it charges extra predicted points and uses a
+      bounded, room-scaled miss penalty.
+    : var_pred_positions / var_true_positions: lists of per-sample (M, 2) / (K, 2) arrays in meters
+    : var_span: (x_span, y_span) or (N, 2) per-sample spans in meters; required unless var_cutoff_m given
+    : var_cutoff_m: optional explicit cutoff in meters
+    : return: dict with position_ospa_m and position_ospa_cutoff_m
+    """
+    var_num = len(var_true_positions)
+    var_spans = None
+    if var_span is not None:
+        var_spans = np.asarray(var_span, dtype=np.float64)
+        if var_spans.ndim == 1:
+            var_spans = np.tile(var_spans, (var_num, 1))
+    var_distances, var_cutoffs = [], []
+    for var_idx in range(var_num):
+        if var_cutoff_m is not None:
+            var_cutoff = float(var_cutoff_m)
+        elif var_spans is not None:
+            var_cutoff = 0.5 * float(room_diagonal_m(var_spans[var_idx]))
+        else:
+            raise ValueError("ospa_position_metrics needs var_span or var_cutoff_m")
+        var_distances.append(ospa_distance_m(var_pred_positions[var_idx],
+                                             var_true_positions[var_idx], var_cutoff))
+        var_cutoffs.append(var_cutoff)
+    return {
+        "position_ospa_m": float(np.mean(var_distances)) if var_distances else float("nan"),
+        "position_ospa_cutoff_m": float(np.mean(var_cutoffs)) if var_cutoffs else float("nan"),
+    }
 
 
 def position_error_metrics(var_pred_positions, var_true_positions):
@@ -641,7 +716,10 @@ def evaluate_count_rule(var_rule, var_pred_density, var_true_y, var_layout, var_
         var_pred_density, var_peak_threshold, var_mass, var_empty_threshold)
     var_peak_metrics = count_metrics(var_true_count, var_peak_counts, var_true_y, var_occupancy, var_occ_threshold)
     var_mass_metrics = count_metrics(var_true_count, var_mass_counts, None, None, var_occ_threshold)
-    var_position_metrics = position_error_metrics(var_positions, occupancy_to_positions(var_true_y, var_layout))
+    var_true_positions = occupancy_to_positions(var_true_y, var_layout)
+    var_position_metrics = position_error_metrics(var_positions, var_true_positions)
+    var_position_metrics.update(ospa_position_metrics(
+        var_positions, var_true_positions, var_span=WIMANS_EXTENT_M))
     var_metrics = {
         "accuracy": var_peak_metrics["accuracy"],
         "balanced_accuracy": var_peak_metrics["balanced_accuracy"],
@@ -1189,6 +1267,8 @@ def coord_metrics(var_xy, var_obj, var_true_pos, var_true_mask, var_threshold,
         var_true_positions.append(normalized_to_meters(var_true_pos[var_i][var_true_mask[var_i] > 0.5]))
     var_metrics = count_metrics(var_true_count, np.asarray(var_pred_counts, dtype=int))
     var_metrics.update(position_error_metrics(var_pred_positions, var_true_positions))
+    var_metrics.update(ospa_position_metrics(
+        var_pred_positions, var_true_positions, var_span=WIMANS_EXTENT_M))
     return var_metrics
 
 

@@ -19,7 +19,7 @@ echo "Start: $(date)"
 export WANDB_MODE=offline 
 
 for p in none static,temporal,zscore static zscore; do
-  AMAR_CSI_PREPROCESS=$p python scripts/run_cross_domain.py --model density_map --task location \
+  AMAR_CSI_PREPROCESS=$p python scripts/run_cross_domain.py --model density_map --task localization \
     --repeat 3 --train_envs empty_room,classroom --epochs 70 --hp density.count_rule=layout_free > "./output/preprocess/${p}_run_$(date +%Y%m%d_%H%M).log" 2>&1
 done
 end=$(date +%s)

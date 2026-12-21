@@ -28,7 +28,7 @@ echo "Log: ${log}"
 start=$(date +%s)
 
 python scripts/run_cross_domain.py \
-    --model density_map --task location \
+    --model density_map --task localization \
     --train_envs "${train_envs}" --test_envs "${test_env}" \
     --repeat 1 --epochs "${epochs}" \
     --hp density.head=density \

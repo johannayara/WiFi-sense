@@ -46,7 +46,8 @@ def train(model: Module,
           kd_loss: Module = None,
           kd_weight: float = 0.0,
           separation_loss: Module = None,
-          separation_weight: float = 0.0): 
+          separation_weight: float = 0.0,
+          var_select_metric: str = None):
     """
     [description]
     : train a model. When `teacher` and `kd_loss` are provided, the frozen teacher is run on
@@ -78,10 +79,10 @@ def train(model: Module,
         return separation_loss(var_embeddings, var_targets,
                                loss.Hungarian_matching(var_logits, var_targets))
     #choose metric between ppp for usual runs and micro_f1 for few-shot runs where ppp is not a good metric
-    var_select_metric = preset["nn"].get("select_metric", "ppp")
-    if var_select_metric not in ("ppp", "micro_f1"):
-        raise ValueError(f"preset['nn']['select_metric'] must be 'ppp' or 'micro_f1', "
-                         f"got {var_select_metric!r}")
+    var_select_metric = var_select_metric or preset["nn"].get("select_metric", "ppp")
+    if var_select_metric not in ("ppp", "micro_f1", "count_balanced_accuracy"):
+        raise ValueError("selection metric must be 'ppp', 'micro_f1' or "
+                         f"'count_balanced_accuracy', got {var_select_metric!r}")
     var_epoch_saved = 0
     g = torch.Generator()
     data_train_loader = DataLoader(data_train_set, var_batch_size, shuffle=True, pin_memory=True, generator=g)
@@ -270,8 +271,12 @@ def train(model: Module,
                 print(f"  micro-F1 valid: {dict_error_valid['micro_f1']:.6f} | present-F1 valid: {dict_error_valid['present_f1']:.6f} | selection: {var_select_metric}")
                 print("-" * 30)
 
-        var_select_score = (dict_error_valid['micro_f1'] if var_select_metric == "micro_f1"
-                            else dict_error_valid['perfect_prediction_percentage'])
+        if var_select_metric == "micro_f1":
+            var_select_score = dict_error_valid['micro_f1']
+        elif var_select_metric == "count_balanced_accuracy":
+            var_select_score = dict_error_valid['balanced_count_accuracy']
+        else:
+            var_select_score = dict_error_valid['perfect_prediction_percentage']
         if (var_epoch > 0 and var_select_score > var_best_select_score):
             var_best_select_score = var_select_score
 
@@ -296,7 +301,10 @@ def train_density(model,
                   var_kernel_bank=None,
                   var_save_dir=None,
                   var_tag="training",
-                  var_loss_mode="bce"):
+                  var_loss_mode="bce",
+                  var_task="count",
+                  var_layout=None,
+                  var_room_layouts=None):
     """
     [description]
     : train the density-map model. The objective is the binary cross-entropy between the predicted
@@ -338,12 +346,16 @@ def train_density(model,
         density_map_maxima,
         layout_free_calibration,
         layout_free_counts,
+        occupancy_to_positions,
+        ospa_position_metrics,
         plot_training_curves,
         predict_counts_staged,
         render_density_targets,
         resolve_count_decision,
         sample_location_occupancy,
     )
+    from src.data.localization_frame import WIMANS_EXTENT_M
+    var_is_localization = var_task == "localization"
     if preset["density"].get("balance_empty_class", False):
         var_sample_weights = count_class_sampling_weights(data_train_set)
         var_sampler = torch.utils.data.WeightedRandomSampler(
@@ -359,7 +371,10 @@ def train_density(model,
     var_kd_value = 0.0
     # the count rule the checkpoint is selected under, kept in sync with the rule the runners report
     var_count_rule = preset["density"].get("count_rule", "layout_free")
-    var_best_score = -np.inf
+    if var_is_localization and var_count_rule != "layout_free":
+        raise ValueError("density_map localization selection needs density.count_rule="
+                         "'layout_free' so validation positions exist")
+    var_best_score = np.inf if var_is_localization else -np.inf
     var_best_mae = np.inf
     var_best_weight = None
     var_epoch_saved = 0
@@ -374,6 +389,7 @@ def train_density(model,
     var_ema_threshold = None
     var_ema_empty_threshold = None
     var_ema_peak_threshold = None
+    var_ema_ospa = None
     var_ema_decay = 0.3
     #
     # per-epoch history, rewritten to var_save_dir after every epoch so the run can be watched live
@@ -386,7 +402,8 @@ def train_density(model,
         "valid_occupancy_f1", "valid_occupancy_f1_smoothed",
         "valid_occupancy_threshold", "valid_occupancy_threshold_smoothed",
         "valid_empty_threshold", "valid_empty_threshold_smoothed",
-        "valid_peak_threshold", "valid_peak_threshold_smoothed", "learning_rate")}
+        "valid_peak_threshold", "valid_peak_threshold_smoothed",
+        "valid_ospa_m", "valid_ospa_m_smoothed", "learning_rate")}
     var_scheduler = get_cosine_schedule_with_warmup(
         optimizer,
         num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
@@ -478,14 +495,33 @@ def train_density(model,
             var_valid_density_np = var_valid_density.cpu().numpy()
             var_peak_threshold, var_mass = layout_free_calibration(
                 var_valid_density_np, var_true_count)
-            var_pred_count = layout_free_counts(
-                var_valid_density_np, var_peak_threshold, var_mass, var_empty_threshold)[0]
+            var_pred_count, _, var_valid_positions = layout_free_counts(
+                var_valid_density_np, var_peak_threshold, var_mass, var_empty_threshold)
         else:
             var_peak_threshold = None
+            var_valid_positions = None
             var_pred_count = predict_counts_staged(
                 var_valid_occupancy, var_valid_map_max, var_threshold, var_empty_threshold)
         var_metrics = count_metrics(
             var_true_count, var_pred_count, var_valid_y, var_valid_occupancy, var_threshold)
+        if var_is_localization:
+            if var_room_layouts is not None and len(var_valid_batch) > 2:
+                var_valid_layouts = [var_room_layouts[int(var_room_idx)]
+                                     for var_room_idx in var_valid_batch[2]]
+            elif var_layout is not None:
+                var_valid_layouts = [var_layout] * len(var_valid_y)
+            else:
+                raise ValueError("density_map localization selection needs var_layout or "
+                                 "var_room_layouts")
+            var_true_positions = [occupancy_to_positions(var_valid_y[var_i:var_i + 1],
+                                                         var_valid_layouts[var_i])[0]
+                                  for var_i in range(len(var_valid_y))]
+            var_metrics.update(ospa_position_metrics(
+                var_valid_positions, var_true_positions, var_span=WIMANS_EXTENT_M))
+        else:
+            var_metrics["position_ospa_m"] = float("nan")
+        var_metrics["position_ospa_cutoff_m"] = var_metrics.get(
+            "position_ospa_cutoff_m", float("nan"))
         #
         # smooth every logged series before comparing epochs; the checkpoint is selected on the
         # smoothed balanced accuracy so the rare empty class counts as much as the crowded ones
@@ -499,6 +535,8 @@ def train_density(model,
         var_ema_empty_threshold = _ema_update(var_ema_empty_threshold, var_empty_threshold_log, var_ema_decay)
         var_peak_threshold_log = _finite_or_nan(var_peak_threshold)
         var_ema_peak_threshold = _ema_update(var_ema_peak_threshold, var_peak_threshold_log, var_ema_decay)
+        var_ema_ospa = _ema_update(var_ema_ospa, var_metrics.get("position_ospa_m", float("nan")),
+                                   var_ema_decay)
         wandb.log({
             "epoch": var_epoch,
             "train_loss": var_train_loss_mean,
@@ -521,6 +559,8 @@ def train_density(model,
             "valid_occupancy_threshold_smoothed": var_ema_threshold,
             "valid_empty_threshold_smoothed": var_ema_empty_threshold,
             "valid_peak_threshold_smoothed": var_ema_peak_threshold,
+            "valid_ospa_m": var_metrics.get("position_ospa_m", float("nan")),
+            "valid_ospa_m_smoothed": var_ema_ospa,
             "learning_rate": optimizer.param_groups[0]["lr"],
         })
         print(f"Epoch {var_epoch}/{var_epochs} - %.3fs" % (time.time() - var_time_e0),
@@ -555,12 +595,22 @@ def train_density(model,
         var_history["valid_empty_threshold_smoothed"].append(var_ema_empty_threshold)
         var_history["valid_peak_threshold"].append(var_peak_threshold_log)
         var_history["valid_peak_threshold_smoothed"].append(var_ema_peak_threshold)
+        var_history["valid_ospa_m"].append(var_metrics.get("position_ospa_m", float("nan")))
+        var_history["valid_ospa_m_smoothed"].append(var_ema_ospa)
         var_history["learning_rate"].append(optimizer.param_groups[0]["lr"])
         plot_training_curves(var_history, var_save_dir, var_tag)
-        if (var_ema_balanced > var_best_score
-                or (var_ema_balanced == var_best_score and var_ema_mae < var_best_mae)):
-            var_best_score = var_ema_balanced
-            var_best_mae = var_ema_mae
+        var_improved = False
+        if var_is_localization:
+            if var_ema_ospa is not None and var_ema_ospa < var_best_score:
+                var_best_score = var_ema_ospa
+                var_improved = True
+        else:
+            if (var_ema_balanced > var_best_score
+                    or (var_ema_balanced == var_best_score and var_ema_mae < var_best_mae)):
+                var_best_score = var_ema_balanced
+                var_best_mae = var_ema_mae
+                var_improved = True
+        if var_improved:
             var_best_weight = copy.deepcopy(model.state_dict())
             var_epoch_saved = var_epoch
             var_counter = 0
@@ -572,7 +622,10 @@ def train_density(model,
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
     print(f"Epoch that the model was saved {var_epoch_saved}")
-    print(f"Best smoothed balanced count accuracy: {var_best_score:.6f}, smoothed count MAE: {var_best_mae:.6f}")
+    if var_is_localization:
+        print(f"Best smoothed validation OSPA: {var_best_score:.6f} m")
+    else:
+        print(f"Best smoothed balanced count accuracy: {var_best_score:.6f}, smoothed count MAE: {var_best_mae:.6f}")
     return var_best_weight
 
 
@@ -636,7 +689,7 @@ def build_optimizer(var_parameters, var_preset):
 
 
 def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs, device,
-                patience=150, var_save_dir=None, var_tag="coord"):
+                patience=150, var_save_dir=None, var_tag="coord", var_task="localization"):
     """
     [description]
     : train the coordinate head with the Hungarian set loss (shared with SetLocalizer). The count uses
@@ -676,11 +729,15 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
         num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
         num_training_steps=var_epochs * len(var_train_loader),
         min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
-    var_best_score, var_best_mae, var_best_weight, var_counter = -np.inf, np.inf, None, 0
+    var_is_localization = var_task == "localization"
+    var_best_score = np.inf if var_is_localization else -np.inf
+    var_best_mae, var_best_weight, var_counter = np.inf, None, 0
     var_ema_bal, var_ema_mae, var_ema_decay = None, None, 0.3
+    var_ema_ospa = None
     var_ema_threshold, var_ema_empty_threshold = None, None
     var_history = {var_key: [] for var_key in ("epoch", "train_loss", "valid_bal", "valid_bal_smoothed",
                                                "valid_mae", "valid_mae_smoothed", "valid_error_m",
+                                               "valid_ospa_m", "valid_ospa_m_smoothed",
                                                "valid_threshold", "valid_threshold_smoothed",
                                                "valid_empty_threshold", "valid_empty_threshold_smoothed")}
     for var_epoch in range(var_epochs):
@@ -716,8 +773,12 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
                                     var_ema_threshold, var_ema_empty_threshold)
         var_ema_bal = _ema_update(var_ema_bal, var_metrics["balanced_accuracy"], var_ema_decay)
         var_ema_mae = _ema_update(var_ema_mae, var_metrics["mae"], var_ema_decay)
+        var_ema_ospa = _ema_update(var_ema_ospa, var_metrics.get("position_ospa_m", float("nan")),
+                                   var_ema_decay)
         var_empty_threshold_log = _finite_or_nan(var_empty_threshold)
         wandb.log({"epoch": var_epoch, "train_loss": var_train_loss,
+                   "valid_position_ospa_m": var_metrics.get("position_ospa_m", float("nan")),
+                   "valid_position_ospa_m_smoothed": var_ema_ospa,
                    "valid_balanced_accuracy": var_metrics["balanced_accuracy"],
                    "valid_balanced_accuracy_smoothed": var_ema_bal,
                    "valid_mae": var_metrics["mae"], "valid_mae_smoothed": var_ema_mae,
@@ -739,14 +800,24 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
         var_history["valid_mae"].append(var_metrics["mae"])
         var_history["valid_mae_smoothed"].append(var_ema_mae)
         var_history["valid_error_m"].append(var_metrics["position_error_m"])
+        var_history["valid_ospa_m"].append(var_metrics.get("position_ospa_m", float("nan")))
+        var_history["valid_ospa_m_smoothed"].append(var_ema_ospa)
         var_history["valid_threshold"].append(var_threshold)
         var_history["valid_threshold_smoothed"].append(var_ema_threshold)
         var_history["valid_empty_threshold"].append(var_empty_threshold_log)
         var_history["valid_empty_threshold_smoothed"].append(var_ema_empty_threshold)
         _plot_coord_curves(var_history, var_save_dir, var_tag)
-        if (var_ema_bal > var_best_score
-                or (var_ema_bal == var_best_score and var_ema_mae < var_best_mae)):
-            var_best_score, var_best_mae = var_ema_bal, var_ema_mae
+        var_improved = False
+        if var_is_localization:
+            if var_ema_ospa is not None and var_ema_ospa < var_best_score:
+                var_best_score = var_ema_ospa
+                var_improved = True
+        else:
+            if (var_ema_bal > var_best_score
+                    or (var_ema_bal == var_best_score and var_ema_mae < var_best_mae)):
+                var_best_score, var_best_mae = var_ema_bal, var_ema_mae
+                var_improved = True
+        if var_improved:
             var_best_weight = copy.deepcopy(model.state_dict())
             var_counter = 0
         else:
@@ -756,7 +827,10 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
             break
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
-    print(f"Best smoothed balanced count accuracy: {var_best_score:.6f}, smoothed count MAE: {var_best_mae:.6f}")
+    if var_is_localization:
+        print(f"Best smoothed validation OSPA: {var_best_score:.6f} m")
+    else:
+        print(f"Best smoothed balanced count accuracy: {var_best_score:.6f}, smoothed count MAE: {var_best_mae:.6f}")
     return var_best_weight
 
 def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs,
@@ -776,9 +850,10 @@ def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_ba
         num_training_steps=var_epochs * len(var_train_loader),
         min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
     var_history = {var_key: [] for var_key in (
-        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed", "learning_rate")}
+        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed",
+        "valid_ospa_m", "valid_ospa_m_smoothed", "learning_rate")}
     var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
-    var_ema_error, var_ema_decay = None, 0.3
+    var_ema_error, var_ema_ospa, var_ema_decay = None, None, 0.3
     for var_epoch in range(var_epochs):
         var_time = time.time()
         model.train()
@@ -817,9 +892,13 @@ def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_ba
             _true_sets(var_valid_batch[1], var_valid_batch[2]), var_span)
         var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
                          else var_ema_decay * var_metrics["mean_error_m"] + (1 - var_ema_decay) * var_ema_error)
+        var_ema_ospa = (var_metrics["ospa_m"] if var_ema_ospa is None
+                        else var_ema_decay * var_metrics["ospa_m"] + (1 - var_ema_decay) * var_ema_ospa)
         wandb.log({"epoch": var_epoch, "train_loss": var_train_loss, "valid_loss": var_valid_loss,
                    "valid_error_m": var_metrics["mean_error_m"],
                    "valid_error_m_smoothed": var_ema_error,
+                   "valid_ospa_m": var_metrics["ospa_m"],
+                   "valid_ospa_m_smoothed": var_ema_ospa,
                    "valid_count_mae": var_metrics["count_mae"],
                    "valid_detection_f1": var_metrics["detection_f1"],
                    "learning_rate": optimizer.param_groups[0]["lr"]})
@@ -834,13 +913,15 @@ def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_ba
                                    ("valid_loss", var_valid_loss),
                                    ("valid_error_m", var_metrics["mean_error_m"]),
                                    ("valid_error_m_smoothed", var_ema_error),
+                                   ("valid_ospa_m", var_metrics["ospa_m"]),
+                                   ("valid_ospa_m_smoothed", var_ema_ospa),
                                    ("learning_rate", optimizer.param_groups[0]["lr"])):
             var_history[var_key].append(var_value)
         if var_save_dir is not None:
             _plot_curves(var_history, var_save_dir, var_tag)
-        if var_ema_error < var_best_score:
+        if var_ema_ospa < var_best_score:
             var_best_score, var_best_weight, var_epoch_saved, var_counter = \
-                var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
+                var_ema_ospa, copy.deepcopy(model.state_dict()), var_epoch, 0
         else:
             var_counter += 1
         if var_counter >= patience:
@@ -848,5 +929,5 @@ def train_set_localizer(model, optimizer, data_train_set, data_valid_set, var_ba
             break
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
-    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
+    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed OSPA {var_best_score:.4f} m")
     return var_best_weight, var_history

@@ -193,12 +193,17 @@ def run_density_map(data_train_x,
     : var_loss_mode: "bce" (default) or "dem" (smooth-L1 direct error minimization)
     : return: dict, averaged count and per-location occupancy metrics with SE
     """
-    #
+    
+    if (var_task == "localization" and preset["density"].get("head", "density") == "density"
+            and preset["density"].get("count_rule", "layout_free") != "layout_free"):
+        print("density_map localization: using density.count_rule='layout_free' for predicted positions")
+        preset["density"]["count_rule"] = "layout_free"
     # coordinate-regression head: one head that directly predicts user locations and counts them
     if preset["density"].get("head", "density") == "coords":
         var_res = run_density_map_coords({var_env: (data_train_x, data_train_y)},
                                          {var_env: (data_test_x, data_test_y)},
-                                         var_repeat=var_repeat, save_path=save_path, var_env=var_env)
+                                         var_repeat=var_repeat, save_path=save_path,
+                                         var_env=var_env, var_task=var_task)
         return var_res[var_env]
     var_output_mode = "raw" if var_loss_mode == "dem" else "probability"
     var_run_prefix = "DensityMapDEM" if var_loss_mode == "dem" else "DensityMap"
@@ -272,7 +277,8 @@ def run_density_map(data_train_x,
                                         var_epochs=preset["nn"]["epoch"],
                                         device=device,
                                         var_save_dir=save_path, var_tag=f"train_r{var_r}",
-                                        var_loss_mode=var_loss_mode)
+                                        var_loss_mode=var_loss_mode,
+                                        var_task=var_task, var_layout=var_layout)
         var_time_1 = time.time()
 
         #
@@ -418,7 +424,8 @@ def run_density_map(data_train_x,
     # every numeric metric of the chosen rule, so layout-free adds its mass and position metrics
     var_metric_names = ["accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
-                        "position_error_m", "position_miss_rate", "position_false_positive_rate",
+                        "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
+                        "position_miss_rate", "position_false_positive_rate",
                         "const_count", "const_position_error_m",
                         "occupancy_accuracy", "occupancy_f1"]
     results = {}
@@ -481,11 +488,15 @@ def run_density_map_cross_domain(train_sets_by_env,
     : var_loss_mode: "bce" (default) or "dem" (smooth-L1 direct error minimization)
     : return: dict, env name -> averaged count and per-location occupancy metrics with SE
     """
-    #
+    if (var_task == "localization" and preset["density"].get("head", "density") == "density"
+            and preset["density"].get("count_rule", "layout_free") != "layout_free"):
+        print("density_map localization: using density.count_rule='layout_free' for predicted positions")
+        preset["density"]["count_rule"] = "layout_free"
     # coordinate-regression head: one head that directly predicts user locations and counts them
     if preset["density"].get("head", "density") == "coords":
         return run_density_map_coords(train_sets_by_env, test_sets_by_env,
-                                      var_repeat=var_repeat, save_path=save_path)
+                                      var_repeat=var_repeat, save_path=save_path,
+                                      var_task=var_task)
     var_output_mode = "raw" if var_loss_mode == "dem" else "probability"
     var_run_prefix = "DensityMapCDDEM" if var_loss_mode == "dem" else "DensityMapCD"
     device = select_device()
@@ -498,7 +509,7 @@ def run_density_map_cross_domain(train_sets_by_env,
     var_count_rule = preset["density"].get("count_rule", "layout_free")
     var_grid_size = preset["density"]["grid_size"]
     var_sigma = preset["density"]["sigma"]
-    #
+    
     # Constant-position baseline: the mean occupied position over the training rooms, in the shared
     # TX-anchored frame (meters). It is model-independent -- a function of the training rooms' layouts
     # and labels alone -- so it can be printed next to any configuration's Position Error (m). A model
@@ -584,7 +595,10 @@ def run_density_map_cross_domain(train_sets_by_env,
                                         device=device,
                                         var_kernel_bank=var_kernel_bank,
                                         var_save_dir=save_path, var_tag=f"train_r{var_r}",
-                                        var_loss_mode=var_loss_mode)
+                                        var_loss_mode=var_loss_mode,
+                                        var_task=var_task,
+                                        var_room_layouts=[preset["layouts"][var_env_name]
+                                                          for var_env_name in var_train_envs])
         model_density.load_state_dict(var_best_weight)
         model_density.eval()
         #
@@ -685,7 +699,8 @@ def run_density_map_cross_domain(train_sets_by_env,
     var_num_classes = preset["nn"]["num_count_classes"]
     var_metric_names = ("accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
-                        "position_error_m", "position_miss_rate", "position_false_positive_rate",
+                        "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
+                        "position_miss_rate", "position_false_positive_rate",
                         "const_position_error_m", "const_count",
                         "occupancy_accuracy", "occupancy_f1")
     results = {}
@@ -791,6 +806,10 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
     : var_seed: seed of the support / validation / query split
     : return: dict, per-query-environment averaged count and occupancy metrics with SE
     """
+    if (var_task == "localization" and preset["density"].get("head", "density") == "density"
+            and preset["density"].get("count_rule", "layout_free") != "layout_free"):
+        print("density_map localization: using density.count_rule='layout_free' for predicted positions")
+        preset["density"]["count_rule"] = "layout_free"
     var_output_mode = "raw" if var_loss_mode == "dem" else "probability"
     var_run_prefix = "DensityMapFewShotDEM" if var_loss_mode == "dem" else "DensityMapFewShot"
     device = select_device()
@@ -966,7 +985,10 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                                             device=device,
                                             var_kernel_bank=var_teacher_kernel_bank,
                                             var_save_dir=save_path, var_tag=f"teacher_r{var_r}",
-                                            var_loss_mode=var_loss_mode)
+                                            var_loss_mode=var_loss_mode,
+                                            var_task=var_task,
+                                            var_room_layouts=[var_layouts[var_env_name]
+                                                              for var_env_name in var_train_envs])
         teacher_time_1 = time.time()
         teacher.load_state_dict(teacher_best_weight)
         teacher.eval()
@@ -996,7 +1018,10 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                                             kd_weight=var_kd_weight,
                                             var_kernel_bank=var_pool_kernel_bank,
                                             var_save_dir=save_path, var_tag=f"student_r{var_r}",
-                                            var_loss_mode=var_loss_mode)
+                                            var_loss_mode=var_loss_mode,
+                                            var_task=var_task,
+                                            var_room_layouts=[var_layouts[var_env_name]
+                                                              for var_env_name in var_pool_envs])
         student_time_1 = time.time()
         student.load_state_dict(student_best_weight)
         student.eval()
@@ -1112,7 +1137,8 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
     var_num_classes = preset["nn"]["num_count_classes"]
     var_metric_names = ("accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
-                        "position_error_m", "position_miss_rate", "position_false_positive_rate",
+                        "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
+                        "position_miss_rate", "position_false_positive_rate",
                         "occupancy_accuracy", "occupancy_f1")
     results = {}
     for var_env_name, var_rep_list in env_rep_metrics.items():
@@ -1180,7 +1206,8 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
 #
 #
 def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
-                           save_path="./visualizations/coords", var_env=None):
+                           save_path="./visualizations/coords", var_env=None,
+                           var_task="localization"):
     """
     [description]
     : run the coordinate-regression head (a single head that directly regresses user locations). It
@@ -1199,7 +1226,7 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
     print(f"Using device: {device}")
     var_num_queries = preset["nn"]["num_obj_queries"]
     var_train_envs = list(train_sets_by_env)
-    #
+
     # Constant-position baseline: the mean occupied position over the training rooms, in the shared
     # TX-anchored frame (meters). Model-independent, so it is the same reference next to any config's
     # Position Error (m) (mirrors run_density_map_cross_domain above and room_density's constant
@@ -1244,7 +1271,8 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
         var_best_weight = train_coord(model, optimizer, var_train_set, var_valid_set,
                                       preset["nn"]["batch_size"], preset["nn"]["epoch"], device,
                                       patience=preset["density"].get("patience", 150),
-                                      var_save_dir=save_path, var_tag=f"coord_r{var_r}")
+                                      var_save_dir=save_path, var_tag=f"coord_r{var_r}",
+                                      var_task=var_task)
         model.load_state_dict(var_best_weight)
         model.eval()
       
@@ -1310,7 +1338,8 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
         gc.collect()
     var_num_classes = preset["nn"]["num_count_classes"]
     var_metric_names = ("accuracy", "balanced_accuracy", "mae", "occupancy_accuracy", "occupancy_f1",
-                        "position_error_m", "position_miss_rate", "position_false_positive_rate",
+                        "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
+                        "position_miss_rate", "position_false_positive_rate",
                         "const_position_error_m", "const_count")
     results = {}
     for var_name, var_rep_list in var_env_metrics.items():

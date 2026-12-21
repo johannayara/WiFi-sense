@@ -107,3 +107,111 @@ class ResNet1DLocalizer(nn.Module):
 
     def forward(self, var_input):
         return self.head(self.backbone(var_input))
+
+
+def run_resnet1d_localization(data_train_x, data_train_y, data_test_x, data_test_y, var_repeat,
+                              var_env, save_path):
+    """
+    [description]
+    : single-room continuous (x, y) regression with ResNet1DLocalizer. The inputs are the
+      single-occupant WiMANS localization split built by scripts/run_main.py: normalized xy targets
+      in the shared transmitter-anchored frame and per-window standardized CSI.
+    """
+    import os
+
+    import numpy as np
+    import torch
+    import wandb
+    from torch.utils.data import DataLoader, Subset, TensorDataset
+
+    from configs.preset import preset
+    from src.data.localization_frame import shared_tx_frame_bounds_m
+    from src.models.room_localization import localization_metrics, train_room_localizer
+    from src.utils import select_device
+
+    var_device = select_device()
+    print(f"Using device: {var_device} | ResNet1DLocalizer single-room localization")
+    data_train_x = np.asarray(data_train_x, dtype=np.float32).reshape(
+        len(data_train_x), data_train_x.shape[1], -1)
+    data_test_x = np.asarray(data_test_x, dtype=np.float32).reshape(
+        len(data_test_x), data_test_x.shape[1], -1)
+    data_train_y = np.asarray(data_train_y, dtype=np.float32).reshape(len(data_train_y), 2)
+    data_test_y = np.asarray(data_test_y, dtype=np.float32).reshape(len(data_test_y), 2)
+    var_x_shape = data_train_x[0].shape
+    var_rect = shared_tx_frame_bounds_m()
+    var_span = (var_rect[1] - var_rect[0], var_rect[3] - var_rect[2])
+    var_batch_size = preset["hwild"]["batch_size"]
+    var_epochs = preset["hwild"]["epoch"]
+
+    # fixed 90/10 train/validation split of the training rows; the test split stays untouched
+    var_perm = np.random.RandomState(39).permutation(len(data_train_x))
+    var_num_valid = max(1, round(0.1 * len(data_train_x)))
+    var_valid_idx = np.sort(var_perm[:var_num_valid])
+    var_train_idx = np.sort(var_perm[var_num_valid:])
+    var_dataset = TensorDataset(torch.from_numpy(data_train_x),
+                                torch.from_numpy(data_train_y),
+                                torch.zeros(len(data_train_x), dtype=torch.int64))
+    data_train_set = Subset(var_dataset, var_train_idx.tolist())
+    data_valid_set = Subset(var_dataset, var_valid_idx.tolist())
+    var_span_bank = torch.tensor([var_span], dtype=torch.float32)
+    var_metric_names = ("mean_error_m", "ospa_m", "rmse_m", "median_error_m", "mean_error_norm",
+                        "occupancy_accuracy", "const_mean_error_m", "const_occupancy_accuracy")
+    var_history = {var_key: [] for var_key in var_metric_names}
+    print(f"Single-room localization {var_env}: {len(data_train_set)} train / "
+          f"{len(data_valid_set)} valid / {len(data_test_x)} test | span {var_span}")
+
+    for var_r in range(var_repeat):
+        print(f"Repeat {var_r}")
+        wandb.init(project="resnet1d_localization", name=f"ResNet1DLoc{var_r}_{var_env}",
+                   config=preset, reinit=True)
+        torch.random.manual_seed(var_r + 39)
+        model = ResNet1DLocalizer(var_x_shape).to(var_device)
+        optimizer = torch.optim.Adam(model.parameters(), lr=preset["hwild"]["lr"],
+                                     weight_decay=preset["hwild"]["weight_decay"])
+        var_best_weight, _ = train_room_localizer(
+            model=model, optimizer=optimizer, data_train_set=data_train_set,
+            data_valid_set=data_valid_set, var_batch_size=var_batch_size,
+            var_epochs=var_epochs, device=var_device, var_span_bank=var_span_bank,
+            patience=preset["hwild"]["patience"], var_save_dir=save_path,
+            var_tag=f"train_r{var_r}")
+        model.load_state_dict(var_best_weight)
+        model.eval()
+        var_pred_list = []
+        with torch.no_grad():
+            for (var_x,) in DataLoader(TensorDataset(torch.from_numpy(data_test_x)),
+                                       batch_size=var_batch_size, shuffle=False):
+                var_pred_list.append(model(var_x.to(var_device)).cpu())
+        var_pred_xy = torch.cat(var_pred_list, dim=0).numpy()
+        var_metrics = localization_metrics(var_pred_xy, data_test_y, var_span)
+        var_const = np.tile(data_train_y.mean(axis=0), (len(data_test_y), 1))
+        var_const_metrics = localization_metrics(var_const, data_test_y, var_span)
+        var_metrics["const_mean_error_m"] = var_const_metrics["mean_error_m"]
+        var_metrics["const_ospa_m"] = var_const_metrics["ospa_m"]
+        var_metrics["const_occupancy_accuracy"] = var_const_metrics["occupancy_accuracy"]
+        print(f"  [{var_env}] MDE {var_metrics['mean_error_m']:.4f} m | "
+              f"RMSE {var_metrics['rmse_m']:.4f} m | Median {var_metrics['median_error_m']:.4f} m | "
+              f"OccAcc {var_metrics['occupancy_accuracy']:.4f} | "
+              f"const {var_metrics['const_mean_error_m']:.4f} m")
+        for var_key in var_metric_names:
+            var_history[var_key].append(float(var_metrics[var_key]))
+        wandb.log({f"resnet1d_localization/{var_key}": var_metrics[var_key] for var_key in
+                   var_metric_names[:-2]}, step=var_r)
+        if var_r != var_repeat - 1:
+            del model, optimizer
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        else:
+            torch.save({"state_dict": model.state_dict(), "x_shape": var_x_shape,
+                        "backbone": "resnet1d", "task": "localization", "room": var_env},
+                       os.path.join(save_path, "model.pth"))
+    wandb.finish()
+
+    var_result = {}
+    for var_key in var_metric_names:
+        var_values = np.array(var_history[var_key], dtype=np.float64)
+        var_std = float(var_values.std(ddof=1)) if len(var_values) > 1 else 0.0
+        var_result[f"avg_{var_key}"] = float(var_values.mean())
+        var_result[f"std_{var_key}"] = var_std
+        var_result[f"se_{var_key}"] = (float(var_std / np.sqrt(len(var_values)))
+                                       if len(var_values) > 1 else 0.0)
+    return var_result

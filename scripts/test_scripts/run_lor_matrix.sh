@@ -84,9 +84,11 @@ run_combo() {
     ## the head is part of the path: coords and density would otherwise share a log directory
     local log_dir="./output/lor_matrix/lor_best_model/${model}/${head}/${backbone}/${encoder}/holdout_${holdout}"
     mkdir -p "${log_dir}"
+    local task="localization"
+    if [[ "${model}" == "AMAR_WO_RVQ" ]]; then task="location"; fi
     echo "=== model=${model} head=${head} backbone=${backbone} encoder_norm=${encoder} holdout=${holdout} train=${train_envs}"
     python scripts/run_cross_domain.py \
-        --model "${model}" --task location --repeat "${REPEAT}" --users "${USERS}" \
+        --model "${model}" --task "${task}" --repeat "${REPEAT}" --users "${USERS}" \
         --train_envs "${train_envs}" --epochs "${EPOCHS}" \
         --hp "nn.backbone=${backbone}" --hp "nn.encoder_norm=${encoder}" \
         --hp "density.head=${head}" \

@@ -1,4 +1,3 @@
-import copy
 import gc
 import os
 import time
@@ -32,6 +31,7 @@ from src.models.set_clustering import (
 from src.models.that_variance import build_thatv, parse_backbone
 from src.train import train
 from src.utils import *
+from src.utils_density import position_error_metrics
 
 
 class AMAR_WO_RVQ(nn.Module):
@@ -76,7 +76,7 @@ class AMAR_WO_RVQ(nn.Module):
 
         # return_embedding also hands back the last decoder layer's query embeddings, which
         # QuerySeparationLoss (src/models/losses/supervised_loss.py) contrasts by activity. It is
-        # off by default so every other caller (evaluation, inference, visualisation) is unaffected.
+        # off by default.
         if return_embedding:
             return self.decoder(memory, return_embedding=True)
 
@@ -114,6 +114,79 @@ def _configure_amar_task(var_task, var_named_targets):
     return var_num_queries, var_num_classes
 
 
+def _amar_position_sets_and_counts(var_set_scores, var_room_positions):
+    """
+    [description]
+    : per-frame occupied locations of AMAR set predictions/labels, from the last decoder layer or a
+      set-label tensor. For position scoring, duplicate queries at one location collapse to one
+      occupied position, matching the occupancy semantics of the density position metrics; the count
+      keeps every non-no-object query slot, matching AMAR's count readout.
+    : var_set_scores: (N, Q, C) set logits/one-hot labels, or (L, N, Q, C) decoder outputs
+    : var_room_positions: {class index: (x, y) in meters}
+    : return: (list of (M, 2) arrays, list of integer query-slot counts)
+    """
+    if not var_room_positions:
+        return [], []
+    var_array = np.asarray(var_set_scores)
+    if var_array.ndim == 4:
+        var_array = var_array[-1]
+    if var_array.ndim != 3:
+        raise ValueError(f"AMAR set predictions must be (N, Q, C) or (L, N, Q, C), got "
+                         f"{var_array.shape}")
+    var_no_object = var_array.shape[-1] - 1
+    var_class_ids = np.argmax(var_array, axis=-1)
+    var_position_sets, var_counts = [], []
+    for var_row in var_class_ids:
+        var_ids = sorted({int(var_idx) for var_idx in var_row
+                          if int(var_idx) != var_no_object and int(var_idx) in var_room_positions})
+        var_position_sets.append(
+            np.asarray([var_room_positions[var_idx] for var_idx in var_ids],
+                       dtype=np.float32).reshape(-1, 2))
+        var_counts.append(int(np.sum(var_row != var_no_object)))
+    return var_position_sets, var_counts
+
+
+def _amar_position_constant(train_sets_by_env, var_location_positions):
+    """
+    [description]
+    : the mean training position repeated round(mean training count) times, the same constant
+      baseline used by the density and dummy runs. Positions are mapped through each training room's
+      own layout before pooling.
+    """
+    if not var_location_positions:
+        return None
+    var_train_sets, var_train_counts = [], []
+    for var_env_name, (_, var_y_env) in train_sets_by_env.items():
+        var_room_positions = var_location_positions.get(var_env_name)
+        if not var_room_positions:
+            continue
+        var_room_sets, var_room_counts = _amar_position_sets_and_counts(
+            var_y_env, var_room_positions)
+        var_train_sets.extend(var_room_sets)
+        var_train_counts.extend(var_room_counts)
+    if not var_train_sets:
+        return None
+    from src.models.dummy_model import DUMMYSet
+    return DUMMYSet.from_labels(var_train_sets, var_train_counts)
+
+
+def _amar_constant_position_metrics(var_const_model, var_true_sets):
+    """
+    [description]
+    : score the training-constant position set on one room's true position sets.
+    """
+    if var_const_model is None or not var_true_sets:
+        return {}
+    var_const_pred = var_const_model(len(var_true_sets)).cpu().numpy()
+    var_metrics = position_error_metrics(
+        [var_const_pred[var_i] for var_i in range(len(var_true_sets))], var_true_sets)
+    var_metrics["const_position_error_m"] = var_metrics["position_error_m"]
+    var_metrics["const_position_miss_rate"] = var_metrics["position_miss_rate"]
+    var_metrics["const_position_false_positive_rate"] = var_metrics["position_false_positive_rate"]
+    var_metrics["const_count"] = float(var_const_model.count)
+    return var_metrics
+
+
 def _count_result_from_amar(var_layer):
     """
     [description]
@@ -146,7 +219,8 @@ def _run_amar_set_count(data_train_x, data_train_y, data_test_x, data_test_y, va
     """
     var_result = run_AMAR_WO_RVQ(
         data_train_x, data_train_y, data_test_x, data_test_y,
-        var_repeat, "activity", var_env, save_path=save_path)
+        var_repeat, "activity", var_env, save_path=save_path,
+        var_select_metric="count_balanced_accuracy")
     var_last = var_result[f"layer_{preset['nn']['num_decoder_layers'] - 1}"]
     return _count_result_from_amar(var_last)
 
@@ -155,7 +229,8 @@ def run_AMAR_WO_RVQ(data_train_x,
                      data_train_y,
                      data_test_x,
                      data_test_y,
-                     var_repeat=10, var_task = "activity", var_env = "empty_room", save_path = "./visualizations/temp"):
+                     var_repeat=10, var_task = "activity", var_env = "empty_room", save_path = "./visualizations/temp",
+                     var_location_positions=None, var_select_metric=None):
     """
     [description]
     : run WiFi-based model Transformer_Encoder_DECODER
@@ -206,8 +281,25 @@ def run_AMAR_WO_RVQ(data_train_x,
     result_exact_count = []
     result_balanced_count = []
     result_per_count = []
+    result_position_error = []
+    result_position_miss = []
+    result_position_fp = []
+    result_const_position_error = []
+    result_const_count = []
     var_num_queries, var_num_classes = _configure_amar_task(
         var_task, (("train", data_train_y), ("test", data_test_y)))
+    var_amar_room_positions = None
+    if var_task == "location" and var_location_positions:
+        var_amar_room_positions = (var_location_positions.get(var_env)
+                                   if var_env in var_location_positions
+                                   else var_location_positions)
+    var_amar_train_constant = None
+    var_amar_test_true_sets = None
+    if var_amar_room_positions:
+        var_amar_train_constant = _amar_position_constant(
+            {str(var_env): (data_train_x, data_train_y)}, {str(var_env): var_amar_room_positions})
+        var_amar_test_true_sets = _amar_position_sets_and_counts(
+            data_test_y, var_amar_room_positions)[0]
 
     var_macs, var_params = get_model_complexity_info(AMAR_WO_RVQ(var_x_shape,
                                 n_attention_heads=preset["nn"]["n_attention_heads"],
@@ -277,9 +369,10 @@ def run_AMAR_WO_RVQ(data_train_x,
                                 data_valid_set=data_valid_set,
                                 var_threshold=preset["nn"]["threshold"],
                                 var_batch_size=preset["nn"]["batch_size"],
-                                var_epochs=preset["nn"]["epoch"],
-                                device=device,
-                                var_mode=var_mode)
+                               var_epochs=preset["nn"]["epoch"],
+                               device=device,
+                               var_mode=var_mode,
+                               var_select_metric=var_select_metric)
         # Save model components
         if preset.get("save_model"):
             save_model_components(preset, model_AMAR_WO_RVQ)
@@ -309,6 +402,18 @@ def run_AMAR_WO_RVQ(data_train_x,
         # Store results for each layer
         all_layers_results = {}
         dict_layer_acc = performance_metrics(data_test_y, predict_test_y, var_mode=var_mode)
+        if var_amar_room_positions:
+            var_pred_sets = _amar_position_sets_and_counts(
+                predict_test_y[-1], var_amar_room_positions)[0]
+            var_pos_metrics = position_error_metrics(var_pred_sets, var_amar_test_true_sets)
+            var_const_metrics = _amar_constant_position_metrics(
+                var_amar_train_constant, var_amar_test_true_sets)
+            result_position_error.append(var_pos_metrics["position_error_m"])
+            result_position_miss.append(var_pos_metrics["position_miss_rate"])
+            result_position_fp.append(var_pos_metrics["position_false_positive_rate"])
+            result_const_position_error.append(var_const_metrics.get("const_position_error_m",
+                                                                     float("nan")))
+            result_const_count.append(var_const_metrics.get("const_count", float("nan")))
 
         # Process each layer separately
         for idx, layer_idx in enumerate(layers_idxs):
@@ -421,6 +526,29 @@ def run_AMAR_WO_RVQ(data_train_x,
             'se_exact_count_accuracy': float(np.std(exact_count_array, ddof=1) / np.sqrt(len(exact_count_array))) if len(exact_count_array) > 1 else 0.0,
             'se_balanced_count_accuracy': float(np.std(balanced_count_array, ddof=1) / np.sqrt(len(balanced_count_array))) if len(balanced_count_array) > 1 else 0.0
         }
+        if var_amar_room_positions and result_position_error and layer_idx == layers_idxs[-1]:
+            var_pos_arr = np.array(result_position_error)
+            var_miss_arr = np.array(result_position_miss)
+            var_fp_arr = np.array(result_position_fp)
+            var_const_arr = np.array(result_const_position_error)
+            var_const_count_arr = np.array(result_const_count)
+            all_layers_results[layer_idx].update({
+                'avg_position_error_m': float(var_pos_arr.mean()),
+                'std_position_error_m': float(var_pos_arr.std(ddof=1)) if len(var_pos_arr) > 1 else 0.0,
+                'se_position_error_m': float(var_pos_arr.std(ddof=1) / np.sqrt(len(var_pos_arr))) if len(var_pos_arr) > 1 else 0.0,
+                'avg_position_miss_rate': float(var_miss_arr.mean()),
+                'std_position_miss_rate': float(var_miss_arr.std(ddof=1)) if len(var_miss_arr) > 1 else 0.0,
+                'se_position_miss_rate': float(var_miss_arr.std(ddof=1) / np.sqrt(len(var_miss_arr))) if len(var_miss_arr) > 1 else 0.0,
+                'avg_position_false_positive_rate': float(var_fp_arr.mean()),
+                'std_position_false_positive_rate': float(var_fp_arr.std(ddof=1)) if len(var_fp_arr) > 1 else 0.0,
+                'se_position_false_positive_rate': float(var_fp_arr.std(ddof=1) / np.sqrt(len(var_fp_arr))) if len(var_fp_arr) > 1 else 0.0,
+                'avg_const_position_error_m': float(var_const_arr.mean()),
+                'std_const_position_error_m': float(var_const_arr.std(ddof=1)) if len(var_const_arr) > 1 else 0.0,
+                'se_const_position_error_m': float(var_const_arr.std(ddof=1) / np.sqrt(len(var_const_arr))) if len(var_const_arr) > 1 else 0.0,
+                'avg_const_count': float(var_const_count_arr.mean()),
+                'std_const_count': float(var_const_count_arr.std(ddof=1)) if len(var_const_count_arr) > 1 else 0.0,
+                'se_const_count': float(var_const_count_arr.std(ddof=1) / np.sqrt(len(var_const_count_arr))) if len(var_const_count_arr) > 1 else 0.0,
+            })
         
         wandb.log({
             f"test_results/{layer_idx}/avg_PPP": all_layers_results[layer_idx]['avg_PPP'],
@@ -463,13 +591,15 @@ def _run_amar_set_count_cross_domain(train_sets_by_env, test_sets_by_env, var_re
     """
     var_result = run_AMAR_WO_RVQ_cross_domain(
         train_sets_by_env, test_sets_by_env, var_repeat, "activity",
-        list(train_sets_by_env), save_path)
+        list(train_sets_by_env), save_path,
+        var_select_metric="count_balanced_accuracy")
     return {var_env: _count_result_from_amar(var_layer)
             for var_env, var_layer in var_result.items()}
 
 
 def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat=10, var_task = "activity", var_env = "empty_room", save_path = "./visualizations/temp",
-                     var_class_names=None, var_location_positions=None, var_location_bounds=None):                    
+                     var_class_names=None, var_location_positions=None, var_location_bounds=None,
+                     var_select_metric=None):
     """
     [description]
     : leave-one-room-out run of AMAR_WO_RVQ. Trains on every room in train_sets_by_env (each keeping
@@ -547,7 +677,18 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
     env_result_exact_count = {}
     env_result_balanced_count = {}
     env_result_per_count = {}
+    env_result_position = {}
     env_predict_y_last = {} 
+    var_test_true_sets_by_env = {}
+    var_train_position_constant = None
+    if var_task == "location" and var_location_positions:
+        for env_name, (_, y_env) in test_sets_by_env.items():
+            var_room_positions = var_location_positions.get(env_name)
+            if var_room_positions:
+                var_test_true_sets_by_env[env_name] = _amar_position_sets_and_counts(
+                    y_env, var_room_positions)[0]
+        var_train_position_constant = _amar_position_constant(
+            train_sets_by_env, var_location_positions)
 
     var_macs, var_params = get_model_complexity_info(AMAR_WO_RVQ(var_x_shape,
                                 n_attention_heads=preset["nn"]["n_attention_heads"],
@@ -617,9 +758,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                                 data_valid_set=data_valid_set,
                                 var_threshold=preset["nn"]["threshold"],
                                 var_batch_size=preset["nn"]["batch_size"],
-                                var_epochs=preset["nn"]["epoch"],
-                                device=device,
-                                var_mode=var_mode)
+                               var_epochs=preset["nn"]["epoch"],
+                               device=device,
+                               var_mode=var_mode,
+                               var_select_metric=var_select_metric)
         # Save model components
         if preset.get("save_model"):
             save_model_components(preset, model_AMAR_WO_RVQ)
@@ -660,6 +802,7 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                     env_result_exact_count[env_name] = []
                     env_result_balanced_count[env_name] = []
                     env_result_per_count[env_name] = []
+                    env_result_position[env_name] = {}
 
                 env_result_accuracy[env_name].append(env_last_layer['accuracy'])
                 env_result_total_error[env_name].append(env_last_layer['total_error'])
@@ -674,6 +817,22 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                 env_result_exact_count[env_name].append(env_last_layer['exact_count_accuracy'])
                 env_result_balanced_count[env_name].append(env_last_layer['balanced_count_accuracy'])
                 env_result_per_count[env_name].append(env_last_layer['per_count_accuracy'])
+                if env_name in var_test_true_sets_by_env:
+                    var_pred_sets = _amar_position_sets_and_counts(
+                        env_predict_y[-1], var_location_positions[env_name])[0]
+                    var_pos_metrics = position_error_metrics(
+                        var_pred_sets, var_test_true_sets_by_env[env_name])
+                    var_const_metrics = _amar_constant_position_metrics(
+                        var_train_position_constant, var_test_true_sets_by_env[env_name])
+                    for var_key in ("position_error_m", "position_miss_rate",
+                                    "position_false_positive_rate"):
+                        env_result_position[env_name].setdefault(var_key, []).append(
+                            float(var_pos_metrics[var_key]))
+                    if var_const_metrics:
+                        env_result_position[env_name].setdefault("const_position_error_m", []).append(
+                            float(var_const_metrics["const_position_error_m"]))
+                        env_result_position[env_name].setdefault("const_count", []).append(
+                            float(var_const_metrics["const_count"]))
 
                 wandb.log({
                     f"test_results_per_env/{env_name}/accuracy": env_last_layer['accuracy'],
@@ -739,6 +898,13 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
             var_key: float(np.mean([var_count.get(var_key, 0.0) for var_count in per_count_runs]))
             for var_key in per_count_keys}
 
+        var_position_summary = {}
+        if env_result_position.get(env_name):
+            for var_key, var_values in env_result_position[env_name].items():
+                var_mean, var_std, var_se = _mean_std_se(np.array(var_values))
+                var_position_summary[f"avg_{var_key}"] = var_mean
+                var_position_summary[f"std_{var_key}"] = var_std
+                var_position_summary[f"se_{var_key}"] = var_se
         all_envs_results[env_name] = {
             'avg_accuracy': acc_mean, 'std_accuracy': acc_std, 'se_accuracy': acc_se,
             'avg_total_error': err_mean, 'std_total_error': err_std, 'se_total_error': err_se,
@@ -760,6 +926,7 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
             'se_balanced_count_accuracy': balanced_count_se,
             'per_count_accuracy': per_count_accuracy,
         } 
+        all_envs_results[env_name].update(var_position_summary)
     # {field: [per-environment arrays]}, the cross-room embedding-metadata figure's input, filled
     # below when class names are given
     var_meta_collect = {var_field: [] for var_field in ("points", "activity", "room", "split",
@@ -826,6 +993,10 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
             f"PPP {stats['avg_PPP']:.4f} ± {stats['se_PPP']:.4f} | "
             f"Total Error {stats['avg_total_error']:.4f} ± {stats['se_total_error']:.4f} | "
             f"(TN-inflated Accuracy {stats['avg_accuracy']:.4f}, F1 {stats['avg_f1_score']:.4f})")
+        if "avg_position_error_m" in stats:
+            print(f"  [{env_name}] Position Error {stats['avg_position_error_m']:.4f} m "
+                  f"± {stats['se_position_error_m']:.4f} (constant "
+                  f"{stats.get('avg_const_position_error_m', float('nan')):.4f} m)")
     if var_class_names is not None and var_meta_collect["points"]:
         # one figure over every test room at once: the single-room t-SNE cannot show whether the
         # embedding separates rooms or domains rather than activities
@@ -897,7 +1068,8 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                              var_compile=True, var_repeat=3, var_task="activity",
                              var_env="ntu_har", save_path="./visualizations/temp",
                              var_class_names=None, var_separation_weight=None,
-                             var_support_rooms=None, var_query_rooms=None, var_seed=39):
+                             var_support_rooms=None, var_query_rooms=None, var_seed=39,
+                             var_location_positions=None):
     """
     [description]
     : Multi-room few-shot set-prediction distillation for AMAR_WO_RVQ
@@ -961,7 +1133,7 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
     var_teacher_x = var_teacher_x.reshape(len(var_teacher_x), var_teacher_x.shape[1], -1)
     var_x_shape = tuple(var_teacher_x.shape[1:])
     var_perm = np.random.RandomState(var_seed).permutation(len(var_teacher_x))
-    var_num_valid = max(1, int(round(0.1 * len(var_teacher_x))))
+    var_num_valid = max(1, round(0.1 * len(var_teacher_x)))
     var_t_valid = np.sort(var_perm[:var_num_valid])
     var_t_train = np.sort(var_perm[var_num_valid:])
     teacher_train_set = TensorDataset(torch.from_numpy(var_teacher_x[var_t_train]),
@@ -996,6 +1168,28 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
 
     var_support_x, var_support_y = _gather_pool_rows(var_support_idx)
     var_valid_x, var_valid_y = _gather_pool_rows(var_valid_idx)
+    var_train_position_constant = None
+    var_support_position_constant = None
+    if var_task == "location" and var_location_positions:
+        var_train_position_constant = _amar_position_constant(
+            train_sets_by_env, var_location_positions)
+        var_support_sets, var_support_counts = [], []
+        for var_name_idx, var_name in enumerate(var_target_names):
+            var_size = len(pool_sets_by_env[var_name][0])
+            var_start = var_pool_starts[var_name_idx]
+            var_mask = (var_support_idx >= var_start) & (var_support_idx < var_start + var_size)
+            var_sel_local = var_support_idx[var_mask] - var_start
+            var_room_positions = var_location_positions.get(var_name)
+            if len(var_sel_local) == 0 or not var_room_positions:
+                continue
+            var_room_sets, var_room_counts = _amar_position_sets_and_counts(
+                pool_sets_by_env[var_name][1][var_sel_local], var_room_positions)
+            var_support_sets.extend(var_room_sets)
+            var_support_counts.extend(var_room_counts)
+        if var_support_sets:
+            from src.models.dummy_model import DUMMYSet
+            var_support_position_constant = DUMMYSet.from_labels(
+                var_support_sets, var_support_counts)
     student_train_set = TensorDataset(torch.from_numpy(var_support_x),
                                       torch.from_numpy(var_support_y))
     student_valid_set = TensorDataset(torch.from_numpy(var_valid_x),
@@ -1024,6 +1218,14 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                            for var_name in var_target_names}
     var_teacher_metrics = {var_name: {var_m: [] for var_m in var_metric_names}
                            for var_name in var_target_names}
+    var_position_metric_names = ("position_error_m", "position_miss_rate",
+                                 "position_false_positive_rate")
+    var_student_positions = {var_name: {var_m: [] for var_m in var_position_metric_names}
+                             for var_name in var_target_names}
+    var_teacher_positions = {var_name: {var_m: [] for var_m in var_position_metric_names}
+                             for var_name in var_target_names}
+    var_const_train_positions = {var_name: [] for var_name in var_target_names}
+    var_const_support_positions = {var_name: [] for var_name in var_target_names}
     var_time_teacher, var_time_student = [], []
     var_predict_y_last = {}
     # {environment: {"teacher"/"student": per-slot summary}}, filled on the last repeat only
@@ -1126,6 +1328,30 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
             var_predict_y_last[var_name] = (var_q_y, var_student_y)
             var_s_metrics = performance_metrics(var_q_y, var_student_y, var_mode=var_mode)
             var_t_metrics = performance_metrics(var_q_y, var_teacher_y, var_mode=var_mode)
+            if var_task == "location" and var_location_positions:
+                var_room_positions = var_location_positions.get(var_name)
+                if var_room_positions:
+                    var_true_sets = _amar_position_sets_and_counts(
+                        var_q_y, var_room_positions)[0]
+                    var_s_positions = _amar_position_sets_and_counts(
+                        var_student_y, var_room_positions)[0]
+                    var_t_positions = _amar_position_sets_and_counts(
+                        var_teacher_y, var_room_positions)[0]
+                    var_s_pos_metrics = position_error_metrics(var_s_positions, var_true_sets)
+                    var_t_pos_metrics = position_error_metrics(var_t_positions, var_true_sets)
+                    for var_pos_metric in var_position_metric_names:
+                        var_student_positions[var_name][var_pos_metric].append(
+                            var_s_pos_metrics[var_pos_metric])
+                        var_teacher_positions[var_name][var_pos_metric].append(
+                            var_t_pos_metrics[var_pos_metric])
+                    var_const_train_positions[var_name].append(
+                        _amar_constant_position_metrics(
+                            var_train_position_constant, var_true_sets).get(
+                                "const_position_error_m", float("nan")))
+                    var_const_support_positions[var_name].append(
+                        _amar_constant_position_metrics(
+                            var_support_position_constant, var_true_sets).get(
+                                "const_position_error_m", float("nan")))
             for var_metric in var_metric_names:
                 var_student_metrics[var_name][var_metric].append(var_s_metrics[var_metric])
                 var_teacher_metrics[var_name][var_metric].append(var_t_metrics[var_metric])
@@ -1206,6 +1432,25 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                 var_env_result[f"avg_{var_who}_{var_metric}"] = var_mean
                 var_env_result[f"std_{var_who}_{var_metric}"] = var_std
                 var_env_result[f"se_{var_who}_{var_metric}"] = var_se
+        if var_student_positions[var_name]["position_error_m"]:
+            for var_pos_metric in var_position_metric_names:
+                for var_who, var_store in (("student", var_student_positions),
+                                           ("teacher", var_teacher_positions)):
+                    var_mean, var_std, var_se = _mean_std_se(
+                        np.array(var_store[var_name][var_pos_metric]))
+                    var_env_result[f"avg_{var_who}_{var_pos_metric}"] = var_mean
+                    var_env_result[f"std_{var_who}_{var_pos_metric}"] = var_std
+                    var_env_result[f"se_{var_who}_{var_pos_metric}"] = var_se
+            var_mean, var_std, var_se = _mean_std_se(
+                np.array(var_const_train_positions[var_name]))
+            var_env_result["avg_const_train_position_error_m"] = var_mean
+            var_env_result["std_const_train_position_error_m"] = var_std
+            var_env_result["se_const_train_position_error_m"] = var_se
+            var_mean, var_std, var_se = _mean_std_se(
+                np.array(var_const_support_positions[var_name]))
+            var_env_result["avg_const_support_position_error_m"] = var_mean
+            var_env_result["std_const_support_position_error_m"] = var_std
+            var_env_result["se_const_support_position_error_m"] = var_se
         var_env_result["avg_teacher_train_time"] = float(np.mean(var_time_teacher))
         var_env_result["avg_student_train_time"] = float(np.mean(var_time_student))
         if var_clustering[var_name]:

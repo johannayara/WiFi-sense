@@ -164,7 +164,7 @@ run_combo() {
         local envs; envs="$(train_envs_for "${target}")"
         [[ "${anywhere}" == "with" ]] && envs="${envs},anywhere"
         env "$(preprocess_env "${pp}")" python scripts/run_cross_domain.py \
-            --model localizer --backbone "${backbone}" --task location --train_envs "${envs}" \
+            --model localizer --backbone "${backbone}" --task localization --train_envs "${envs}" \
             --repeat "${REPEAT}" --epochs "${LOC_EPOCHS}" \
             --features "${FEATURES}" --standardize none \
             --hp data.synth_wimans.enabled=false \
@@ -175,7 +175,7 @@ run_combo() {
         ## the counting knobs only reach the density head; layout_free is the rule that needs no room
         ## layout at inference, so every cell is scored under it.
         env "$(preprocess_env "${pp}")" python scripts/run_main.py \
-            --model density_map --task location --env "${target}" \
+            --model density_map --task localization --env "${target}" \
             --repeat "${REPEAT}" --epochs "${CNT_EPOCHS}" \
             --hp density.head=density \
             --hp density.count_rule=layout_free \
@@ -187,7 +187,7 @@ run_combo() {
     cnt_fold)
         local envs; envs="$(train_envs_for "${target}")"
         env "$(preprocess_env "${pp}")" python scripts/run_cross_domain.py \
-            --model density_map --task location --train_envs "${envs}" \
+            --model density_map --task localization --train_envs "${envs}" \
             --repeat "${REPEAT}" --epochs "${CNT_EPOCHS}" \
             --hp density.head=density \
             --hp density.count_rule=layout_free \

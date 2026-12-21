@@ -139,6 +139,7 @@ def localization_metrics(var_pred_xy, var_true_xy, var_span, var_grid=None):
                                 == _grid_cell_index(var_true_xy, var_grid)))
     return {
         "mean_error_m": float(var_dist.mean()),
+        "ospa_m": float(var_dist.mean()),
         "rmse_m": float(np.sqrt((var_dist ** 2).mean())),
         "median_error_m": float(np.median(var_dist)),
         "mean_error_norm": float(np.sqrt((var_delta ** 2).sum(axis=1)).mean()),
@@ -222,9 +223,10 @@ def train_room_localizer(model, optimizer, data_train_set, data_valid_set, var_b
         for var_ema_p in var_ema_model.parameters():
             var_ema_p.requires_grad_(False)
     var_history = {var_key: [] for var_key in (
-        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed", "learning_rate")}
+        "epoch", "train_loss", "valid_loss", "valid_error_m", "valid_error_m_smoothed",
+        "valid_ospa_m", "valid_ospa_m_smoothed", "learning_rate")}
     var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
-    var_ema_error, var_ema_decay_metric = None, 0.3
+    var_ema_error, var_ema_ospa, var_ema_decay_metric = None, None, 0.3
     for var_epoch in range(var_epochs):
         var_time = time.time()
         model.train()
@@ -259,9 +261,14 @@ def train_room_localizer(model, optimizer, data_train_set, data_valid_set, var_b
         var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
                          else var_ema_decay_metric * var_metrics["mean_error_m"]
                          + (1 - var_ema_decay_metric) * var_ema_error)
+        var_ema_ospa = (var_metrics["ospa_m"] if var_ema_ospa is None
+                        else var_ema_decay_metric * var_metrics["ospa_m"]
+                        + (1 - var_ema_decay_metric) * var_ema_ospa)
         wandb.log({"epoch": var_epoch, "train_loss": var_train_loss, "valid_loss": var_valid_loss,
                    "valid_error_m": var_metrics["mean_error_m"],
                    "valid_error_m_smoothed": var_ema_error,
+                   "valid_ospa_m": var_metrics["ospa_m"],
+                   "valid_ospa_m_smoothed": var_ema_ospa,
                    "learning_rate": optimizer.param_groups[0]["lr"]})
         print(f"Epoch {var_epoch}/{var_epochs} - {time.time() - var_time:.2f}s",
               f"- Loss {var_train_loss:.6f}", 
@@ -272,13 +279,15 @@ def train_room_localizer(model, optimizer, data_train_set, data_valid_set, var_b
                                    ("valid_loss", var_valid_loss),
                                    ("valid_error_m", var_metrics["mean_error_m"]),
                                    ("valid_error_m_smoothed", var_ema_error),
+                                   ("valid_ospa_m", var_metrics["ospa_m"]),
+                                   ("valid_ospa_m_smoothed", var_ema_ospa),
                                    ("learning_rate", optimizer.param_groups[0]["lr"])):
             var_history[var_key].append(var_value)
         if var_save_dir is not None:
             _plot_curves(var_history, var_save_dir, var_tag)
-        if var_ema_error < var_best_score:
+        if var_ema_ospa < var_best_score:
             var_best_score, var_best_weight, var_epoch_saved, var_counter = \
-                var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
+                var_ema_ospa, copy.deepcopy(model.state_dict()), var_epoch, 0
         else:
             var_counter += 1
         if var_counter >= patience:
@@ -292,14 +301,14 @@ def train_room_localizer(model, optimizer, data_train_set, data_valid_set, var_b
         with torch.no_grad():
             var_pred_ema = var_ema_model(var_valid_x).cpu().numpy()
         var_ema_metrics = localization_metrics(var_pred_ema, var_valid_xy.cpu().numpy(), var_span)
-        print(f"Weight-EMA validation error {var_ema_metrics['mean_error_m']:.4f} m "
+        print(f"Weight-EMA validation OSPA {var_ema_metrics['ospa_m']:.4f} m "
               f"(best raw smoothed {var_best_score:.4f} m)")
-        if var_ema_metrics["mean_error_m"] < var_best_score:
+        if var_ema_metrics["ospa_m"] < var_best_score:
             var_best_weight = copy.deepcopy(var_ema_model.state_dict())
-            var_best_score = var_ema_metrics["mean_error_m"]
+            var_best_score = var_ema_metrics["ospa_m"]
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
-    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
+    print(f"Epoch that the model was saved {var_epoch_saved} - best smoothed OSPA {var_best_score:.4f} m")
     return var_best_weight, var_history
 
 
@@ -483,6 +492,7 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
                 var_const_model(torch.from_numpy(var_x_room)).cpu().numpy(), var_y_room,
                 var_spans[var_room])
             var_metrics["const_mean_error_m"] = var_const_metrics["mean_error_m"]
+            var_metrics["const_ospa_m"] = var_const_metrics["ospa_m"]
             var_metrics["const_occupancy_accuracy"] = var_const_metrics["occupancy_accuracy"]
             var_env_rep_metrics.setdefault(var_room, []).append(var_metrics)
             var_env_last_xy[var_room] = (var_y_room, var_pred_xy)
@@ -508,7 +518,7 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
     wandb.finish()
     #
     # ---------------------------------------- aggregate ---------------------------------------------
-    var_metric_names = ("mean_error_m", "rmse_m", "median_error_m", "mean_error_norm",
+    var_metric_names = ("mean_error_m", "ospa_m", "rmse_m", "median_error_m", "mean_error_norm",
                         "occupancy_accuracy")
     results = {}
     for var_room, var_rep_list in var_env_rep_metrics.items():
@@ -521,6 +531,8 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
             var_env_result[f"se_{var_name}"] = var_std / np.sqrt(len(var_arr)) if len(var_arr) > 1 else 0.0
         var_env_result["avg_const_mean_error_m"] = float(
             np.mean([var_rep["const_mean_error_m"] for var_rep in var_rep_list]))
+        var_env_result["avg_const_ospa_m"] = float(
+            np.mean([var_rep.get("const_ospa_m", float("nan")) for var_rep in var_rep_list]))
         var_env_result["avg_const_occupancy_accuracy"] = float(
             np.mean([var_rep["const_occupancy_accuracy"] for var_rep in var_rep_list]))
         results[var_room] = var_env_result
@@ -550,8 +562,6 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
     return results
 
 
-#
-# ---------------------------------------------------------------------------------------------- #
 # ---------------------------------- few-shot distillation ------------------------------------- #
 #
 # H-WILD -> WiMANS few-shot: a teacher RoomLocalizer is trained on H-WILD, frozen, and regularises a
@@ -587,9 +597,10 @@ def train_student_localizer(model, teacher, optimizer, data_train_set, data_vali
         min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
     var_grad_clip = float(preset["hwild"].get("grad_clip", 0.0) or 0.0)
     var_history = {var_key: [] for var_key in ("epoch", "train_loss", "valid_loss", "supervised_loss",
-                                               "kd_loss", "valid_error_m", "valid_error_m_smoothed")}
+                                               "kd_loss", "valid_error_m", "valid_error_m_smoothed",
+                                               "valid_ospa_m", "valid_ospa_m_smoothed")}
     var_best_score, var_best_weight, var_epoch_saved, var_counter = np.inf, None, 0, 0
-    var_ema_error, var_ema_decay = None, 0.3
+    var_ema_error, var_ema_ospa, var_ema_decay = None, None, 0.3
     for var_epoch in range(var_epochs):
         model.train()
         var_loss_sum, var_sup_sum, var_kd_sum, var_batches = 0.0, 0.0, 0.0, 0
@@ -623,22 +634,26 @@ def train_student_localizer(model, teacher, optimizer, data_train_set, data_vali
         var_metrics = localization_metrics(var_pred_xy, var_valid_xy.cpu().numpy(), var_span)
         var_ema_error = (var_metrics["mean_error_m"] if var_ema_error is None
                          else var_ema_decay * var_metrics["mean_error_m"] + (1 - var_ema_decay) * var_ema_error)
+        var_ema_ospa = (var_metrics["ospa_m"] if var_ema_ospa is None
+                        else var_ema_decay * var_metrics["ospa_m"] + (1 - var_ema_decay) * var_ema_ospa)
         for var_key, var_value in (("epoch", var_epoch),
                                    ("train_loss", var_loss_sum / max(1, var_batches)),
                                    ("valid_loss", var_valid_loss),
                                    ("supervised_loss", var_sup_sum / max(1, var_batches)),
                                    ("kd_loss", var_kd_sum / max(1, var_batches)),
                                    ("valid_error_m", var_metrics["mean_error_m"]),
-                                   ("valid_error_m_smoothed", var_ema_error)):
+                                   ("valid_error_m_smoothed", var_ema_error),
+                                   ("valid_ospa_m", var_metrics["ospa_m"]),
+                                   ("valid_ospa_m_smoothed", var_ema_ospa)):
             var_history[var_key].append(var_value)
         print(f"Epoch {var_epoch}/{var_epochs} - Loss %.6f (sup %.6f, kd %.6f) - ValidErr %.4f m - "
               "Smooth %.4f m" % (var_history["train_loss"][-1], var_history["supervised_loss"][-1],
                                  var_history["kd_loss"][-1], var_metrics["mean_error_m"], var_ema_error))
         if var_save_dir is not None:
             _plot_curves(var_history, var_save_dir, var_tag)
-        if var_ema_error < var_best_score:
+        if var_ema_ospa < var_best_score:
             var_best_score, var_best_weight, var_epoch_saved, var_counter = \
-                var_ema_error, copy.deepcopy(model.state_dict()), var_epoch, 0
+                var_ema_ospa, copy.deepcopy(model.state_dict()), var_epoch, 0
         else:
             var_counter += 1
         if var_counter >= patience:
@@ -646,7 +661,7 @@ def train_student_localizer(model, teacher, optimizer, data_train_set, data_vali
             break
     if var_best_weight is None:
         var_best_weight = copy.deepcopy(model.state_dict())
-    print(f"Epoch that the student was saved {var_epoch_saved} - best smoothed error {var_best_score:.4f} m")
+    print(f"Epoch that the student was saved {var_epoch_saved} - best smoothed OSPA {var_best_score:.4f} m")
     return var_best_weight, var_history
 
 
@@ -857,12 +872,14 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
             var_const_metrics = localization_metrics(
                 var_const_model(var_q_x).cpu().numpy(), var_q_y, var_span)
             var_student_metrics["const_mean_error_m"] = var_const_metrics["mean_error_m"]
+            var_student_metrics["const_ospa_m"] = var_const_metrics["ospa_m"]
             var_student_metrics["const_rmse_m"] = var_const_metrics["rmse_m"]
             var_student_metrics["const_median_error_m"] = var_const_metrics["median_error_m"]
             var_student_metrics["const_occupancy_accuracy"] = var_const_metrics["occupancy_accuracy"]
             var_const_train_metrics = localization_metrics(
                 var_const_train_model(var_q_x).cpu().numpy(), var_q_y, var_span)
             var_student_metrics["const_train_mean_error_m"] = var_const_train_metrics["mean_error_m"]
+            var_student_metrics["const_train_ospa_m"] = var_const_train_metrics["ospa_m"]
             var_student_metrics["const_train_rmse_m"] = var_const_train_metrics["rmse_m"]
             var_student_metrics["const_train_median_error_m"] = var_const_train_metrics["median_error_m"]
             var_student_metrics["const_train_occupancy_accuracy"] = \
@@ -897,7 +914,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
         var_student_list = var_student_query_metrics[var_room]
         var_teacher_list = var_teacher_query_metrics[var_room]
         var_env_result = {}
-        for var_name in ("mean_error_m", "rmse_m", "median_error_m", "occupancy_accuracy"):
+        for var_name in ("mean_error_m", "ospa_m", "rmse_m", "median_error_m", "occupancy_accuracy"):
             var_student_arr = np.array([var_rep[var_name] for var_rep in var_student_list])
             var_teacher_arr = np.array([var_rep[var_name] for var_rep in var_teacher_list])
             var_env_result[f"avg_student_{var_name}"] = float(var_student_arr.mean())
@@ -908,7 +925,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
             var_env_result[f"se_teacher_{var_name}"] = (
                 float(var_teacher_arr.std(ddof=1) / np.sqrt(len(var_teacher_arr)))
                 if len(var_teacher_arr) > 1 else 0.0)
-        for var_name in ("mean_error_m", "rmse_m", "median_error_m", "occupancy_accuracy"):
+        for var_name in ("mean_error_m", "ospa_m", "rmse_m", "median_error_m", "occupancy_accuracy"):
             var_env_result[f"avg_const_{var_name}"] = float(
                 np.mean([var_rep[f"const_{var_name}"] for var_rep in var_student_list]))
             var_env_result[f"avg_const_train_{var_name}"] = float(
@@ -1027,12 +1044,17 @@ def format_localization_result(var_train_rooms, var_test_rooms, results):
                  "=" * 80]
     for var_room, var_env_result in results.items():
         var_lines.append(f"\n{var_room}:")
+        if "avg_ospa_m" in var_env_result:
+            var_lines.append(f"  OSPA p=2:             {var_env_result['avg_ospa_m']:.4f} "
+                             f"± {var_env_result['se_ospa_m']:.4f} m (SE)")
         var_lines.append(f"  Mean Distance Error: {var_env_result['avg_mean_error_m']:.4f} "
                          f"± {var_env_result['se_mean_error_m']:.4f} m (SE)")
         var_lines.append(f"  RMSE:                {var_env_result['avg_rmse_m']:.4f} "
                          f"± {var_env_result['se_rmse_m']:.4f} m (SE)")
         var_lines.append(f"  Median Error:        {var_env_result['avg_median_error_m']:.4f} "
                          f"± {var_env_result['se_median_error_m']:.4f} m (SE)")
+        if "avg_const_ospa_m" in var_env_result:
+            var_lines.append(f"  Constant-baseline OSPA: {var_env_result['avg_const_ospa_m']:.4f} m")
         var_lines.append(f"  Constant-baseline:   {var_env_result['avg_const_mean_error_m']:.4f} m "
                          f"(mean training position; beat this to show a transferable mapping)")
         var_lines.append(f"  Occupancy Accuracy:  {var_env_result['avg_occupancy_accuracy']:.4f} "

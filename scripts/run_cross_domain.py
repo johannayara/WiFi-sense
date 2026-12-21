@@ -163,9 +163,13 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
     data_pd_y = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
                             var_num_users=var_users)
     # AMAR --task count runs the original activity set predictor and reports only the count, so
-    # its label is the activity set target rather than a scalar count.
+    # its label is the activity set target rather than a scalar count. The dummy's localization
+    # baseline is built from per-user location classes so its count averages people, not occupied
+    # cells; the model task itself is still localization.
     var_label_task = ("activity" if var_model in ("AMAR_WO_RVQ", "AMAR")
                       and var_task == "count" else var_task)
+    if var_model == "dummy_model" and var_task == "localization":
+        var_label_task = "location"
     if var_label_task == "activity":
         data_pd_y = data_pd_y.copy()
         for var_col in (f"user_{var_i}_activity" for var_i in range(1, 7)):
@@ -179,9 +183,10 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
                                                      var_room_stats=var_room_stats),
                           _room_shape(var_data_x, var_label_list, preset["data"]["length"]))
     if var_model in ("density_map", "density_map_dem"):
-        # Density-map group counting predicts per-location occupancy, so the label is the room's
-        # occupancy vector rather than a task encoding. The simulated rooms reuse their base room's
-        # layout -- same physical room -- so the layout is looked up by the base name.
+        # Density-map localization/group counting predicts per-location occupancy, so the label is
+        # the room's occupancy vector rather than an activity/location-class encoding. The simulated
+        # rooms reuse their base room's layout -- same physical room -- so the layout is looked up
+        # by the base name.
         var_y = encode_occupancy_y(data_pd_y, var_base)
     else:
         var_y = encode_data_y(data_pd_y, var_label_task)
@@ -232,7 +237,7 @@ def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
                                         var_args.standardize, var_args.max_ntu_files)
         var_x, var_y = var_all["ntu_har"]
         var_perm = np.random.RandomState(39).permutation(len(var_x))
-        var_num_train = max(1, int(round(0.8 * len(var_x))))
+        var_num_train = max(1, round(0.8 * len(var_x)))
         var_train_idx, var_test_idx = np.sort(var_perm[:var_num_train]), np.sort(var_perm[var_num_train:])
         if not len(var_test_idx):
             raise ValueError("NTU-Fi HAR has too few frames for a disjoint train/test split")
@@ -484,8 +489,7 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
     if set(var_train_envs) & set(var_test_envs):
         raise ValueError(f"training and test rooms overlap: "
                          f"{sorted(set(var_train_envs) & set(var_test_envs))}")
-    if any(var_env in hwild_room_names() for var_env in var_train_envs + var_test_envs):
-        if var_features != "avg":
+    if any(var_env in hwild_room_names() for var_env in var_train_envs + var_test_envs) and (var_features != "avg"):
             print("H-WILD uses 90 features; averaging WiMANS antennas for a compatible input.")
             var_features = "avg"
     train_sets, test_sets, var_rect, var_spans, var_bounds = load_localizer_rooms(
@@ -598,6 +602,8 @@ def format_result(var_model, var_task, result):
         ("avg_f1_score",    "se_f1_score",    "Avg F1 Score"),
         ("avg_PPP",         "se_PPP",         "Avg Perfect Prediction %"),
         ("avg_total_error", "se_total_error", "Avg Total Error"),
+        ("avg_position_error_m", "se_position_error_m", "Position Error (m)"),
+        ("avg_ospa_m", "se_ospa_m", "OSPA (m)"),
     ]
 
     lines = ["=" * 80]
@@ -635,6 +641,9 @@ def format_result(var_model, var_task, result):
                                  f"± {env_results['se_mass_accuracy']:.4f} (SE)")
                     lines.append(f"  Layout-free Mass MAE: {env_results['avg_mass_mae']:.4f} "
                                  f"± {env_results['se_mass_mae']:.4f} (SE)")
+                    if 'avg_position_ospa_m' in env_results:
+                        lines.append(f"  Position OSPA (m): {env_results['avg_position_ospa_m']:.4f} "
+                                     f"± {env_results.get('se_position_ospa_m', 0.0):.4f} (SE)")
                     lines.append(f"  Position Error (m): {env_results['avg_position_error_m']:.4f} "
                                  f"± {env_results['se_position_error_m']:.4f} (SE)")
                     if 'avg_const_position_error_m' in env_results:
@@ -647,6 +656,9 @@ def format_result(var_model, var_task, result):
                                      f"± {env_results['se_position_false_positive_rate']:.4f} (SE)")
                 elif 'avg_position_error_m' in env_results:
                     # coords head: a position error with no density mass metrics
+                    if 'avg_position_ospa_m' in env_results:
+                        lines.append(f"  Position OSPA (m): {env_results['avg_position_ospa_m']:.4f} "
+                                     f"± {env_results.get('se_position_ospa_m', 0.0):.4f} (SE)")
                     lines.append(f"  Position Error (m): {env_results['avg_position_error_m']:.4f} "
                                  f"± {env_results['se_position_error_m']:.4f} (SE)")
                     if 'avg_const_position_error_m' in env_results:
@@ -663,6 +675,16 @@ def format_result(var_model, var_task, result):
                     if avg_key in env_results:
                         se = env_results.get(se_key, float("nan"))
                         lines.append(f"  {label}: {env_results[avg_key]:.4f} ± {se:.4f} (SE)")
+                if 'avg_position_error_m' in env_results:
+                    if 'avg_const_position_error_m' in env_results:
+                        lines.append(_const_baseline_line(env_results))
+                    if 'avg_position_miss_rate' in env_results:
+                        lines.append(f"  Position Miss Rate: {env_results['avg_position_miss_rate']:.4f} "
+                                     f"± {env_results.get('se_position_miss_rate', 0.0):.4f} (SE)")
+                    if 'avg_position_false_positive_rate' in env_results:
+                        lines.append(f"  Position False Positive Rate: "
+                                     f"{env_results['avg_position_false_positive_rate']:.4f} "
+                                     f"± {env_results.get('se_position_false_positive_rate', 0.0):.4f} (SE)")
                 if 'const_position_error_m' in env_results:
                     lines.append("  CONSTANT-POSITION BASELINE:")
                     lines.append(f"  Count: {env_results.get('const_count', 'n/a')} | "
@@ -728,6 +750,21 @@ def run():
     if var_args.epochs is not None:
         preset["nn"]["epoch"] = var_args.epochs
     var_hp_applied = apply_hp_overrides(var_args.hp)
+    if var_model not in LOCALIZER_MODELS:
+        if var_model in ("density_map", "density_map_dem"):
+            if var_task not in ("localization", "count"):
+                raise ValueError(f"--model {var_model!r} supports --task localization or count; "
+                                 f"got {var_task!r} (location is the discrete a-e class task)")
+        elif var_model == "resnet_count":
+            if var_task != "count":
+                raise ValueError(f"--model resnet_count supports --task count only; got {var_task!r}")
+        elif var_model in ("AMAR", "AMAR_WO_RVQ"):
+            if var_task not in ("activity", "location", "count"):
+                raise ValueError(f"--model {var_model!r} supports --task activity, location (a-e "
+                                 f"classes), or count; got {var_task!r}")
+        elif var_model == "dummy_model" and var_task not in ("localization", "count"):
+                raise ValueError(f"--model dummy_model supports --task localization or count; "
+                                 f"got {var_task!r}")
     # The localizer is a single-target (x, y) regressor with its own loading and metric pipeline, so
     # it takes a separate branch here; --model that / --model resnet1d select the backbone inline,
     # otherwise --backbone does.
@@ -813,8 +850,11 @@ def run():
     # The location runs also get the position scatter, which needs the metres-from-transmitter
     # coordinates each location class index stands for (the density heads draw their own spatial
     # figures: a density map and a coordinate heatmap).
-    var_location_positions, var_location_bounds = (location_position_bank()
-                                                   if var_task == "location" else (None, None))
+    var_location_positions, var_location_bounds = (
+        location_position_bank()
+        if ((var_model in ("AMAR", "AMAR_WO_RVQ") and var_task == "location")
+            or (var_model == "dummy_model" and var_task == "localization"))
+        else (None, None))
     if var_model == "density_map":
         all_envs_results = run_density_map_cross_domain(train_sets_by_env, test_sets_by_env,
                                                         var_repeat, var_task, save_path)

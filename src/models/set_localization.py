@@ -230,7 +230,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
         var_dataset = TensorDataset(torch.from_numpy(var_x_room), torch.from_numpy(var_pos_room),
                                     torch.from_numpy(var_mask_room), torch.from_numpy(var_idx_room))
         var_perm = np.random.RandomState(39).permutation(len(var_dataset))
-        var_num_valid = max(1, int(round(0.1 * len(var_dataset))))
+        var_num_valid = max(1, round(0.1 * len(var_dataset)))
         var_valid_idx = np.sort(var_perm[:var_num_valid])
         var_train_idx = np.sort(var_perm[var_num_valid:])
         var_train_datasets.append(torch.utils.data.Subset(var_dataset, var_train_idx.tolist()))
@@ -314,7 +314,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
     wandb.finish()
     #
     # ---------------------------------------- aggregate ---------------------------------------------
-    var_metric_names = ("mean_error_m", "mde_matched_m", "count_mae", "exact_count_acc",
+    var_metric_names = ("mean_error_m", "ospa_m", "mde_matched_m", "count_mae", "exact_count_acc",
                         "detection_precision", "detection_recall", "detection_f1", "const_count")
     results = {}
     for var_room, var_rep_list in var_env_rep_metrics.items():
@@ -337,6 +337,7 @@ def run_set_localization_cross_domain(train_sets_by_room, test_sets_by_room, var
         visualize_room_grid_performance(var_true_sets, var_pred_sets, os.path.join(save_path, var_room),
                                         var_grid=preset["viz"]["grid"])
         print(f"\n[{var_room}] avg over {var_repeat} repeats: "
+              f"OSPA {var_env_result['avg_ospa_m']:.4f} ± {var_env_result['se_ospa_m']:.4f} m | "
               f"setErr {var_env_result['avg_mean_error_m']:.4f} ± {var_env_result['se_mean_error_m']:.4f} m | "
               f"matchedMDE {var_env_result['avg_mde_matched_m']:.4f} m | "
               f"cntMAE {var_env_result['avg_count_mae']:.3f} | "
@@ -356,6 +357,9 @@ def format_set_result(var_train_rooms, var_test_rooms, results):
                  "=" * 88]
     for var_room, var_res in results.items():
         var_lines.append(f"\n{var_room}:")
+        if "avg_ospa_m" in var_res:
+            var_lines.append(f"  OSPA p=2 (m):         {var_res['avg_ospa_m']:.4f} "
+                             f"± {var_res['se_ospa_m']:.4f} m (SE)")
         var_lines.append(f"  Set error (m):        {var_res['avg_mean_error_m']:.4f} "
                          f"± {var_res['se_mean_error_m']:.4f} m (SE)")
         var_lines.append(f"  Matched MDE (m):      {var_res['avg_mde_matched_m']:.4f} "

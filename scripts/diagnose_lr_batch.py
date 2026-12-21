@@ -209,7 +209,7 @@ def run_cross_domain_cell(var_lr, var_bs, var_args, var_hp):
     : cross_domain protocol: train the ResNet1D localizer on --train_envs, score every other room, and
       read the per-room MDE and constant baseline off the printed report.
     """
-    var_cmd = [sys.executable, CROSS_DOMAIN, "--model", "resnet1d", "--task", "location",
+    var_cmd = [sys.executable, CROSS_DOMAIN, "--model", "resnet1d", "--task", "localization",
                "--train_envs", var_args.train_envs, "--repeat", str(var_args.repeat),
                "--epochs", str(var_args.epochs),
                "--hp", f"hwild.lr={var_lr}", "--hp", f"hwild.batch_size={var_bs}"]
@@ -334,8 +334,8 @@ def format_real_table(var_rows, var_has_teacher):
     for var_r in var_rows:
         var_line = f"{var_r['lr']:>7} {var_r['batch']:>6}"
         if var_has_teacher:
-            var_line += (f" {str(var_r.get('teacher_lr', '-')):>7} "
-                         f"{str(var_r.get('teacher_batch', '-')):>5}")
+            var_line += (f" {var_r.get('teacher_lr', '-')!s:>7} "
+                         f"{var_r.get('teacher_batch', '-')!s:>5}")
         var_line += (f" {var_r['mean_error']:>9.3f} "
                      f"{_fmt(var_r.get('se_error'), '.3f'):>6} "
                      f"{_fmt(var_r['mean_const'], '.3f'):>9}")
@@ -507,7 +507,7 @@ def main():
                     if var_row is None:
                         print(f"[{var_room}] lr={var_lr} batch={var_bs} FAILED")
                         continue
-                    print("[%s] lr=%s batch=%s -> best valid %.3f m @ step %d"
+                    print("[%s] lr=%s batch=%s -> best valid %.3f m @ step %d"  # noqa: UP031
                           % (var_room, var_lr, var_bs, var_row["best"], var_row["best_step"]))
                     var_rows_by_room[var_room].append(var_row)
                     var_all_rows.append(var_row)
@@ -519,7 +519,7 @@ def main():
         ]
         for var_room in var_rows_by_room:
             var_rows = var_rows_by_room[var_room]
-            var_lines += ["", "--- %s ---" % var_room]
+            var_lines += ["", "--- {} ---".format(var_room)]
             if not var_rows:
                 var_lines.append("  no successful cell")
                 continue
@@ -542,19 +542,19 @@ def main():
                     if var_is_few_shot:
                         var_label += (f" teacher_lr={var_teacher_lr} "
                                       f"teacher_batch={var_teacher_bs}")
-                    print("[%s] %s ..." % (var_args.protocol, var_label), flush=True)
+                    print(f"[{var_args.protocol}] {var_label} ...", flush=True)
                     if var_is_few_shot:
                         var_row = run_few_shot_cell(var_lr, var_bs, var_args, var_hp,
                                                     var_teacher_lr, var_teacher_bs)
                     else:
                         var_row = run_cross_domain_cell(var_lr, var_bs, var_args, var_hp)
                     if var_row is None:
-                        print("[%s] %s FAILED" % (var_args.protocol, var_label))
+                        print(f"[{var_args.protocol}] {var_label} FAILED")
                         continue
-                    print("[%s] %s -> mean MDE %.3f m (const %s, teacher %s)"
-                          % (var_args.protocol, var_label, var_row["mean_error"],
-                             _fmt(var_row["mean_const"], ".3f"),
-                             _fmt(var_row["mean_teacher"], ".3f")))
+                    print(f"[{var_args.protocol}] {var_label} -> mean MDE "
+                          f"{var_row['mean_error']:.3f} m "
+                          f"(const {_fmt(var_row['mean_const'], '.3f')}, "
+                          f"teacher {_fmt(var_row['mean_teacher'], '.3f')})")
                     var_all_rows.append(var_row)
         var_metric_label = ("mean student MDE" if var_is_few_shot else "mean MDE")
         var_lines = var_header + [

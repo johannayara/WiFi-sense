@@ -175,6 +175,7 @@ def _constant_from_result(var_result, var_room, var_metric):
 
 
 def _row(var_variant, var_spec, var_report, var_test_profile):
+    var_metric = var_report.get("selection_metric") or var_spec["metric"]
     var_folds = {}
     for var_room in ROOMS:
         var_fold = (var_report.get("outer_folds") or {}).get(var_room) or {}
@@ -184,7 +185,7 @@ def _row(var_variant, var_spec, var_report, var_test_profile):
         var_test_room = var_fold.get("final_test_room") or var_room
         var_final_path = var_fold.get("final_result_path")
         var_final = _read_json(var_final_path) if var_final_path else None
-        var_const = (_constant_from_result(var_final, var_test_room, var_spec["metric"])
+        var_const = (_constant_from_result(var_final, var_test_room, var_metric)
                      if var_final else None)
         var_count = {}
         if (var_spec["model"] in ("density_map", "density_map_dem", "resnet_count",
@@ -213,7 +214,6 @@ def _row(var_variant, var_spec, var_report, var_test_profile):
                       if var_fold.get("count_mae") is not None]
     var_count_accs = [var_fold["count_accuracy"] for var_fold in var_folds.values()
                       if var_fold.get("count_accuracy") is not None]
-    var_metric = var_spec["metric"]
     return {
         "variant": var_variant,
         "test_profile": var_test_profile,
