@@ -11,6 +11,7 @@ from torch.utils.data import TensorDataset
 
 import wandb
 from configs.preset import preset
+from src.data.localization_frame import room_span_for
 from src.models.checkpoints import save_amar_checkpoint
 from src.models.losses.supervised_loss import (
     HungarianMatchingLoss,
@@ -31,7 +32,7 @@ from src.models.set_clustering import (
 from src.models.that_variance import build_thatv, parse_backbone
 from src.train import train
 from src.utils import *
-from src.utils_density import position_error_metrics
+from src.utils_density import ospa_position_metrics, position_error_metrics
 
 
 class AMAR_WO_RVQ(nn.Module):
@@ -170,19 +171,25 @@ def _amar_position_constant(train_sets_by_env, var_location_positions):
     return DUMMYSet.from_labels(var_train_sets, var_train_counts)
 
 
-def _amar_constant_position_metrics(var_const_model, var_true_sets):
+def _amar_constant_position_metrics(var_const_model, var_true_sets, var_span=None):
     """
     [description]
-    : score the training-constant position set on one room's true position sets.
+    : score the training-constant position set on one room's true position sets with both the
+      legacy Hungarian metric and OSPA (when the room span is supplied).
     """
     if var_const_model is None or not var_true_sets:
         return {}
     var_const_pred = var_const_model(len(var_true_sets)).cpu().numpy()
-    var_metrics = position_error_metrics(
-        [var_const_pred[var_i] for var_i in range(len(var_true_sets))], var_true_sets)
+    var_pred_sets = [var_const_pred[var_i] for var_i in range(len(var_true_sets))]
+    var_metrics = position_error_metrics(var_pred_sets, var_true_sets)
+    if var_span is not None:
+        var_metrics.update(ospa_position_metrics(var_pred_sets, var_true_sets, var_span=var_span))
     var_metrics["const_position_error_m"] = var_metrics["position_error_m"]
     var_metrics["const_position_miss_rate"] = var_metrics["position_miss_rate"]
     var_metrics["const_position_false_positive_rate"] = var_metrics["position_false_positive_rate"]
+    if "position_ospa_m" in var_metrics:
+        var_metrics["const_position_ospa_m"] = var_metrics["position_ospa_m"]
+        var_metrics["const_position_ospa_cutoff_m"] = var_metrics["position_ospa_cutoff_m"]
     var_metrics["const_count"] = float(var_const_model.count)
     return var_metrics
 
@@ -282,9 +289,11 @@ def run_AMAR_WO_RVQ(data_train_x,
     result_balanced_count = []
     result_per_count = []
     result_position_error = []
+    result_position_ospa = []
     result_position_miss = []
     result_position_fp = []
     result_const_position_error = []
+    result_const_position_ospa = []
     result_const_count = []
     var_num_queries, var_num_classes = _configure_amar_task(
         var_task, (("train", data_train_y), ("test", data_test_y)))
@@ -406,13 +415,18 @@ def run_AMAR_WO_RVQ(data_train_x,
             var_pred_sets = _amar_position_sets_and_counts(
                 predict_test_y[-1], var_amar_room_positions)[0]
             var_pos_metrics = position_error_metrics(var_pred_sets, var_amar_test_true_sets)
+            var_pos_metrics.update(ospa_position_metrics(
+                var_pred_sets, var_amar_test_true_sets, var_span=room_span_for(var_env)))
             var_const_metrics = _amar_constant_position_metrics(
-                var_amar_train_constant, var_amar_test_true_sets)
+                var_amar_train_constant, var_amar_test_true_sets, room_span_for(var_env))
             result_position_error.append(var_pos_metrics["position_error_m"])
+            result_position_ospa.append(var_pos_metrics["position_ospa_m"])
             result_position_miss.append(var_pos_metrics["position_miss_rate"])
             result_position_fp.append(var_pos_metrics["position_false_positive_rate"])
             result_const_position_error.append(var_const_metrics.get("const_position_error_m",
                                                                      float("nan")))
+            result_const_position_ospa.append(var_const_metrics.get("const_position_ospa_m",
+                                                                    float("nan")))
             result_const_count.append(var_const_metrics.get("const_count", float("nan")))
 
         # Process each layer separately
@@ -528,14 +542,19 @@ def run_AMAR_WO_RVQ(data_train_x,
         }
         if var_amar_room_positions and result_position_error and layer_idx == layers_idxs[-1]:
             var_pos_arr = np.array(result_position_error)
+            var_ospa_arr = np.array(result_position_ospa)
             var_miss_arr = np.array(result_position_miss)
             var_fp_arr = np.array(result_position_fp)
             var_const_arr = np.array(result_const_position_error)
+            var_const_ospa_arr = np.array(result_const_position_ospa)
             var_const_count_arr = np.array(result_const_count)
             all_layers_results[layer_idx].update({
                 'avg_position_error_m': float(var_pos_arr.mean()),
                 'std_position_error_m': float(var_pos_arr.std(ddof=1)) if len(var_pos_arr) > 1 else 0.0,
                 'se_position_error_m': float(var_pos_arr.std(ddof=1) / np.sqrt(len(var_pos_arr))) if len(var_pos_arr) > 1 else 0.0,
+                'avg_position_ospa_m': float(var_ospa_arr.mean()),
+                'std_position_ospa_m': float(var_ospa_arr.std(ddof=1)) if len(var_ospa_arr) > 1 else 0.0,
+                'se_position_ospa_m': float(var_ospa_arr.std(ddof=1) / np.sqrt(len(var_ospa_arr))) if len(var_ospa_arr) > 1 else 0.0,
                 'avg_position_miss_rate': float(var_miss_arr.mean()),
                 'std_position_miss_rate': float(var_miss_arr.std(ddof=1)) if len(var_miss_arr) > 1 else 0.0,
                 'se_position_miss_rate': float(var_miss_arr.std(ddof=1) / np.sqrt(len(var_miss_arr))) if len(var_miss_arr) > 1 else 0.0,
@@ -545,6 +564,9 @@ def run_AMAR_WO_RVQ(data_train_x,
                 'avg_const_position_error_m': float(var_const_arr.mean()),
                 'std_const_position_error_m': float(var_const_arr.std(ddof=1)) if len(var_const_arr) > 1 else 0.0,
                 'se_const_position_error_m': float(var_const_arr.std(ddof=1) / np.sqrt(len(var_const_arr))) if len(var_const_arr) > 1 else 0.0,
+                'avg_const_position_ospa_m': float(var_const_ospa_arr.mean()),
+                'std_const_position_ospa_m': float(var_const_ospa_arr.std(ddof=1)) if len(var_const_ospa_arr) > 1 else 0.0,
+                'se_const_position_ospa_m': float(var_const_ospa_arr.std(ddof=1) / np.sqrt(len(var_const_ospa_arr))) if len(var_const_ospa_arr) > 1 else 0.0,
                 'avg_const_count': float(var_const_count_arr.mean()),
                 'std_const_count': float(var_const_count_arr.std(ddof=1)) if len(var_const_count_arr) > 1 else 0.0,
                 'se_const_count': float(var_const_count_arr.std(ddof=1) / np.sqrt(len(var_const_count_arr))) if len(var_const_count_arr) > 1 else 0.0,
@@ -822,15 +844,21 @@ def run_AMAR_WO_RVQ_cross_domain(train_sets_by_env, test_sets_by_env, var_repeat
                         env_predict_y[-1], var_location_positions[env_name])[0]
                     var_pos_metrics = position_error_metrics(
                         var_pred_sets, var_test_true_sets_by_env[env_name])
+                    var_pos_metrics.update(ospa_position_metrics(
+                        var_pred_sets, var_test_true_sets_by_env[env_name],
+                        var_span=room_span_for(env_name)))
                     var_const_metrics = _amar_constant_position_metrics(
-                        var_train_position_constant, var_test_true_sets_by_env[env_name])
-                    for var_key in ("position_error_m", "position_miss_rate",
-                                    "position_false_positive_rate"):
+                        var_train_position_constant, var_test_true_sets_by_env[env_name],
+                        room_span_for(env_name))
+                    for var_key in ("position_error_m", "position_ospa_m",
+                                    "position_miss_rate", "position_false_positive_rate"):
                         env_result_position[env_name].setdefault(var_key, []).append(
                             float(var_pos_metrics[var_key]))
                     if var_const_metrics:
                         env_result_position[env_name].setdefault("const_position_error_m", []).append(
                             float(var_const_metrics["const_position_error_m"]))
+                        env_result_position[env_name].setdefault("const_position_ospa_m", []).append(
+                            float(var_const_metrics.get("const_position_ospa_m", float("nan"))))
                         env_result_position[env_name].setdefault("const_count", []).append(
                             float(var_const_metrics["const_count"]))
 
@@ -1218,7 +1246,7 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                            for var_name in var_target_names}
     var_teacher_metrics = {var_name: {var_m: [] for var_m in var_metric_names}
                            for var_name in var_target_names}
-    var_position_metric_names = ("position_error_m", "position_miss_rate",
+    var_position_metric_names = ("position_error_m", "position_ospa_m", "position_miss_rate",
                                  "position_false_positive_rate")
     var_student_positions = {var_name: {var_m: [] for var_m in var_position_metric_names}
                              for var_name in var_target_names}
@@ -1226,6 +1254,8 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                              for var_name in var_target_names}
     var_const_train_positions = {var_name: [] for var_name in var_target_names}
     var_const_support_positions = {var_name: [] for var_name in var_target_names}
+    var_const_train_ospa = {var_name: [] for var_name in var_target_names}
+    var_const_support_ospa = {var_name: [] for var_name in var_target_names}
     var_time_teacher, var_time_student = [], []
     var_predict_y_last = {}
     # {environment: {"teacher"/"student": per-slot summary}}, filled on the last repeat only
@@ -1339,19 +1369,27 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
                         var_teacher_y, var_room_positions)[0]
                     var_s_pos_metrics = position_error_metrics(var_s_positions, var_true_sets)
                     var_t_pos_metrics = position_error_metrics(var_t_positions, var_true_sets)
+                    var_s_pos_metrics.update(ospa_position_metrics(
+                        var_s_positions, var_true_sets, var_span=room_span_for(var_name)))
+                    var_t_pos_metrics.update(ospa_position_metrics(
+                        var_t_positions, var_true_sets, var_span=room_span_for(var_name)))
                     for var_pos_metric in var_position_metric_names:
                         var_student_positions[var_name][var_pos_metric].append(
                             var_s_pos_metrics[var_pos_metric])
                         var_teacher_positions[var_name][var_pos_metric].append(
                             var_t_pos_metrics[var_pos_metric])
+                    var_const_train_metrics = _amar_constant_position_metrics(
+                        var_train_position_constant, var_true_sets, room_span_for(var_name))
+                    var_const_support_metrics = _amar_constant_position_metrics(
+                        var_support_position_constant, var_true_sets, room_span_for(var_name))
                     var_const_train_positions[var_name].append(
-                        _amar_constant_position_metrics(
-                            var_train_position_constant, var_true_sets).get(
-                                "const_position_error_m", float("nan")))
+                        var_const_train_metrics.get("const_position_error_m", float("nan")))
                     var_const_support_positions[var_name].append(
-                        _amar_constant_position_metrics(
-                            var_support_position_constant, var_true_sets).get(
-                                "const_position_error_m", float("nan")))
+                        var_const_support_metrics.get("const_position_error_m", float("nan")))
+                    var_const_train_ospa[var_name].append(
+                        var_const_train_metrics.get("const_position_ospa_m", float("nan")))
+                    var_const_support_ospa[var_name].append(
+                        var_const_support_metrics.get("const_position_ospa_m", float("nan")))
             for var_metric in var_metric_names:
                 var_student_metrics[var_name][var_metric].append(var_s_metrics[var_metric])
                 var_teacher_metrics[var_name][var_metric].append(var_t_metrics[var_metric])
@@ -1451,6 +1489,16 @@ def run_AMAR_WO_RVQ_few_shot(train_sets_by_env, pool_sets_by_env,
             var_env_result["avg_const_support_position_error_m"] = var_mean
             var_env_result["std_const_support_position_error_m"] = var_std
             var_env_result["se_const_support_position_error_m"] = var_se
+            var_mean, var_std, var_se = _mean_std_se(
+                np.array(var_const_train_ospa[var_name]))
+            var_env_result["avg_const_train_position_ospa_m"] = var_mean
+            var_env_result["std_const_train_position_ospa_m"] = var_std
+            var_env_result["se_const_train_position_ospa_m"] = var_se
+            var_mean, var_std, var_se = _mean_std_se(
+                np.array(var_const_support_ospa[var_name]))
+            var_env_result["avg_const_support_position_ospa_m"] = var_mean
+            var_env_result["std_const_support_position_ospa_m"] = var_std
+            var_env_result["se_const_support_position_ospa_m"] = var_se
         var_env_result["avg_teacher_train_time"] = float(np.mean(var_time_teacher))
         var_env_result["avg_student_train_time"] = float(np.mean(var_time_student))
         if var_clustering[var_name]:

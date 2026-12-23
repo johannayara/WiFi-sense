@@ -55,29 +55,37 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from search import (ROOMS, TEST_PROFILES, VARIANTS, configurations, run_search,  # noqa: E402
-                    search_output_dir)
+from search import (
+    ROOMS,
+    TEST_PROFILES,
+    VARIANTS,
+    configurations,
+    run_search,
+    search_output_dir,
+)
 
-## search.run_search writes and reads paths relative to the repository root, and launches
-## scripts/run_cross_domain.py by that relative path.
+# search.run_search writes and reads paths relative to the repository root, and launches
+# scripts/run_cross_domain.py by that relative path.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 os.chdir(REPO_ROOT)
 
 OUTPUT_ROOT = Path("output", "hyperparameter_search")
 PROFILES = tuple(TEST_PROFILES)
 
-## A metric's family decides what may be compared. The search currently selects only error metrics
-## (lower is better), so every family uses ascending order; the split exists to stop AMAR's set
-## total error from being printed next to a position error in metres as if they were one scale.
+# A metric's family decides what may be compared. The search currently selects only error metrics
+# (lower is better), so every family uses ascending order; the split exists to stop AMAR's set
+# total error from being printed next to a position error in metres as if they were one scale.
 METRIC_FAMILY = {
     "avg_mean_error_m": "position_m",
     "avg_position_error_m": "position_m",
+    "avg_position_ospa_m": "position_m",
     "avg_total_error": "set_total_error",
     "avg_mae": "count",
 }
 CONST_KEYS = {
     "avg_mean_error_m": ("avg_const_mean_error_m", "const_mean_error_m"),
     "avg_position_error_m": ("avg_const_position_error_m", "const_position_error_m"),
+    "avg_position_ospa_m": ("avg_const_position_ospa_m", "const_position_ospa_m"),
 }
 
 
@@ -222,6 +230,7 @@ def _row(var_variant, var_spec, var_report, var_test_profile):
         "task": var_spec["task"],
         "metric": var_metric,
         "metric_family": METRIC_FAMILY.get(var_metric, var_metric),
+        "user_family": var_spec.get("user_family", "unknown"),
         "hp_prefix": var_spec["prefix"],
         "n": len(var_folds),
         "mean": var_mean,
@@ -254,7 +263,8 @@ def rows(var_names, profiles=("real",)):
 def _best(var_rows):
     var_best = {}
     for var_row in var_rows:
-        var_key = (var_row["test_profile"], var_row["metric_family"])
+        var_key = (var_row["test_profile"], var_row["metric_family"],
+                   var_row["user_family"])
         if var_key not in var_best or var_row["mean"] < var_best[var_key]["mean"]:
             var_best[var_key] = var_row
     return var_best
@@ -286,11 +296,13 @@ def print_ranking(var_rows, var_names, profiles):
     print("outer-fold scores under the listed test profile. Lower is better for every search")
     print("metric; metric families and test profiles are not mixed.")
     print()
-    print(f"{'profile':10s} {'variant':20s} {'metric':20s} {'n':>2s} {'mean':>9s} "
-          f"{'se':>8s} {'const':>9s} {'gain':>9s} {'cntMAE':>7s} {'cntAcc':>7s}  config")
-    print("-" * 134)
+    print(f"{'profile':10s} {'users':8s} {'variant':20s} {'metric':20s} {'n':>2s} "
+          f"{'mean':>9s} {'se':>8s} {'const':>9s} {'gain':>9s} {'cntMAE':>7s} "
+          f"{'cntAcc':>7s}  config")
+    print("-" * 142)
     for var_row in sorted(var_rows, key=lambda var_row: (var_row["test_profile"],
                                                          var_row["metric_family"],
+                                                         var_row["user_family"],
                                                          var_row["mean"])):
         var_const = f"{var_row['constant']:9.4f}" if var_row["constant"] is not None else f"{'-':>9s}"
         var_gain = (f"{var_row['gain_vs_constant']:+9.4f}"
@@ -299,23 +311,25 @@ def print_ranking(var_rows, var_names, profiles):
                          if var_row.get("count_mae") is not None else f"{'-':>7s}")
         var_count_acc = (f"{var_row['count_accuracy']:7.4f}"
                          if var_row.get("count_accuracy") is not None else f"{'-':>7s}")
-        print(f"{var_row['test_profile']:10s} {var_row['variant']:20s} "
+        print(f"{var_row['test_profile']:10s} {var_row['user_family']:8s} "
+              f"{var_row['variant']:20s} "
               f"{var_row['metric']:20s} {var_row['n']:2d} {var_row['mean']:9.4f} "
               f"{var_row['se']:8.4f} {var_const} {var_gain} {var_count_mae} {var_count_acc}  "
               f"{_format_config(var_row)}")
     print()
     var_best = _best(var_rows)
     if var_best:
-        print("BEST WITHIN EACH TEST PROFILE AND METRIC FAMILY")
+        print("BEST WITHIN EACH TEST PROFILE, METRIC FAMILY AND USER FAMILY")
         print("-" * 118)
         for var_key in sorted(var_best):
             var_row = var_best[var_key]
             print(f"{var_row['test_profile']:10s} {var_row['metric_family']:16s} "
+                  f"{var_row['user_family']:8s} "
                   f"{var_row['variant']:20s} {var_row['metric']:20s} "
                   f"{var_row['mean']:.4f} +/- {var_row['se']:.4f}")
             var_config = var_row.get("overall_selection") or {}
             if var_config:
-                print(f"{'':10s} {'':16s} apply: --hp {var_row['hp_prefix']}.lr="
+                print(f"{'':10s} {'':16s} {'':8s} apply: --hp {var_row['hp_prefix']}.lr="
                       f"{var_config.get('lr')} --hp {var_row['hp_prefix']}.weight_decay="
                       f"{var_config.get('weight_decay')} --hp {var_row['hp_prefix']}.batch_size="
                       f"{var_config.get('batch_size')}")
@@ -325,6 +339,11 @@ def print_ranking(var_rows, var_names, profiles):
             if {"position_m", "set_total_error"} <= var_families:
                 print(f"NOTE {var_profile}: position_m is metres; set_total_error counts set")
                 print("mistakes. They are different scales, so there is no cross-family winner.")
+            var_users = {var_key[2] for var_key in var_best
+                         if var_key[0] == var_profile and var_key[1] == "position_m"}
+            if {"single", "multi"} <= var_users:
+                print(f"NOTE {var_profile}: single-user localizers and multi-user heads are "
+                      "ranked separately; they do not use the same test frames.")
         print()
     var_best_count = _best_count(var_rows)
     if var_best_count:
@@ -344,8 +363,8 @@ def print_ranking(var_rows, var_names, profiles):
 
 
 def write_outputs(var_rows, var_names, profiles, var_json, var_md):
-    var_best = {f"{var_profile}:{var_family}": var_row["variant"]
-                for (var_profile, var_family), var_row in _best(var_rows).items()}
+    var_best = {f"{var_profile}:{var_family}:{var_users}": var_row["variant"]
+                for (var_profile, var_family, var_users), var_row in _best(var_rows).items()}
     var_payload = {
         "protocol": "nested WiMANS leave-one-room-out; inner real-room selection, outer test profile",
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -354,7 +373,7 @@ def write_outputs(var_rows, var_names, profiles, var_json, var_md):
         "variants_requested": list(var_names),
         "variants_ranked": [f"{var_row['test_profile']}:{var_row['variant']}"
                             for var_row in var_rows],
-        "best_by_profile_and_metric_family": var_best,
+        "best_by_profile_metric_family_and_user_family": var_best,
         "best_count_by_profile": {var_profile: var_row["variant"]
                                   for var_profile, var_row in _best_count(var_rows).items()},
         "rows": var_rows,
@@ -366,14 +385,15 @@ def write_outputs(var_rows, var_names, profiles, var_json, var_md):
     var_lines = [
         "# Cross-domain hyperparameter search",
         "",
-        "Selection is on the real inner rooms. Each variant is scored once on the untouched outer "
+        "Selection is on the real inner rooms. Each variant is scored once on the untouched outer ",
         "target under the listed test profile. Lower is better.",
         "",
-        "| profile | variant | metric | n | mean | se | constant | gain | count MAE | count Acc | selected config |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| profile | users | variant | metric | n | mean | se | constant | gain | count MAE | count Acc | selected config |",
+        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for var_row in sorted(var_rows, key=lambda var_row: (var_row["test_profile"],
                                                          var_row["metric_family"],
+                                                         var_row["user_family"],
                                                          var_row["mean"])):
         var_const = (f"{var_row['constant']:.4f}"
                      if var_row["constant"] is not None else "-")
@@ -384,26 +404,33 @@ def write_outputs(var_rows, var_names, profiles, var_json, var_md):
         var_count_acc = (f"{var_row['count_accuracy']:.4f}"
                          if var_row.get("count_accuracy") is not None else "-")
         var_lines.append(
-            f"| {var_row['test_profile']} | {var_row['variant']} | {var_row['metric']} | "
+            f"| {var_row['test_profile']} | {var_row['user_family']} | "
+            f"{var_row['variant']} | {var_row['metric']} | "
             f"{var_row['n']} | {var_row['mean']:.4f} | {var_row['se']:.4f} | {var_const} | "
             f"{var_gain} | {var_count_mae} | {var_count_acc} | {_format_config(var_row)} |")
     var_best = _best(var_rows)
     if var_best:
-        var_lines += ["", "## Best within each test profile and metric family", ""]
+        var_lines += ["", "# Best within each test profile, metric family and user family", ""]
         for var_key in sorted(var_best):
             var_row = var_best[var_key]
-            var_lines.append(f"- **{var_row['test_profile']} / {var_row['metric_family']}**: "
+            var_lines.append(f"- **{var_row['test_profile']} / {var_row['metric_family']} / "
+                             f"{var_row['user_family']}**: "
                              f"`{var_row['variant']}` ({var_row['metric']} "
                              f"{var_row['mean']:.4f} +/- {var_row['se']:.4f})")
         for var_profile in profiles:
             var_families = {var_key[1] for var_key in var_best if var_key[0] == var_profile}
             if {"position_m", "set_total_error"} <= var_families:
-                var_lines += ["", f"`{var_profile}`: `position_m` is metres; `set_total_error` "
-                                  "counts set mistakes. They are different scales, so there is no "
+                var_lines += ["", f"`{var_profile}`: `position_m` is metres; `set_total_error` ",
+                                  "counts set mistakes. They are different scales, so there is no ",
                                   "cross-family winner."]
+            var_users = {var_key[2] for var_key in var_best
+                         if var_key[0] == var_profile and var_key[1] == "position_m"}
+            if {"single", "multi"} <= var_users:
+                var_lines += ["", f"`{var_profile}`: single-user localizers and multi-user heads ",
+                                  "are ranked separately; they do not use the same test frames."]
     var_best_count = _best_count(var_rows)
     if var_best_count:
-        var_lines += ["", "## Best count within each test profile (count-capable variants)", ""]
+        var_lines += ["", "# Best count within each test profile (count-capable variants)", ""]
         for var_profile in sorted(var_best_count):
             var_row = var_best_count[var_profile]
             var_lines.append(f"- **{var_profile}**: `{var_row['variant']}` "

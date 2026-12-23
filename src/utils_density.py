@@ -684,7 +684,7 @@ def layout_free_counts(var_density, var_peak_threshold, var_mass, var_empty_thre
 
 def evaluate_count_rule(var_rule, var_pred_density, var_true_y, var_layout, var_kernels,
                         var_occ_threshold, var_empty_threshold,
-                        var_peak_threshold=None, var_mass=None):
+                        var_peak_threshold=None, var_mass=None, var_span=None):
     """
     [description]
     : full metric dict of one evaluated room under the chosen count rule.
@@ -698,6 +698,7 @@ def evaluate_count_rule(var_rule, var_pred_density, var_true_y, var_layout, var_
     : var_true_y: (N, num_locations) 0/1 occupancy targets (ground truth, for scoring only)
     : var_layout: dict of the room, used to score positions (never fed to the model)
     : var_kernels: tensor (num_locations, H, W) used for the auxiliary occupancy readout
+    : var_span: (x_span, y_span) in meters for OSPA; defaults to WIMANS_EXTENT_M
     : return: (metrics dict, extras dict with the raw occupancy / positions / counts)
     """
     var_pred_density = np.asarray(var_pred_density, dtype=np.float32)
@@ -719,7 +720,8 @@ def evaluate_count_rule(var_rule, var_pred_density, var_true_y, var_layout, var_
     var_true_positions = occupancy_to_positions(var_true_y, var_layout)
     var_position_metrics = position_error_metrics(var_positions, var_true_positions)
     var_position_metrics.update(ospa_position_metrics(
-        var_positions, var_true_positions, var_span=WIMANS_EXTENT_M))
+        var_positions, var_true_positions,
+        var_span=WIMANS_EXTENT_M if var_span is None else var_span))
     var_metrics = {
         "accuracy": var_peak_metrics["accuracy"],
         "balanced_accuracy": var_peak_metrics["balanced_accuracy"],
@@ -1235,7 +1237,7 @@ def resolve_coord_count_decision(var_obj, var_true_count):
 
 
 def coord_metrics(var_xy, var_obj, var_true_pos, var_true_mask, var_threshold,
-                  var_empty_threshold=None):
+                  var_empty_threshold=None, var_span=None):
     """
     [description]
     : count and location metrics of a coordinate-head batch. A query is a predicted user when its
@@ -1249,6 +1251,7 @@ def coord_metrics(var_xy, var_obj, var_true_pos, var_true_mask, var_threshold,
     : var_obj: (N, num_queries) objectness logits
     : var_true_pos: (N, K, 2) normalized true positions, var_true_mask: (N, K) 0/1
     : var_empty_threshold: optional stage-1 gate; None disables it
+    : var_span: (x_span, y_span) in meters for OSPA; defaults to WIMANS_EXTENT_M
     : return: metrics dict
     """
     var_xy = np.asarray(var_xy, dtype=np.float64)
@@ -1268,7 +1271,8 @@ def coord_metrics(var_xy, var_obj, var_true_pos, var_true_mask, var_threshold,
     var_metrics = count_metrics(var_true_count, np.asarray(var_pred_counts, dtype=int))
     var_metrics.update(position_error_metrics(var_pred_positions, var_true_positions))
     var_metrics.update(ospa_position_metrics(
-        var_pred_positions, var_true_positions, var_span=WIMANS_EXTENT_M))
+        var_pred_positions, var_true_positions,
+        var_span=WIMANS_EXTENT_M if var_span is None else var_span))
     return var_metrics
 
 

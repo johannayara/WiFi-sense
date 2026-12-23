@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
-from configs.preset import preset  # noqa: E402
+from configs.preset import preset
 
 ROOMS = ("empty_room", "meeting_room", "classroom")
 
@@ -52,35 +52,38 @@ SEARCH_GRID = {
 }
 VARIANTS = {
     "that": {"model": "localizer", "task": "localization", "localizer_backbone": "that",
-             "metric": "avg_mean_error_m", "prefix": "hwild"},
+             "metric": "avg_mean_error_m", "prefix": "hwild", "user_family": "single"},
     "resnet1d": {"model": "localizer", "task": "localization",
                  "localizer_backbone": "resnet1d",
-                 "metric": "avg_mean_error_m", "prefix": "hwild"},
+                 "metric": "avg_mean_error_m", "prefix": "hwild", "user_family": "single"},
     "resnet_count": {"model": "resnet_count", "task": "count", "metric": "avg_mae",
-                     "prefix": "nn"},
-    "density": {"model": "density_map", "task": "localization", "metric": "avg_position_error_m",
-                "prefix": "nn", "head": "density", "count_rule": "layout_free"},
+                     "prefix": "nn", "user_family": "count"},
+    "density": {"model": "density_map", "task": "localization", "metric": "avg_position_ospa_m",
+                "prefix": "nn", "head": "density", "count_rule": "layout_free",
+                "user_family": "multi"},
     "density_resnet1d": {"model": "density_map", "task": "localization",
-                         "metric": "avg_position_error_m", "prefix": "nn",
+                         "metric": "avg_position_ospa_m", "prefix": "nn",
                          "head": "density", "nn_backbone": "resnet1d",
-                         "count_rule": "layout_free"},
-    "coords": {"model": "density_map", "task": "localization", "metric": "avg_position_error_m",
-               "prefix": "nn", "head": "coords"},
+                         "count_rule": "layout_free", "user_family": "multi"},
+    "coords": {"model": "density_map", "task": "localization", "metric": "avg_position_ospa_m",
+               "prefix": "nn", "head": "coords", "user_family": "multi"},
     "coords_resnet1d": {"model": "density_map", "task": "localization",
-                        "metric": "avg_position_error_m", "prefix": "nn",
-                        "head": "coords", "nn_backbone": "resnet1d"},
+                        "metric": "avg_position_ospa_m", "prefix": "nn",
+                        "head": "coords", "nn_backbone": "resnet1d", "user_family": "multi"},
     "density_dem": {"model": "density_map_dem", "task": "localization",
-                    "metric": "avg_position_error_m", "prefix": "nn",
-                    "count_rule": "layout_free"},
+                    "metric": "avg_position_ospa_m", "prefix": "nn",
+                    "count_rule": "layout_free", "user_family": "multi"},
     "density_dem_resnet1d": {"model": "density_map_dem", "task": "localization",
-                             "metric": "avg_position_error_m", "prefix": "nn",
-                             "nn_backbone": "resnet1d", "count_rule": "layout_free"},
-    "amar": {"model": "AMAR_WO_RVQ", "task": "location", "metric": "avg_position_error_m",
-             "prefix": "nn"},
+                             "metric": "avg_position_ospa_m", "prefix": "nn",
+                             "nn_backbone": "resnet1d", "count_rule": "layout_free",
+                             "user_family": "multi"},
+    "amar": {"model": "AMAR_WO_RVQ", "task": "location", "metric": "avg_position_ospa_m",
+             "prefix": "nn", "user_family": "multi"},
     "amar_thatv": {"model": "AMAR_WO_RVQ", "task": "location",
-                   "metric": "avg_position_error_m", "prefix": "nn", "nn_backbone": "thatv"},
+                   "metric": "avg_position_ospa_m", "prefix": "nn", "nn_backbone": "thatv",
+                   "user_family": "multi"},
     "amar_count": {"model": "AMAR_WO_RVQ", "task": "count", "metric": "avg_mae",
-                   "prefix": "nn"},
+                   "prefix": "nn", "user_family": "count"},
 }
 
 ## How the untouched outer room is evaluated. Selection always stays on the real inner rooms, so

@@ -304,7 +304,9 @@ def train_density(model,
                   var_loss_mode="bce",
                   var_task="count",
                   var_layout=None,
-                  var_room_layouts=None):
+                  var_room_layouts=None,
+                  var_span=None,
+                  var_room_spans=None):
     """
     [description]
     : train the density-map model. The objective is the binary cross-entropy between the predicted
@@ -325,6 +327,9 @@ def train_density(model,
       must be given so each sample is rendered and read out with its own room's kernels.
     : var_kernel_bank: optional tensor (num_rooms, num_locations, grid, grid) of unit-mass kernels,
       one entry per room index carried by the datasets.
+    : var_span: (x_span, y_span) in meters for a single-room run's validation OSPA.
+    : var_room_spans: optional per-room (x_span, y_span) list aligned with the dataset room indices;
+      when the validation batch carries a room index, each sample's own room span is used.
     : teacher: optional frozen DensityMapNet whose density logits supervise the student.
     : kd_loss: optional distillation criterion taking (student_outputs, teacher_outputs).
     : kd_weight: weight of the distillation term.
@@ -338,6 +343,7 @@ def train_density(model,
     """
     # local import: the density utilities import nothing from this module, but keeping them out of
     # the module header lets src.train stay importable without pulling in the density stack.
+    from src.data.localization_frame import WIMANS_EXTENT_M
     from src.utils_density import (
         _ema_update,
         _finite_or_nan,
@@ -354,7 +360,6 @@ def train_density(model,
         resolve_count_decision,
         sample_location_occupancy,
     )
-    from src.data.localization_frame import WIMANS_EXTENT_M
     var_is_localization = var_task == "localization"
     if preset["density"].get("balance_empty_class", False):
         var_sample_weights = count_class_sampling_weights(data_train_set)
@@ -516,8 +521,15 @@ def train_density(model,
             var_true_positions = [occupancy_to_positions(var_valid_y[var_i:var_i + 1],
                                                          var_valid_layouts[var_i])[0]
                                   for var_i in range(len(var_valid_y))]
+            if var_room_spans is not None and len(var_valid_batch) > 2:
+                var_valid_spans = [var_room_spans[int(var_room_idx)]
+                                   for var_room_idx in var_valid_batch[2]]
+            elif var_span is not None:
+                var_valid_spans = var_span
+            else:
+                var_valid_spans = WIMANS_EXTENT_M
             var_metrics.update(ospa_position_metrics(
-                var_valid_positions, var_true_positions, var_span=WIMANS_EXTENT_M))
+                var_valid_positions, var_true_positions, var_span=var_valid_spans))
         else:
             var_metrics["position_ospa_m"] = float("nan")
         var_metrics["position_ospa_cutoff_m"] = var_metrics.get(
@@ -572,7 +584,7 @@ def train_density(model,
               f"- Thr {var_threshold:.2f}",
               f"- EmptyThr {var_empty_threshold_log:.3f}",
               f"- PeakThr {var_peak_threshold_log:.4f}")
-        #
+        
         # append the epoch to the history and rewrite the curves, so the run can be watched live
         var_history["epoch"].append(var_epoch)
         var_history["train_loss"].append(var_train_loss_mean)
@@ -689,7 +701,8 @@ def build_optimizer(var_parameters, var_preset):
 
 
 def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs, device,
-                patience=150, var_save_dir=None, var_tag="coord", var_task="localization"):
+                patience=150, var_save_dir=None, var_tag="coord", var_task="localization",
+                var_span=None, var_room_spans=None):
     """
     [description]
     : train the coordinate head with the Hungarian set loss (shared with SetLocalizer). The count uses
@@ -700,7 +713,9 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
       metric is computed with the smoothed values so a threshold re-fit on a small validation batch
       cannot make model selection track its jitter. The checkpoint is selected on the EMA-smoothed
       balanced count accuracy, so model selection tracks the reported locate-then-count rule.
-    : data_train_set / data_valid_set: TensorDataset of (CSI, positions (K,2) normalized, mask (K,))
+    : data_train_set / data_valid_set: TensorDataset of (CSI, positions (K,2) normalized, mask (K,)
+      [, room index]). With a room index and var_room_spans, each validation sample is scored with
+      its own room's physical span.
     : return: best state dict
     """
     from src.models.set_localization import hungarian_set_loss
@@ -729,6 +744,7 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
         num_warmup_steps=preset["nn"]["scheduler"]["num_warmup_epochs"] * len(var_train_loader),
         num_training_steps=var_epochs * len(var_train_loader),
         min_lr_ratio=preset["nn"]["scheduler"]["min_lr_ratio"])
+    from src.data.localization_frame import WIMANS_EXTENT_M
     var_is_localization = var_task == "localization"
     var_best_score = np.inf if var_is_localization else -np.inf
     var_best_mae, var_best_weight, var_counter = np.inf, None, 0
@@ -768,9 +784,16 @@ def train_coord(model, optimizer, data_train_set, data_valid_set, var_batch_size
         var_ema_threshold = _ema_update(var_ema_threshold, var_threshold, var_ema_decay)
         var_ema_empty_threshold = _ema_update(
             var_ema_empty_threshold, _finite_or_nan(var_empty_threshold), var_ema_decay)
+        if var_room_spans is not None and len(var_batch) > 3:
+            var_valid_spans = [var_room_spans[int(var_room_idx)] for var_room_idx in var_batch[3]]
+        elif var_span is not None:
+            var_valid_spans = var_span
+        else:
+            var_valid_spans = WIMANS_EXTENT_M
         var_metrics = coord_metrics(var_xy.cpu().numpy(), var_obj.cpu().numpy(),
                                     var_batch[1].numpy(), var_batch[2].numpy(),
-                                    var_ema_threshold, var_ema_empty_threshold)
+                                    var_ema_threshold, var_ema_empty_threshold,
+                                    var_span=var_valid_spans)
         var_ema_bal = _ema_update(var_ema_bal, var_metrics["balanced_accuracy"], var_ema_decay)
         var_ema_mae = _ema_update(var_ema_mae, var_metrics["mae"], var_ema_decay)
         var_ema_ospa = _ema_update(var_ema_ospa, var_metrics.get("position_ospa_m", float("nan")),

@@ -175,8 +175,8 @@ def _resolve_spans(var_rooms, var_spans):
     """
     if var_spans is not None:
         return var_spans
-    from src.data.hwild import room_span
-    return {var_room: room_span(var_room) for var_room in var_rooms}
+    from src.data.localization_frame import room_span_for
+    return {var_room: room_span_for(var_room) for var_room in var_rooms}
 
 
 def _resolve_bounds(var_rooms, var_bounds):
@@ -418,7 +418,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
           f"{len(data_valid_set)} valid) | Test rooms: {list(test_sets_by_room)}")
     print(f"Constant-position baseline (mean training position repeated "
           f"{var_const_model.count}x): {var_const_model.constant_np().round(3)}")
-    #
+    
     # --------------------------------------- train & evaluate ---------------------------------------
     var_env_rep_metrics, var_env_last_sets = {}, {}
     for var_r in range(var_repeat):
@@ -475,7 +475,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
                         "grid_size": var_grid, "sigma": var_sigma, "train_rooms": var_train_rooms},
                        os.path.join(save_path, "model.pth"))
     wandb.finish()
-    #
+    
     # ---------------------------------------- aggregate ---------------------------------------------
     var_metric_names = ("mean_error_m", "ospa_m", "mde_matched_m", "count_mae", "exact_count_acc",
                         "detection_precision", "detection_recall", "detection_f1", "const_count")

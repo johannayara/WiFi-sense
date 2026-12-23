@@ -29,7 +29,7 @@ from torch import nn
 
 import wandb
 from src.data.activity_transfer import split_target_pool
-from src.data.localization_frame import WIMANS_EXTENT_M
+from src.data.localization_frame import WIMANS_EXTENT_M, room_span_for
 from src.models.checkpoints import save_dummy_checkpoint
 from src.utils import *
 from src.utils_density import ospa_position_metrics, position_error_metrics
@@ -228,11 +228,12 @@ def _room_position_sets(sets_by_env, var_location_positions):
     return var_sets, var_counts
 
 
-def _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets):
+def _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets, var_span=None):
     """
     [description]
     : score the set-valued constant on a test room's position sets. Returns None when there is no
-      test position at all, so a count-only run keeps its old shape.
+      test position at all, so a count-only run keeps its old shape. var_span is the test room's
+      per-room OSPA span; defaults to the WiMANS frame for compatibility.
     """
     if not var_test_sets:
         return None
@@ -240,8 +241,9 @@ def _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets):
     var_pred = var_const(len(var_test_sets)).cpu().numpy()
     var_pred_sets = [var_pred[var_i] for var_i in range(len(var_test_sets))]
     var_metrics = position_error_metrics(var_pred_sets, var_test_sets)
-    var_metrics.update(ospa_position_metrics(var_pred_sets, var_test_sets,
-                                             var_span=WIMANS_EXTENT_M))
+    var_metrics.update(ospa_position_metrics(
+        var_pred_sets, var_test_sets,
+        var_span=WIMANS_EXTENT_M if var_span is None else var_span))
     return var_const, var_metrics
 
 
@@ -326,7 +328,8 @@ def run_DUMMY(data_train_x,
     if var_task == "localization" and var_positions:
         var_train_sets, var_train_counts = _label_position_sets(data_train_y, var_positions)
         var_test_sets, _ = _label_position_sets(data_test_y, var_positions)
-        var_position = _position_constant_metrics(var_train_sets, var_train_counts, var_test_sets)
+        var_position = _position_constant_metrics(
+            var_train_sets, var_train_counts, var_test_sets, var_span=room_span_for(var_env))
         if var_position is not None:
             var_const_set, var_position_metrics = var_position
             var_result.update({
@@ -412,7 +415,8 @@ def run_dummy_cross_domain(train_sets_by_env,
             var_room_positions = var_location_positions[var_env_name]
             var_test_position_sets, _ = _label_position_sets(var_y_env, var_room_positions)
             var_position = _position_constant_metrics(
-                var_train_position_sets, var_train_position_counts, var_test_position_sets)
+                var_train_position_sets, var_train_position_counts, var_test_position_sets,
+                var_span=room_span_for(var_env_name))
             var_const_position = (var_position[0].constant_np()
                                   if var_position is not None
                                   else location_mean_position(var_train_constant, var_room_positions))
@@ -454,10 +458,9 @@ def run_dummy_cross_domain(train_sets_by_env,
                    for var_env, var_res in results.items()
                    for var_key, var_value in var_res.items() if isinstance(var_value, float)})
     return results
-#
-# ---------------------------------------------------------------------------------------------- #
+
 # ---------------------------------------- few-shot runner ------------------------------------- #
-#
+
 def run_dummy_few_shot(train_sets_by_env,
                        pool_sets_by_env,
                        var_few_shot_ratio=0.05,
@@ -567,9 +570,11 @@ def run_dummy_few_shot(train_sets_by_env,
         if var_use_positions and var_room_positions:
             var_query_position_sets, _ = _label_position_sets(var_y_env, var_room_positions)
             var_support_position = _position_constant_metrics(
-                var_support_position_sets, var_support_position_counts, var_query_position_sets)
+                var_support_position_sets, var_support_position_counts, var_query_position_sets,
+                var_span=room_span_for(var_env_name))
             var_train_position = _position_constant_metrics(
-                var_train_position_sets, var_train_position_counts, var_query_position_sets)
+                var_train_position_sets, var_train_position_counts, var_query_position_sets,
+                var_span=room_span_for(var_env_name))
             if var_support_position is not None:
                 var_support_set, var_support_pos_metrics = var_support_position
                 var_env_result.update({

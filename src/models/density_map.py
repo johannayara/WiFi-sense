@@ -33,6 +33,7 @@ from torch.utils.data import TensorDataset
 
 import wandb
 from configs.preset import preset
+from src.data.localization_frame import room_span_for
 from src.models.bce_that import THAT
 from src.models.checkpoints import save_coord_checkpoint
 from src.models.losses.supervised_loss import OccupancyDistillationLoss
@@ -52,6 +53,7 @@ from src.utils_density import (
     normalized_to_meters,
     occupancy_to_position_batch,
     occupancy_to_positions,
+    ospa_position_metrics,
     peak_normalized_kernels,
     position_error_metrics,
     resolve_coord_count_decision,
@@ -63,6 +65,19 @@ from src.utils_density import (
 )
 
 torch.set_float32_matmul_precision("high")
+
+
+def _constant_position_metrics(var_const_pred, var_true_positions, var_span):
+    """
+    [description]
+    : score the constant-position baseline with both the legacy Hungarian metric and OSPA, so the
+      constant has the same primary position metric as the model it is compared against.
+    """
+    var_pred_sets = [var_const_pred[var_i] for var_i in range(len(var_true_positions))]
+    var_metrics = position_error_metrics(var_pred_sets, var_true_positions)
+    var_metrics.update(ospa_position_metrics(var_pred_sets, var_true_positions, var_span=var_span))
+    return var_metrics
+
 
 class DensityMapNet(torch.nn.Module):
     """
@@ -244,10 +259,9 @@ def run_density_map(data_train_x,
     data_valid_set = TensorDataset(torch.from_numpy(data_valid_x), torch.from_numpy(data_valid_y))
     data_test_set = TensorDataset(torch.from_numpy(data_test_x), torch.from_numpy(data_test_y))
 
-    #
-    #
+
     # ========================================= Train & Evaluate =========================================
-    #
+
     result_per_class = []
     var_rep_metrics = []
     var_valid_rep_metrics = []
@@ -278,12 +292,13 @@ def run_density_map(data_train_x,
                                         device=device,
                                         var_save_dir=save_path, var_tag=f"train_r{var_r}",
                                         var_loss_mode=var_loss_mode,
-                                        var_task=var_task, var_layout=var_layout)
+                                        var_task=var_task, var_layout=var_layout,
+                                        var_span=room_span_for(var_env))
         var_time_1 = time.time()
 
-        #
+
         # ---------------------------------------- Test ------------------------------------------
-        #
+        
         model_density.load_state_dict(var_best_weight)
         model_density.eval()
         test_loader = torch.utils.data.DataLoader(data_test_set,
@@ -324,20 +339,20 @@ def run_density_map(data_train_x,
         #
         var_count_metrics, var_extra = evaluate_count_rule(
             var_count_rule, pred_density, data_test_y, var_layout, model_density.kernels.cpu(),
-            var_threshold, var_empty_threshold, var_peak_threshold, var_mass)
+            var_threshold, var_empty_threshold, var_peak_threshold, var_mass,
+            var_span=room_span_for(var_env))
         var_occupancy = var_extra["occupancy"]
         var_const_pred = var_const_model(len(data_test_y)).cpu().numpy()
-        var_const_position_error = position_error_metrics(
-            [var_const_pred[var_i] for var_i in range(len(data_test_y))],
-            occupancy_to_positions(data_test_y, var_layout))["position_error_m"]
-        #
+        var_const_metrics = _constant_position_metrics(
+            var_const_pred, occupancy_to_positions(data_test_y, var_layout), room_span_for(var_env))
+        
         # the identical decision scored on the validation split, so a pinned threshold can be chosen
         # on held-out data instead of on the split it is then reported on (scripts/sweep_density.sh).
         # Reported as valid_avg_* / se_valid_* alongside the test metrics.
         var_valid_metrics, _ = evaluate_count_rule(
             var_count_rule, var_valid_density.cpu().numpy(), data_valid_y, var_layout,
             model_density.kernels.cpu(), var_threshold, var_empty_threshold,
-            var_peak_threshold, var_mass)
+            var_peak_threshold, var_mass, var_span=room_span_for(var_env))
         
         var_empty_threshold_log = _finite_or_nan(var_empty_threshold)
         var_metric_logs = {}
@@ -402,7 +417,10 @@ def run_density_map(data_train_x,
                                 "peak_threshold": _finite_or_nan(var_peak_threshold),
                                 "per_person_mass": _finite_or_nan(var_mass),
                                 "const_count": float(var_const_model.count),
-                                "const_position_error_m": var_const_position_error})
+                                "const_position_error_m": var_const_metrics["position_error_m"],
+                                "const_position_ospa_m": var_const_metrics["position_ospa_m"],
+                                "const_position_ospa_cutoff_m":
+                                    var_const_metrics["position_ospa_cutoff_m"]})
         var_valid_rep_metrics.append(var_valid_metrics)
         result_per_class.append(var_count_metrics["per_class_accuracy"])
         
@@ -411,9 +429,9 @@ def run_density_map(data_train_x,
             torch.cuda.empty_cache()
             gc.collect()
 
-    #
+    
     # -------------------------------------- Aggregate ----------------------------------------
-    #
+    
     var_num_classes = preset["nn"]["num_count_classes"]
 
     def mean_se(var_values):
@@ -426,7 +444,8 @@ def run_density_map(data_train_x,
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
                         "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
                         "position_miss_rate", "position_false_positive_rate",
-                        "const_count", "const_position_error_m",
+                        "const_count", "const_position_error_m", "const_position_ospa_m",
+                        "const_position_ospa_cutoff_m",
                         "occupancy_accuracy", "occupancy_f1"]
     results = {}
     for var_name in var_metric_names:
@@ -461,8 +480,7 @@ def run_density_map(data_train_x,
     
     return results
 
-#
-# ---------------------------------------------------------------------------------------------- #
+
 # ------------------------------------ cross-domain runner ------------------------------------- #
 
 def run_density_map_cross_domain(train_sets_by_env,
@@ -533,9 +551,7 @@ def run_density_map_cross_domain(train_sets_by_env,
         for var_env_name in var_train_envs]).to(device)
     var_room_index = {var_env_name: var_idx for var_idx, var_env_name in enumerate(var_train_envs)}
 
-    #
     # ============================================ Preprocess ============================================
-    #
     # Each training room keeps its CSI in place: torch.from_numpy shares the buffer and the 90/10
     # split is a Subset over indices, so a multi-room run costs no extra CSI memory beyond the rooms
     # themselves (concatenating the arrays would copy several GB per room and OOM the node).
@@ -571,9 +587,7 @@ def run_density_map_cross_domain(train_sets_by_env,
                       var_output_mode=var_output_mode), var_x_shape, as_strings=False)
     print("Parameters:", var_params, "- FLOPs:", var_macs * 2)
 
-    #
     # ========================================= Train & Evaluate =========================================
-    #
     env_rep_metrics = {}
     env_last_density = {}
     env_last_occupancy = {}
@@ -598,10 +612,12 @@ def run_density_map_cross_domain(train_sets_by_env,
                                         var_loss_mode=var_loss_mode,
                                         var_task=var_task,
                                         var_room_layouts=[preset["layouts"][var_env_name]
-                                                          for var_env_name in var_train_envs])
+                                                          for var_env_name in var_train_envs],
+                                        var_room_spans=[room_span_for(var_env_name)
+                                                        for var_env_name in var_train_envs])
         model_density.load_state_dict(var_best_weight)
         model_density.eval()
-        #
+        
         # two-stage count decision from the training rooms' validation split
         with torch.no_grad():
             var_valid_density, _, _ = model_density(torch.from_numpy(var_valid_x).to(device))
@@ -618,9 +634,9 @@ def run_density_map_cross_domain(train_sets_by_env,
         else:
             var_peak_threshold, var_mass = None, None
         var_empty_threshold_log = _finite_or_nan(var_empty_threshold)
-        #
+        
         # -------------------------------------- Test per room ----------------------------------------
-        #
+        
         for var_env_name, (var_x_env, var_y_env) in test_sets_by_env.items():
             var_x_env = var_x_env.reshape(var_x_env.shape[0], var_x_env.shape[1], -1)
             # render the maps with the test room's own layout
@@ -642,18 +658,22 @@ def run_density_map_cross_domain(train_sets_by_env,
             var_count_metrics, var_extra = evaluate_count_rule(
                 var_count_rule, pred_density, var_y_env, preset["layouts"][var_env_name],
                 var_test_kernels, var_threshold, var_empty_threshold,
-                var_peak_threshold, var_mass)
+                var_peak_threshold, var_mass, var_span=room_span_for(var_env_name))
             var_occupancy = var_extra["occupancy"]
             var_const_pred = var_const_model(len(var_y_env)).cpu().numpy()
+            var_const_metrics = _constant_position_metrics(
+                var_const_pred,
+                occupancy_to_positions(var_y_env, preset["layouts"][var_env_name]),
+                room_span_for(var_env_name))
             var_rep = {**var_count_metrics, "threshold": var_threshold,
                        "empty_threshold": var_empty_threshold_log,
                        "peak_threshold": _finite_or_nan(var_peak_threshold),
                        "per_person_mass": _finite_or_nan(var_mass),
                        "const_count": float(var_const_model.count),
-                       "const_position_error_m": position_error_metrics(
-                           [var_const_pred[var_i] for var_i in range(len(var_y_env))],
-                           occupancy_to_positions(var_y_env,
-                                                  preset["layouts"][var_env_name]))["position_error_m"]}
+                       "const_position_error_m": var_const_metrics["position_error_m"],
+                       "const_position_ospa_m": var_const_metrics["position_ospa_m"],
+                       "const_position_ospa_cutoff_m":
+                           var_const_metrics["position_ospa_cutoff_m"]}
             env_rep_metrics.setdefault(var_env_name, []).append(var_rep)
             env_last_density[var_env_name] = (true_density, pred_density)
             env_last_occupancy[var_env_name] = (var_occupancy, var_threshold, var_y_env, var_extra)
@@ -693,15 +713,16 @@ def run_density_map_cross_domain(train_sets_by_env,
             # keep the last repeat's weights so a live capture can be run through the model
             save_density_checkpoint(model_density, var_x_shape, var_train_envs[0], save_path)
 
-    #
+    
     # -------------------------------------- Aggregate per room ----------------------------------------
-    #
+    
     var_num_classes = preset["nn"]["num_count_classes"]
     var_metric_names = ("accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
                         "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
                         "position_miss_rate", "position_false_positive_rate",
-                        "const_position_error_m", "const_count",
+                        "const_position_error_m", "const_position_ospa_m",
+                        "const_position_ospa_cutoff_m", "const_count",
                         "occupancy_accuracy", "occupancy_f1")
     results = {}
     for var_env_name, var_rep_list in env_rep_metrics.items():
@@ -760,11 +781,9 @@ def run_density_map_cross_domain(train_sets_by_env,
     return results
 
 
-#
 # ---------------------------------------------------------------------------------------------- #
 # ------------------------------------- few-shot runner --------------------------------------- #
-#
-#
+
 def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                              var_few_shot_ratio=0.05,
                              var_kd_weight=1.0,
@@ -954,9 +973,9 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                       var_output_mode=var_output_mode), var_x_shape, as_strings=False)
     print("Parameters:", var_params, "- FLOPs:", var_macs * 2)
 
-    #
+    
     # ========================================= Train & Evaluate =========================================
-    #
+    
     env_rep_metrics = {}
     env_last_density = {}
     env_last_occupancy = {}
@@ -966,9 +985,9 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
         name_run = f"{var_run_prefix}{var_r}_k{var_few_shot_ratio}"
         wandb.init(project="density_map_few_shot", name=name_run, config=preset, reinit=True)
         torch.random.manual_seed(var_r + 39)
-        #
+        
         # ---------------------------------------- Teacher ----------------------------------------
-        #
+        
         teacher = DensityMapNet(var_x_shape, var_layout,
                                 embedding_dim=100, grid_size=var_grid_size,
                                 var_output_mode=var_output_mode).to(device)
@@ -988,16 +1007,18 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                                             var_loss_mode=var_loss_mode,
                                             var_task=var_task,
                                             var_room_layouts=[var_layouts[var_env_name]
-                                                              for var_env_name in var_train_envs])
+                                                              for var_env_name in var_train_envs],
+                                            var_room_spans=[room_span_for(var_env_name)
+                                                            for var_env_name in var_train_envs])
         teacher_time_1 = time.time()
         teacher.load_state_dict(teacher_best_weight)
         teacher.eval()
         for param in teacher.parameters():
             param.requires_grad = False
 
-        #
+        
         # ---------------------------------------- Student ----------------------------------------
-        #
+        
         student = DensityMapNet(var_x_shape, var_layout,
                                 embedding_dim=100, grid_size=var_grid_size,
                                 var_output_mode=var_output_mode).to(device)
@@ -1021,14 +1042,16 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
                                             var_loss_mode=var_loss_mode,
                                             var_task=var_task,
                                             var_room_layouts=[var_layouts[var_env_name]
-                                                              for var_env_name in var_pool_envs])
+                                                              for var_env_name in var_pool_envs],
+                                            var_room_spans=[room_span_for(var_env_name)
+                                                            for var_env_name in var_pool_envs])
         student_time_1 = time.time()
         student.load_state_dict(student_best_weight)
         student.eval()
 
-        #
+        
         # two-stage count decision from the target validation split, reused for every test room
-        #
+        
         with torch.no_grad():
             var_valid_density, _, _ = student(torch.from_numpy(var_valid_x).to(device))
             var_valid_kernels = var_pool_kernel_bank[
@@ -1047,9 +1070,9 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
             var_peak_threshold, var_mass = None, None
         var_empty_threshold_log = _finite_or_nan(var_empty_threshold)
 
-        #
+        
         # ---------------------------- Test on the query rooms -----------------------------------
-        #
+        
         for var_env_name in var_query_rooms:
             var_pool_idx = var_pool_envs.index(var_env_name)
             var_start = var_pool_starts[var_pool_idx]
@@ -1080,7 +1103,7 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
             var_count_metrics, var_extra = evaluate_count_rule(
                 var_count_rule, pred_density, var_y_env, var_layouts[var_env_name],
                 var_test_kernels, var_threshold, var_empty_threshold,
-                var_peak_threshold, var_mass)
+                var_peak_threshold, var_mass, var_span=room_span_for(var_env_name))
             var_occupancy = var_extra["occupancy"]
             var_rep = {**var_count_metrics, "threshold": var_threshold,
                        "empty_threshold": var_empty_threshold_log,
@@ -1131,9 +1154,9 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
         torch.cuda.empty_cache()
         gc.collect()
 
-    #
+    
     # -------------------------------------- Aggregate per room ----------------------------------------
-    #
+    
     var_num_classes = preset["nn"]["num_count_classes"]
     var_metric_names = ("accuracy", "balanced_accuracy", "mae",
                         "mass_accuracy", "mass_balanced_accuracy", "mass_mae",
@@ -1200,11 +1223,9 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
     return results
 
 
-#
-# ---------------------------------------------------------------------------------------------- #
+
 # --------------------------- coordinate-regression head runner ------------------------------- #
-#
-#
+
 def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
                            save_path="./visualizations/coords", var_env=None,
                            var_task="localization"):
@@ -1244,7 +1265,9 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
         var_x, var_y = train_sets_by_env[var_name]
         var_x = np.asarray(var_x, dtype=np.float32).reshape(len(var_x), var_x.shape[1], -1)
         var_pos, var_mask = occupancy_to_position_batch(var_y, preset["layouts"][var_name])
-        var_ds = TensorDataset(torch.from_numpy(var_x), torch.from_numpy(var_pos), torch.from_numpy(var_mask))
+        var_room_idx = torch.full((len(var_x),), var_train_envs.index(var_name), dtype=torch.int64)
+        var_ds = TensorDataset(torch.from_numpy(var_x), torch.from_numpy(var_pos),
+                               torch.from_numpy(var_mask), var_room_idx)
         var_perm = np.random.RandomState(39).permutation(len(var_ds))
         var_n_valid = max(1, round(0.1 * len(var_ds)))
         var_valid_sets.append(torch.utils.data.Subset(var_ds, var_perm[:var_n_valid].tolist()))
@@ -1272,7 +1295,9 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
                                       preset["nn"]["batch_size"], preset["nn"]["epoch"], device,
                                       patience=preset["density"].get("patience", 150),
                                       var_save_dir=save_path, var_tag=f"coord_r{var_r}",
-                                      var_task=var_task)
+                                      var_task=var_task,
+                                      var_room_spans=[room_span_for(var_name)
+                                                      for var_name in var_train_envs])
         model.load_state_dict(var_best_weight)
         model.eval()
       
@@ -1288,15 +1313,20 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
                 var_xy, var_obj = model(var_x.to(device))
             var_metrics = coord_metrics(var_xy.cpu().numpy(), var_obj.cpu().numpy(),
                                         var_pos.numpy(), var_mask.numpy(), var_threshold,
-                                        var_empty_threshold)
+                                        var_empty_threshold, var_span=room_span_for(var_name))
             var_metrics["threshold"] = var_threshold
             var_metrics["empty_threshold"] = _finite_or_nan(var_empty_threshold)
             var_const_pred = var_const_model(len(var_pos)).cpu().numpy()
             var_metrics["const_count"] = float(var_const_model.count)
-            var_metrics["const_position_error_m"] = position_error_metrics(
-                [var_const_pred[var_i] for var_i in range(len(var_pos))],
+            var_const_metrics = _constant_position_metrics(
+                var_const_pred,
                 [normalized_to_meters(var_pos[var_i][var_mask[var_i] > 0.5].numpy())
-                 for var_i in range(len(var_pos))])["position_error_m"]
+                 for var_i in range(len(var_pos))],
+                room_span_for(var_name))
+            var_metrics["const_position_error_m"] = var_const_metrics["position_error_m"]
+            var_metrics["const_position_ospa_m"] = var_const_metrics["position_ospa_m"]
+            var_metrics["const_position_ospa_cutoff_m"] = var_const_metrics[
+                "position_ospa_cutoff_m"]
             var_env_metrics.setdefault(var_name, []).append(var_metrics)
             wandb.log({f"test_results_per_env/{var_name}/accuracy": var_metrics["accuracy"],
                        f"test_results_per_env/{var_name}/balanced_accuracy": var_metrics["balanced_accuracy"],
@@ -1340,7 +1370,8 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
     var_metric_names = ("accuracy", "balanced_accuracy", "mae", "occupancy_accuracy", "occupancy_f1",
                         "position_error_m", "position_ospa_m", "position_ospa_cutoff_m",
                         "position_miss_rate", "position_false_positive_rate",
-                        "const_position_error_m", "const_count")
+                        "const_position_error_m", "const_position_ospa_m",
+                        "const_position_ospa_cutoff_m", "const_count")
     results = {}
     for var_name, var_rep_list in var_env_metrics.items():
         var_env_result = {}

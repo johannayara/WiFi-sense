@@ -154,8 +154,8 @@ def _resolve_spans(var_rooms, var_spans):
     """
     if var_spans is not None:
         return var_spans
-    from src.data.hwild import room_span
-    return {var_room: room_span(var_room) for var_room in var_rooms}
+    from src.data.localization_frame import room_span_for
+    return {var_room: room_span_for(var_room) for var_room in var_rooms}
 
 
 def _resolve_bounds(var_rooms, var_bounds):
@@ -733,7 +733,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
     var_span = (var_bounds[1] - var_bounds[0], var_bounds[3] - var_bounds[2])
     var_span_bank = torch.tensor([var_span], dtype=torch.float32)
     var_wimans_rooms = list(wimans_sets_by_room)
-    #
+    
     # ------------------------------------ teacher data (H-WILD) ------------------------------------
     var_teacher_x = np.concatenate([np.asarray(hwild_sets_by_room[var_room][0], dtype=np.float32)
                                     for var_room in hwild_sets_by_room])
@@ -752,7 +752,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
     var_teacher_valid_set = TensorDataset(torch.from_numpy(var_teacher_x[var_t_valid]),
                                           torch.from_numpy(var_teacher_y[var_t_valid]),
                                           torch.from_numpy(var_t_idx[var_t_valid]))
-    #
+    
     # ------------------------- WiMANS pool: support / validation / query ---------------------------
     var_w_x = np.concatenate([np.asarray(wimans_sets_by_room[var_room][0], dtype=np.float32)
                               for var_room in var_wimans_rooms])
@@ -810,7 +810,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
           f"({var_few_shot_ratio:.2%}) from {var_support_label} | student validation "
           f"{var_num_valid} | query {len(var_query_idx)}")
     print(f"kd_weight {var_kd_weight} | init_from_teacher {var_init_from_teacher}")
-    #
+    
     # ------------------------------------------ teacher --------------------------------------------
     print(f"\n--- teacher ({join_envs(var_teacher_rooms)}) ---")
     wandb.init(project="few_shot_localization", name=f"teacher_kd{var_kd_weight}", config=preset,
@@ -830,7 +830,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
     for var_param in var_teacher.parameters():
         var_param.requires_grad_(False)
     wandb.finish()
-    #
+    
     # --------------------------------------- student & test ----------------------------------------
     var_student_query_metrics, var_teacher_query_metrics = {}, {}
     # last repeat's query predictions per room, kept for the prediction figures, as in
@@ -906,7 +906,7 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
             gc.collect()
-    #
+    
     # ----------------------------------------- aggregate -------------------------------------------
     results = {}
     var_sample_panels = []
@@ -956,7 +956,6 @@ def run_few_shot_localization(hwild_sets_by_room, wimans_sets_by_room, var_few_s
               f"{var_env_result['avg_student_occupancy_accuracy']:.4f} ± "
               f"{var_env_result['se_student_occupancy_accuracy']:.4f} | constant baseline "
               f"{var_env_result['avg_const_mean_error_m']:.4f} m")
-    #
     # one figure with every query room: rows are sampled query frames, columns are (room, gt|pred)
     visualize_sample_predictions(var_sample_panels, save_path, var_bounds)
     return results

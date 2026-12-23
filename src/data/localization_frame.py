@@ -8,6 +8,16 @@ WIMANS_EXTENT_M = (5.10, 10.30)
 WIMANS_BOUNDS = (0.0, WIMANS_EXTENT_M[0], 0.0, WIMANS_EXTENT_M[1])
 
 
+def room_span_for(var_room):
+    """Per-room (x_span, y_span) in meters. WiMANS rooms use the fixed WIMANS_EXTENT_M frame;
+    H-WILD rooms use their own capture geometry."""
+    if var_room in HWILD_ROOMS:
+        var_meta = HWILD_ROOMS[var_room]
+        return (var_meta["x_range"][1] - var_meta["x_range"][0],
+                var_meta["y_range"][1] - var_meta["y_range"][0])
+    return WIMANS_EXTENT_M
+
+
 def shared_tx_frame_bounds_m():
     """Return a dataset-metadata-derived frame, independent of held-out position labels."""
     var_x0, var_x1, var_y0, var_y1 = WIMANS_BOUNDS

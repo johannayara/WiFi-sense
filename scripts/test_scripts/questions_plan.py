@@ -56,8 +56,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 # the artifact readers are the repo's own, so the collector cannot drift from the report parser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from configs.preset import preset
 from localization_matrix_utils import TRANSFER_PAIRS, localization_folds
+
+from configs.preset import preset
 from src.utils import viz_path_for_output
 
 #
@@ -836,6 +837,20 @@ def _metric(var_metrics, var_key):
     return var_value
 
 
+def _position_metric(var_metrics, var_constant=False):
+    """
+    [description]
+    : the primary OSPA position metric, falling back to the legacy Hungarian key only for old
+      artifacts that predate the OSPA migration.
+    """
+    var_key = "const_position_ospa_m" if var_constant else "position_ospa_m"
+    var_fallback = "const_position_error_m" if var_constant else "position_error_m"
+    var_value = _metric(var_metrics, var_key)
+    if var_value is None or _num(var_value) != _num(var_value):
+        var_value = _metric(var_metrics, var_fallback)
+    return var_value
+
+
 def _model_of(var_data):
     """
     [description]
@@ -987,7 +1002,7 @@ def collect_gate(var_out):
                                f"{_num(var_row.get('accuracy')):7.4f} "
                                f"{_num(var_row.get('balanced_accuracy')):9.4f} "
                                f"{_num(var_row.get('mae')):7.4f} "
-                               f"{_num(var_row.get('position_error_m')):7.3f}")
+                               f"{_num(_position_metric(var_row)):7.3f}")
             var_out.append("")
     if not var_found:
         var_out.append("  (no gate sweep yet: run the q1_gate cells)")
@@ -1018,10 +1033,9 @@ def collect_matrix(var_out):
         var_out.append("  (no matrix artifacts yet: run the q3 cells)")
         var_out.append("")
         return
-    var_metrics = ("position_error_m", "const_position_error_m", "accuracy", "balanced_accuracy",
-                   "mae", "occupancy_f1")
-    var_out.append(f"{'model':19s} {'backbone':15s} {'folds':>5s} {'posErr':>8s} {'const':>8s} "
-                   f"{'exact':>7s} {'balanced':>9s} {'MAE':>7s} {'occF1':>7s}  per-fold posErr")
+    var_metrics = ("accuracy", "balanced_accuracy", "mae", "occupancy_f1")
+    var_out.append(f"{'model':19s} {'backbone':15s} {'folds':>5s} {'posOSPA':>8s} {'const':>8s} "
+                   f"{'exact':>7s} {'balanced':>9s} {'MAE':>7s} {'occF1':>7s}  per-fold posOSPA")
     var_out.append("-" * 116)
     for (var_model, var_backbone), var_by_room in sorted(var_rows.items()):
         var_mean = {}
@@ -1030,15 +1044,25 @@ def collect_matrix(var_out):
                           for var_room in var_by_room]
             var_values = [var_value for var_value in var_values if var_value == var_value]
             var_mean[var_key] = sum(var_values) / len(var_values) if var_values else float("nan")
+        var_pos_values = [_num(_position_metric(var_by_room[var_room]))
+                          for var_room in var_by_room]
+        var_pos_values = [var_value for var_value in var_pos_values if var_value == var_value]
+        var_mean['position_ospa_m'] = (sum(var_pos_values) / len(var_pos_values)
+                                       if var_pos_values else float("nan"))
+        var_const_values = [_num(_position_metric(var_by_room[var_room], var_constant=True))
+                            for var_room in var_by_room]
+        var_const_values = [var_value for var_value in var_const_values if var_value == var_value]
+        var_mean['const_position_ospa_m'] = (sum(var_const_values) / len(var_const_values)
+                                             if var_const_values else float("nan"))
         var_folds = " ".join(
-            f"{var_room[:5]}:{_num(_metric(var_by_room[var_room], 'position_error_m')):.2f}"
+            f"{var_room[:5]}:{_num(_position_metric(var_by_room[var_room])):.2f}"
             for var_room in ROOMS if var_room in var_by_room)
         var_out.append(f"{var_model:19s} {var_backbone:15s} {len(var_by_room):5d} "
-                       f"{var_mean['position_error_m']:8.3f} {var_mean['const_position_error_m']:8.3f} "
+                       f"{var_mean['position_ospa_m']:8.3f} {var_mean['const_position_ospa_m']:8.3f} "
                        f"{var_mean['accuracy']:7.4f} {var_mean['balanced_accuracy']:9.4f} "
                        f"{var_mean['mae']:7.4f} {var_mean['occupancy_f1']:7.4f}  {var_folds}")
     var_out.append("")
-    var_out.append("  posErr vs const: a family/backbone that does not beat the constant baseline has")
+    var_out.append("  posOSPA vs const: a family/backbone that does not beat the constant baseline has")
     var_out.append("  not learned a transferable mapping, whatever its count metric says. The coords")
     var_out.append("  head reports no per-location readout, so its exact/balanced/MAE come from its")
     var_out.append("  query objectness and its occF1 is nan by construction. DEM differs from")
@@ -1221,8 +1245,8 @@ def collect_localization(var_out):
     for var_key in sorted(var_density_rows):
         var_metrics = var_density_rows[var_key]
         var_out.append(f"  {var_key[0]:19s} {var_key[1]:14s} {var_key[2]:13s} "
-                       f"posErr {_num(_metric(var_metrics, 'position_error_m')):7.3f} m "
-                       f"const {_num(_metric(var_metrics, 'const_position_error_m')):7.3f} m "
+                       f"ospa {_num(_position_metric(var_metrics)):7.3f} m "
+                       f"const {_num(_position_metric(var_metrics, var_constant=True)):7.3f} m "
                        f"count exact {_num(_metric(var_metrics, 'accuracy')):6.3f} "
                        f"MAE {_num(_metric(var_metrics, 'mae')):6.3f}")
     var_out.append("  H-WILD/anywhere are localizer-only: the density families need a room occupancy")
@@ -1330,8 +1354,7 @@ def collect(var_args):
 # -------------------------------------------------------------------------------------------- #
 # ------------------------------------------- listing -------------------------------------- #
 # -------------------------------------------------------------------------------------------- #
-#
-#
+
 def list_cells(var_cells):
     """
     [description]
