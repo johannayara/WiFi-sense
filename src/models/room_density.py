@@ -4,7 +4,7 @@
 
                 Each sample's label is a SET of positions (WiMANS: one per occupied user, H-WILD:
                 the single person's UWB position). The density head predicts an occupancy map over
-                the room's shared [0, 1]^2 frame; the training target is the sum of peak-normalized
+                the centered shared TX [0, 1]^2 frame; the training target is the sum of peak-normalized
                 Gaussians at the label positions, clamped to [0, 1], so several users render as
                 several peaks. At evaluation the predicted map's peaks are matched to the ground-truth
                 set with a Hungarian assignment, which keeps the multi-user structure intact: the
@@ -34,6 +34,12 @@ from torch.utils.data import DataLoader, TensorDataset
 
 import wandb
 from configs.preset import preset
+from src.data.localization_frame import (
+    TX_FRAME_BOUNDS_M,
+    TX_FRAME_SPAN_M,
+    density_sigma_m_to_normalized,
+    tx_frame_metadata,
+)
 from src.models.density_map import DensityMapNet
 from src.train import augment_csi, get_cosine_schedule_with_warmup
 from src.utils import (
@@ -49,10 +55,12 @@ def render_multi_targets(var_pos, var_mask, var_grid, var_sigma):
     [description]
     : render a batch of multi-user density targets: the sum of one peak-normalized Gaussian per valid
       label position, clamped to [0, 1] so it is a valid Bernoulli target.
-    : var_pos: tensor (batch, max_users, 2) normalized positions
+    :     var_pos: tensor (batch, max_users, 2) normalized positions
     : var_mask: tensor (batch, max_users) with 1.0 on valid positions
+    : var_sigma: Gaussian width in metres in the physical TX frame
     : return: tensor (batch, grid, grid)
     """
+    var_sigma = float(density_sigma_m_to_normalized(var_sigma).reshape(-1)[0])
     var_axis = (torch.arange(var_grid, dtype=torch.float32, device=var_pos.device) + 0.5) / var_grid
     var_yy, var_xx = torch.meshgrid(var_axis, var_axis, indexing="ij")
     var_cx = var_pos[..., 0].unsqueeze(-1).unsqueeze(-1)
@@ -171,25 +179,23 @@ def set_localization_metrics(var_pred_sets, var_true_sets, var_span, var_match_t
 def _resolve_spans(var_rooms, var_spans):
     """
     [description]
-    : per-room (x_span, y_span) in meters. Defaults to the H-WILD geometry when not given.
+    : frame (x_span, y_span) in meters used to decode centered [0,1]^2 positions. Defaults to the
+      shared centered TX frame span.
     """
     if var_spans is not None:
         return var_spans
-    from src.data.localization_frame import room_span_for
-    return {var_room: room_span_for(var_room) for var_room in var_rooms}
+    return {var_room: TX_FRAME_SPAN_M for var_room in var_rooms}
 
 
 def _resolve_bounds(var_rooms, var_bounds):
     """
     [description]
-    : per-room (x_min, x_max, y_min, y_max) in meters. Defaults to the H-WILD geometry when not given.
+    : (x_min, x_max, y_min, y_max) in meters used to decode centered [0,1]^2 positions. Defaults to
+      the shared centered TX frame bounds.
     """
     if var_bounds is not None:
         return var_bounds
-    from src.data.hwild import HWILD_ROOMS
-    return {var_room: (HWILD_ROOMS[var_room]["x_range"][0], HWILD_ROOMS[var_room]["x_range"][1],
-                       HWILD_ROOMS[var_room]["y_range"][0], HWILD_ROOMS[var_room]["y_range"][1])
-            for var_room in var_rooms}
+    return {var_room: TX_FRAME_BOUNDS_M for var_room in var_rooms}
 
 
 def _true_sets(var_pos, var_mask):
@@ -202,7 +208,7 @@ def _true_sets(var_pos, var_mask):
     return [var_pos[var_idx][var_mask[var_idx] > 0.5] for var_idx in range(len(var_pos))]
 
 
-def _plot_curves(var_history, var_save_dir, var_tag="training"):
+def _plot_curves(var_history, var_save_dir, var_tag="training", var_loss_label="BCE loss"):
     """
     [description]
     : rewrite the training/validation loss and validation localization-error curves after an epoch.
@@ -214,7 +220,7 @@ def _plot_curves(var_history, var_save_dir, var_tag="training"):
     var_fig, var_axes = plt.subplots(1, 2, figsize=(11, 4))
     var_axes[0].plot(var_history["epoch"], var_history["train_loss"], label="train")
     var_axes[0].plot(var_history["epoch"], var_history["valid_loss"], label="valid")
-    var_axes[0].set_xlabel("epoch"); var_axes[0].set_ylabel("BCE loss"); var_axes[0].legend()
+    var_axes[0].set_xlabel("epoch"); var_axes[0].set_ylabel(var_loss_label); var_axes[0].legend()
     var_axes[1].plot(var_history["epoch"], var_history["valid_error_m"], label="valid set error (m)")
     var_axes[1].plot(var_history["epoch"], var_history["valid_error_m_smoothed"], label="smoothed")
     var_axes[1].set_xlabel("epoch"); var_axes[1].set_ylabel("error (m)"); var_axes[1].legend()
@@ -228,12 +234,13 @@ def _plot_curves(var_history, var_save_dir, var_tag="training"):
 
 def train_room_density(model, optimizer, data_train_set, data_valid_set, var_batch_size, var_epochs,
                        device, var_span_bank, var_grid, var_sigma, patience=60,
-                       var_save_dir=None, var_tag="training"):
+                       var_save_dir=None, var_tag="training", var_loss_mode="bce"):
     """
     [description]
     : train the density head as a multi-user localizer. The objective is the BCE between the predicted
-      map and the rendered multi-user target; model selection tracks the EMA-smoothed validation set
-      error in meters, so the checkpoint is the best localizer.
+      map and the rendered multi-user target (or smooth L1 directly against the raw map for DEM);
+      model selection tracks the EMA-smoothed validation set error in meters, so the checkpoint is
+      the best localizer.
     : data_train_set / data_valid_set: TensorDataset of (CSI window, positions, mask, room index)
     : var_span_bank: tensor (num_rooms, 2) of (x_span, y_span), one row per training room
     : return: (best state dict, history dict)
@@ -261,7 +268,10 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             var_x = augment_csi(var_x)
             _, _, var_logits = model(var_x)
             var_target = render_multi_targets(var_pos, var_mask, var_grid, var_sigma)
-            var_loss = F.binary_cross_entropy_with_logits(var_logits, var_target)
+            if var_loss_mode == "dem":
+                var_loss = F.smooth_l1_loss(var_logits, var_target)
+            else:
+                var_loss = F.binary_cross_entropy_with_logits(var_logits, var_target)
             # Skip a non-finite batch: one NaN step corrupts every weight and the run cannot recover.
             if torch.isfinite(var_loss):
                 optimizer.zero_grad()
@@ -285,8 +295,12 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
             var_valid_density, _, var_valid_logits = model(var_valid_x)
             var_valid_target = render_multi_targets(var_valid_pos.to(device), var_valid_mask.to(device),
                                                     var_grid, var_sigma)
-            var_valid_loss = float(F.binary_cross_entropy_with_logits(
-                var_valid_logits, var_valid_target).detach())
+            if var_loss_mode == "dem":
+                var_valid_loss = float(F.smooth_l1_loss(
+                    var_valid_logits, var_valid_target).detach())
+            else:
+                var_valid_loss = float(F.binary_cross_entropy_with_logits(
+                    var_valid_logits, var_valid_target).detach())
         var_span = var_span_bank[var_valid_batch[3]].numpy()
         var_metrics = set_localization_metrics(
             extract_peak_sets(var_valid_density, var_peak_threshold),
@@ -319,7 +333,8 @@ def train_room_density(model, optimizer, data_train_set, data_valid_set, var_bat
                                    ("learning_rate", optimizer.param_groups[0]["lr"])):
             var_history[var_key].append(var_value)
         if var_save_dir is not None:
-            _plot_curves(var_history, var_save_dir, var_tag)
+            _plot_curves(var_history, var_save_dir, var_tag,
+                         "DEM loss" if var_loss_mode == "dem" else "BCE loss")
         if var_ema_ospa < var_best_score:
             var_best_score, var_best_weight, var_epoch_saved, var_counter = \
                 var_ema_ospa, copy.deepcopy(model.state_dict()), var_epoch, 0
@@ -366,12 +381,14 @@ def visualize_room_density(var_true_sets, var_pred_sets, var_room, save_dir, var
 
 def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_repeat=3,
                                   save_path="./visualizations/room_density",
-                                  var_spans=None, var_bounds=None):
+                                  var_spans=None, var_bounds=None, var_loss_mode="bce"):
     """
     [description]
     : multi-user leave-one-room-out localization over an arbitrary room set (possibly mixing datasets).
       Trains on every room in train_sets_by_room and evaluates on every room in test_sets_by_room.
       Each training room keeps a 90/10 split for model selection; the test rooms contribute no labels.
+      var_loss_mode="dem" trains the raw density head with smooth-L1 instead of BCE, matching the
+      density_map_dem protocol.
     : train_sets_by_room / test_sets_by_room: dict room -> (X (N, window, 90), POS (N, K, 2) normalized,
       MASK (N, K))
     : return: dict, room name -> averaged multi-user localization metrics with SE
@@ -380,6 +397,7 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
     print(f"Using device: {device}")
     var_grid = preset["density"]["grid_size"]
     var_sigma = preset["density"]["sigma"]
+    var_output_mode = "raw" if var_loss_mode == "dem" else "probability"
     var_peak_threshold = preset["density"]["peak_threshold"]
     var_peak_floor = preset["density"]["peak_abs_floor"]
     var_all_rooms = list(train_sets_by_room) + list(test_sets_by_room)
@@ -427,14 +445,15 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
                    name=f"RoomDensity{var_r}_" + "_".join(var_train_rooms), config=preset, reinit=True)
         torch.random.manual_seed(var_r + 39)
         model = DensityMapNet(var_x_shape, var_layout=None, embedding_dim=100, grid_size=var_grid,
-                              sigma=var_sigma).to(device)
+                              sigma=var_sigma, var_output_mode=var_output_mode).to(device)
         optimizer = torch.optim.Adam(model.parameters(), lr=preset["nn"]["lr"],
                                      weight_decay=preset["nn"]["weight_decay"])
         var_best_weight, _ = train_room_density(
             model=model, optimizer=optimizer, data_train_set=data_train_set, data_valid_set=data_valid_set,
             var_batch_size=preset["nn"]["batch_size"], var_epochs=preset["nn"]["epoch"], device=device,
             var_span_bank=var_span_bank, var_grid=var_grid, var_sigma=var_sigma,
-            patience=preset["density"].get("patience", 60), var_save_dir=save_path, var_tag=f"train_r{var_r}")
+            patience=preset["density"].get("patience", 60), var_save_dir=save_path,
+            var_tag=f"train_r{var_r}", var_loss_mode=var_loss_mode)
         model.load_state_dict(var_best_weight)
         model.eval()
         for var_room, (var_x_room, var_pos_room, var_mask_room) in test_sets_by_room.items():
@@ -472,7 +491,9 @@ def run_room_density_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
             gc.collect()
         else:
             torch.save({"state_dict": model.state_dict(), "x_shape": var_x_shape,
-                        "grid_size": var_grid, "sigma": var_sigma, "train_rooms": var_train_rooms},
+                        "grid_size": var_grid, "sigma": var_sigma, "train_rooms": var_train_rooms,
+                        "coordinate_frame": tx_frame_metadata(),
+                        "loss_mode": var_loss_mode, "output_mode": var_output_mode},
                        os.path.join(save_path, "model.pth"))
     wandb.finish()
     

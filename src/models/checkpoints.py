@@ -29,15 +29,14 @@ import os
 import torch
 
 from configs.preset import preset
+from src.data.localization_frame import tx_frame_metadata
 from src.models.bce_that import resolve_encoder_norm
 
 CHECKPOINT_FORMAT = "amar.cross_domain.checkpoint"
 
 
-#
-# ---------------------------------------------------------------------------------------------- #
 # --------------------------------------- saving ----------------------------------------------- #
-#
+
 def _base(var_model_name, var_model, var_x_shape, var_train_envs, var_ctor):
     """
     [description]
@@ -52,6 +51,7 @@ def _base(var_model_name, var_model, var_x_shape, var_train_envs, var_ctor):
         "train_envs": list(var_train_envs),
         "backbone": preset["nn"].get("backbone", "default"),
         "encoder_norm": resolve_encoder_norm(),
+        "coordinate_frame": tx_frame_metadata(),
         "ctor": dict(var_ctor),
     }
 
@@ -139,11 +139,13 @@ def save_dummy_checkpoint(var_model, var_x_shape, var_y_shape, var_train_envs, v
                   var_save_path, var_tag)
 
 
-#
-# ---------------------------------------------------------------------------------------------- #
 # --------------------------------------- loading ---------------------------------------------- #
-#
+
 def _load_coord(var_checkpoint, var_device):
+    from src.data.localization_frame import tx_frame_metadata
+    if var_checkpoint.get("coordinate_frame") != tx_frame_metadata():
+        raise ValueError(
+            "coordinate-head checkpoint was trained under a different coordinate frame; retrain it")
     from src.models.set_localization import SetLocalizer
     var_model = SetLocalizer(tuple(var_checkpoint["x_shape"]), **var_checkpoint["ctor"]).to(var_device)
     var_model.load_state_dict(var_checkpoint["model_state_dict"])

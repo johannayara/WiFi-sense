@@ -3,8 +3,9 @@
 [description]   Group counting and localization from WiFi CSI via a continuous spatial density map.
 
                 The model predicts a full H x W occupancy probability map over the shared,
-                TX-anchored normalized frame (origin at the transmitter, x right, y away from the
-                transmitter; see preset["layouts"]).
+                centered TX frame ([-16, 16] m on both axes; see src/data/localization_frame.py).
+                Real WiMANS rooms render targets from their layout kernels; anywhere test rooms
+                rasterize their continuous multi-user position sets with layout-free evaluation.
 
                 The room's 5 WiMANS locations are still used, but only to render the Gaussian target
                 during training and to read the per-location occupancy back off the predicted map at
@@ -49,6 +50,7 @@ from src.utils_density import (
     coord_objectness_maxima,
     density_map_maxima,
     evaluate_count_rule,
+    is_position_target,
     layout_free_calibration,
     normalized_to_meters,
     occupancy_to_position_batch,
@@ -56,6 +58,7 @@ from src.utils_density import (
     ospa_position_metrics,
     peak_normalized_kernels,
     position_error_metrics,
+    render_position_targets,
     resolve_coord_count_decision,
     resolve_count_decision,
     sample_location_occupancy,
@@ -65,6 +68,18 @@ from src.utils_density import (
 )
 
 torch.set_float32_matmul_precision("high")
+
+
+def _continuous_true_positions_m(var_y):
+    """
+    [description]
+    : true positions in metres from a continuous (POS, MASK) label target, one (M, 2) array per
+      sample, matching occupancy_to_positions' output for layout targets.
+    """
+    var_pos_norm = np.asarray(var_y[0], dtype=np.float32)
+    var_mask = np.asarray(var_y[1], dtype=np.float32)
+    return [normalized_to_meters(var_pos_norm[var_idx][var_mask[var_idx] > 0.5])
+            for var_idx in range(len(var_pos_norm))]
 
 
 def _constant_position_metrics(var_const_pred, var_true_positions, var_span):
@@ -99,7 +114,7 @@ class DensityMapNet(torch.nn.Module):
                  embedding_dim=100,
                  grid_size=32,
                  hidden_dim=None,
-                 sigma=0.06,
+                 sigma=0.8,
                  dropout=None,
                  var_output_mode="probability"):
 
@@ -138,22 +153,30 @@ class DensityMapNet(torch.nn.Module):
             self.location_names = []
             self.register_buffer("kernels", None)
         #
-        # Seed the map at 4x4 and upsample by 2 three times to 32x32; interpolate if grid_size differs.
+        # Seed the map at 4x4 and upsample by 2 until the requested grid resolution: 32 keeps the
+        # original 4->8->16->32 decoder, while a larger search grid (64/128) adds real
+        # ConvTranspose stages instead of merely bilinearly stretching a 32x32 head.
         self.decoder_fc = torch.nn.Sequential(
             torch.nn.Linear(embedding_dim, hidden_dim * 4 * 4),
             torch.nn.LeakyReLU(),
             torch.nn.Dropout(dropout),
         )
-        self.decoder_conv = torch.nn.Sequential(
-            torch.nn.ConvTranspose2d(hidden_dim, 32, kernel_size=4, stride=2, padding=1),
-            torch.nn.LeakyReLU(),
-            torch.nn.Dropout2d(dropout),
-            torch.nn.ConvTranspose2d(32, 16, kernel_size=4, stride=2, padding=1),
-            torch.nn.LeakyReLU(),
-            torch.nn.ConvTranspose2d(16, 16, kernel_size=4, stride=2, padding=1),
-            torch.nn.LeakyReLU(),
-            torch.nn.Conv2d(16, 1, kernel_size=3, padding=1),
-        )
+        var_decoder_layers = []
+        var_current_size = 4
+        var_stage = 0
+        while var_current_size < max(int(grid_size), 32):
+            var_in_channels = hidden_dim if var_stage == 0 else (32 if var_stage == 1 else 16)
+            var_out_channels = 32 if var_stage == 0 else 16
+            var_decoder_layers.append(
+                torch.nn.ConvTranspose2d(var_in_channels, var_out_channels,
+                                         kernel_size=4, stride=2, padding=1))
+            var_decoder_layers.append(torch.nn.LeakyReLU())
+            if var_stage == 0:
+                var_decoder_layers.append(torch.nn.Dropout2d(dropout))
+            var_current_size *= 2
+            var_stage += 1
+        var_decoder_layers.append(torch.nn.Conv2d(16, 1, kernel_size=3, padding=1))
+        self.decoder_conv = torch.nn.Sequential(*var_decoder_layers)
        
 
     def forward(self, x):
@@ -499,7 +522,8 @@ def run_density_map_cross_domain(train_sets_by_env,
       contribute no labels at all.
     [parameter]
     : train_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets) of a training room
-    : test_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets) of a held-out room
+    : test_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets) of a held-out room,
+      or (CSI amplitude, (POS, MASK)) for a continuous-target anywhere test room
     : var_repeat: int, number of repeated experiments
     : var_task: str, task name kept for interface compatibility (the model is always counting)
     : save_path: str, directory for the per-room visualizations
@@ -521,7 +545,14 @@ def run_density_map_cross_domain(train_sets_by_env,
     print(f"Using device: {device}")
     for var_env_name in list(test_sets_by_env):
         var_x_env, var_y_env = test_sets_by_env[var_env_name]
-        test_sets_by_env[var_env_name] = (var_x_env, np.asarray(var_y_env, dtype=np.float32))
+        if not is_position_target(var_y_env):
+            test_sets_by_env[var_env_name] = (
+                var_x_env, np.asarray(var_y_env, dtype=np.float32))
+    for var_env_name, (_, var_y_train) in train_sets_by_env.items():
+        if is_position_target(var_y_train):
+            raise ValueError(
+                f"density heads support the anywhere position-set source only as a test room; "
+                f"training room {var_env_name!r} needs a real WiMANS layout")
     var_train_envs = list(train_sets_by_env)
     var_layout = preset["layouts"][var_train_envs[0]]
     var_count_rule = preset["density"].get("count_rule", "layout_free")
@@ -627,8 +658,11 @@ def run_density_map_cross_domain(train_sets_by_env,
         var_empty_threshold, var_threshold = resolve_count_decision(
             var_valid_occupancy, var_valid_y.sum(axis=1).round(), density_map_maxima(var_valid_density))
         # layout-free count rule: calibrate the peak threshold and the per-person mass on the training
-        # rooms' validation split, from the predicted maps alone
-        if var_count_rule == "layout_free":
+        # rooms' validation split, from the predicted maps alone. A continuous test target has no
+        # layout/template, so it always needs this calibration even when the preset requests template.
+        var_has_position_test = any(is_position_target(var_y_env)
+                                   for _, var_y_env in test_sets_by_env.values())
+        if var_count_rule == "layout_free" or var_has_position_test:
             var_peak_threshold, var_mass = layout_free_calibration(
                 var_valid_density.cpu().numpy(), var_valid_y.sum(axis=1).round())
         else:
@@ -638,10 +672,25 @@ def run_density_map_cross_domain(train_sets_by_env,
         # -------------------------------------- Test per room ----------------------------------------
         
         for var_env_name, (var_x_env, var_y_env) in test_sets_by_env.items():
+            var_is_positions = is_position_target(var_y_env)
             var_x_env = var_x_env.reshape(var_x_env.shape[0], var_x_env.shape[1], -1)
-            # render the maps with the test room's own layout
-            var_test_kernels = torch.from_numpy(
-                build_kernels(preset["layouts"][var_env_name], var_grid_size, var_sigma)[0])
+            var_layout_test = None if var_is_positions else preset["layouts"][var_env_name]
+            if var_is_positions:
+                # anywhere: rasterize the continuous user positions directly and keep the map
+                # target/labels purely layout-free (no template rule, no occupancy readout)
+                var_test_kernels = None
+                true_density = render_position_targets(
+                    var_y_env[0], var_y_env[1], var_grid_size, var_sigma)
+                var_true_positions = _continuous_true_positions_m(var_y_env)
+            else:
+                # render the maps with the real room's own layout kernels
+                var_test_kernels = torch.from_numpy(
+                    build_kernels(preset["layouts"][var_env_name], var_grid_size, var_sigma)[0])
+                true_density = torch.einsum(
+                    "bl,lhw->bhw", torch.from_numpy(var_y_env),
+                    peak_normalized_kernels(var_test_kernels)).numpy()
+                var_true_positions = occupancy_to_positions(var_y_env,
+                                                             preset["layouts"][var_env_name])
             env_loader = torch.utils.data.DataLoader(
                 TensorDataset(torch.from_numpy(var_x_env)),
                 batch_size=preset["nn"]["batch_size"], shuffle=False)
@@ -650,21 +699,17 @@ def run_density_map_cross_domain(train_sets_by_env,
                 for (var_x,) in env_loader:
                     var_density, _, _ = model_density(var_x.to(device))
                     var_density_pred.append(var_density.cpu())
-            pred_density = torch.cat(var_density_pred, dim=0)
-            true_density = torch.einsum("bl,lhw->bhw",
-                                        torch.from_numpy(var_y_env),
-                                        peak_normalized_kernels(var_test_kernels)).numpy()
-            pred_density = pred_density.numpy()
+            pred_density = torch.cat(var_density_pred, dim=0).numpy()
             var_count_metrics, var_extra = evaluate_count_rule(
-                var_count_rule, pred_density, var_y_env, preset["layouts"][var_env_name],
-                var_test_kernels, var_threshold, var_empty_threshold,
-                var_peak_threshold, var_mass, var_span=room_span_for(var_env_name))
+                "layout_free" if var_is_positions else var_count_rule,
+                pred_density, var_y_env, var_layout_test, var_test_kernels,
+                var_threshold, var_empty_threshold, var_peak_threshold, var_mass,
+                var_span=room_span_for(var_env_name))
             var_occupancy = var_extra["occupancy"]
-            var_const_pred = var_const_model(len(var_y_env)).cpu().numpy()
+            var_num_test = (len(var_y_env[0]) if var_is_positions else len(var_y_env))
+            var_const_pred = var_const_model(var_num_test).cpu().numpy()
             var_const_metrics = _constant_position_metrics(
-                var_const_pred,
-                occupancy_to_positions(var_y_env, preset["layouts"][var_env_name]),
-                room_span_for(var_env_name))
+                var_const_pred, var_true_positions, room_span_for(var_env_name))
             var_rep = {**var_count_metrics, "threshold": var_threshold,
                        "empty_threshold": var_empty_threshold_log,
                        "peak_threshold": _finite_or_nan(var_peak_threshold),
@@ -757,20 +802,25 @@ def run_density_map_cross_domain(train_sets_by_env,
         results[var_env_name] = var_env_result
         var_true_density, var_pred_density = env_last_density[var_env_name]
         var_occupancy_last, var_threshold_last, var_y_last, var_extra_last = env_last_occupancy[var_env_name]
-        var_peak_floor_last = var_peak_threshold if var_count_rule == "layout_free" else var_threshold_last
+        var_is_positions_last = is_position_target(var_y_last)
+        var_peak_floor_last = (var_peak_threshold
+                               if var_count_rule == "layout_free" or var_is_positions_last
+                               else var_threshold_last)
         visualize_density_map(var_true_density, var_pred_density,
                               os.path.join(save_path, var_env_name),
                               var_threshold_frac=preset["density"]["peak_threshold"],
                               var_tag=var_env_name,
-                              var_layout=preset["layouts"][var_env_name],
-                              var_true_occupancy=var_y_last,
+                              var_layout=None if var_is_positions_last else preset["layouts"][var_env_name],
+                              var_true_occupancy=None if var_is_positions_last else var_y_last,
                               var_peak_floor=var_peak_floor_last,
                               var_pred_peak_counts=var_extra_last.get("peak_counts"),
                               var_pred_mass_counts=var_extra_last.get("mass_counts"))
-        # the standard per-location performance figures, on the binarized occupancy of the last repeat
-        visualize_model_performance(var_occupancy_last, var_y_last,
-                                    save_dir=os.path.join(save_path, var_env_name),
-                                    var_mode="occupancy", var_threshold=var_threshold_last)
+        # the standard per-location performance figures, on the binarized occupancy of the last repeat;
+        # continuous-position test rooms have no discrete occupancy/layout to visualize
+        if not var_is_positions_last and var_occupancy_last is not None:
+            visualize_model_performance(var_occupancy_last, var_y_last,
+                                        save_dir=os.path.join(save_path, var_env_name),
+                                        var_mode="occupancy", var_threshold=var_threshold_last)
         print(f"\n[{var_env_name}] avg over {var_repeat} repeats: "
               f"Accuracy {var_env_result['avg_accuracy']:.4f} ± {var_env_result['se_accuracy']:.4f} | "
               f"Balanced {var_env_result['avg_balanced_accuracy']:.4f} ± {var_env_result['se_balanced_accuracy']:.4f} | "
@@ -780,8 +830,6 @@ def run_density_map_cross_domain(train_sets_by_env,
     wandb.finish()
     return results
 
-
-# ---------------------------------------------------------------------------------------------- #
 # ------------------------------------- few-shot runner --------------------------------------- #
 
 def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
@@ -1226,6 +1274,45 @@ def run_density_map_few_shot(train_sets_by_env, pool_sets_by_env,
 
 # --------------------------- coordinate-regression head runner ------------------------------- #
 
+def _coords_position_batch(var_y, var_name):
+    """
+    [description]
+    : the fixed-size padded position set the coord head trains/scores on: either an explicit
+      (POS (N, K, 2), MASK (N, K)) target in the shared constant frame, or a per-location occupancy
+      vector converted through the room's preset layout.
+    """
+    if isinstance(var_y, tuple):
+        var_pos, var_mask = var_y
+        return (np.asarray(var_pos, dtype=np.float32),
+                np.asarray(var_mask, dtype=np.float32))
+    return occupancy_to_position_batch(var_y, preset["layouts"][var_name])
+
+
+def _coords_true_position_sets(var_y, var_name):
+    """
+    [description]
+    : per-sample true positions in metres, either from an explicit position-set target or from an
+      occupancy vector and the room's preset layout.
+    """
+    if isinstance(var_y, tuple):
+        var_pos, var_mask = _coords_position_batch(var_y, var_name)
+        return [normalized_to_meters(var_pos[var_idx][var_mask[var_idx] > 0.5])
+                for var_idx in range(len(var_pos))]
+    return occupancy_to_positions(np.asarray(var_y), preset["layouts"][var_name])
+
+
+def _coords_true_counts(var_y):
+    """
+    [description]
+    : per-sample true user counts, from the mask of a position-set target or the mass of an occupancy
+      vector.
+    """
+    if isinstance(var_y, tuple):
+        return np.asarray(var_y[1]).sum(axis=1).round().astype(int).tolist()
+    var_occupancy = np.asarray(var_y)
+    return var_occupancy.sum(axis=tuple(range(1, var_occupancy.ndim))).round().astype(int).tolist()
+
+
 def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
                            save_path="./visualizations/coords", var_env=None,
                            var_task="localization"):
@@ -1236,8 +1323,11 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
       one training room for the single-room protocol or two for leave-one-room-out. The count is the
       number of queries whose objectness clears the validation-calibrated threshold, and the predicted
       locations are reported in meters, so count and location come from the same head.
-    : train_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets)
-    : test_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets)
+    : train_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets or (POS, MASK) position
+      sets). Position sets let a room without a layout (anywhere) keep its continuous multi-user
+      positions; occupancy targets are converted with the room's preset layout.
+    : test_sets_by_env: dict, env name -> (CSI amplitude, occupancy targets or (POS, MASK) position
+      sets)
     : var_repeat: int, number of repeated experiments
     : var_env: optional env name used only for the run name (single-room dispatch)
     : return: dict, env name -> averaged count/location metrics with SE
@@ -1254,17 +1344,15 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
     # baseline).
     var_train_positions, var_train_counts = [], []
     for var_name, (_, var_y) in train_sets_by_env.items():
-        var_y = np.asarray(var_y)
-        var_train_positions.extend(occupancy_to_positions(var_y, preset["layouts"][var_name]))
-        var_train_counts.extend(
-            var_y.sum(axis=tuple(range(1, var_y.ndim))).round().astype(int).tolist())
+        var_train_positions.extend(_coords_true_position_sets(var_y, var_name))
+        var_train_counts.extend(_coords_true_counts(var_y))
     from src.models.dummy_model import DUMMYSet
     var_const_model = DUMMYSet.from_labels(var_train_positions, var_train_counts).to(device)
     var_train_sets, var_valid_sets = [], []
     for var_name in var_train_envs:
         var_x, var_y = train_sets_by_env[var_name]
         var_x = np.asarray(var_x, dtype=np.float32).reshape(len(var_x), var_x.shape[1], -1)
-        var_pos, var_mask = occupancy_to_position_batch(var_y, preset["layouts"][var_name])
+        var_pos, var_mask = _coords_position_batch(var_y, var_name)
         var_room_idx = torch.full((len(var_x),), var_train_envs.index(var_name), dtype=torch.int64)
         var_ds = TensorDataset(torch.from_numpy(var_x), torch.from_numpy(var_pos),
                                torch.from_numpy(var_mask), var_room_idx)
@@ -1280,7 +1368,7 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
     var_test = {}
     for var_name, (var_x, var_y) in test_sets_by_env.items():
         var_x = np.asarray(var_x, dtype=np.float32).reshape(len(var_x), var_x.shape[1], -1)
-        var_pos, var_mask = occupancy_to_position_batch(var_y, preset["layouts"][var_name])
+        var_pos, var_mask = _coords_position_batch(var_y, var_name)
         var_test[var_name] = (torch.from_numpy(var_x), torch.from_numpy(var_pos), torch.from_numpy(var_mask))
     var_env_metrics = {}
     for var_r in range(var_repeat):
@@ -1302,7 +1390,7 @@ def run_density_map_coords(train_sets_by_env, test_sets_by_env, var_repeat=3,
         model.eval()
       
         with torch.no_grad():
-            var_vx, _, var_vmask = next(iter(
+            var_vx, _, var_vmask, _ = next(iter(
                 torch.utils.data.DataLoader(var_valid_set, len(var_valid_set))))
             _, var_vobj = model(var_vx.to(device))
         # two-stage count decision

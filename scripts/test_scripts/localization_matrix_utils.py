@@ -5,15 +5,17 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from src.data.localization_domains import configure_localization_profiles, localization_profile_rooms
-
+from src.data.localization_domains import (
+    configure_localization_profiles,
+    localization_profile_rooms,
+)
 
 TRANSFER_PAIRS = (
     ("wimans", "wimans"),
     ("wimans_synth", "wimans"),
     ("anywhere", "wimans"),
     ("hwild", "wimans"),
-    ("mix", "wimans"),
+    ("mix", "wimans"), #mix == hwild + wimans 
     ("mix", "mix"),
     ("anywhere", "hwild"),
     ("wimans", "hwild"),

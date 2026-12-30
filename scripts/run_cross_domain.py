@@ -40,13 +40,26 @@ from src.data.localization_domains import (
     configure_localization_profiles,
     localization_profile_rooms,
 )
-from src.data.localization_frame import shared_tx_frame_bounds_m
+from src.data.localization_frame import (
+    TX_FRAME_BOUNDS_M,
+    TX_FRAME_SPAN_M,
+    shared_tx_frame_bounds_m,
+    tx_frame_metadata,
+)
 from src.data.unified_rooms import (
     WIMANS_BOUNDS,
+    encode_room_positions,
+    load_unified_room,
+    load_wimans_room,
     load_wimans_room_targets,
     normalize_xy_meters,
 )
 from src.models import *
+from src.models.density_map import run_density_map_coords
+from src.models.room_density import (
+    format_room_density_result,
+    run_room_density_cross_domain,
+)
 from src.models.room_localization import (
     format_localization_result,
     localizer_class,
@@ -76,13 +89,26 @@ def _resolve_run_dir(var_run_dir, var_default):
     return reserve_viz_dir(path=var_default)
 
 
+def _supports_anywhere(var_model):
+    """
+    [description]
+    : whether var_model can consume the anywhere room's continuous multi-user positions. Single-target
+      localizers always can; density_map/density_map_dem consume them through the coords head or the
+      continuous density/DEM target path.
+    """
+    if var_model in LOCALIZER_MODELS:
+        return True
+    return var_model in ("density_map", "density_map_dem")
+
+
 def _model_room_names(var_model):
     """
     [description]
-    : the room keys a run should score on. "anywhere" is a localizer-only source, so it is kept only for the localizer path 
+    : the room keys a run should score on. "anywhere" is kept only for models that can load its
+      continuous positions (see _supports_anywhere).
     """
     var_names = wimans_room_names()
-    if var_model in LOCALIZER_MODELS:
+    if _supports_anywhere(var_model):
         return var_names
     return [var_name for var_name in var_names if var_name != "anywhere"]
 
@@ -149,6 +175,15 @@ def _room_shape(var_data_x, var_label_list, var_length):
     return (len(var_label_list), var_length) + tuple(var_probe.shape[2:])
 
 
+def _annotation_environment(var_base):
+    """
+    [description]
+    : the environment value stored in the source annotation. The anywhere source keeps its simulated
+      environment key "wimans-24" in annotation.csv even though the room key is "anywhere".
+    """
+    return "wimans-24" if var_base == "anywhere" else var_base
+
+
 def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=None):
     """
     [description]
@@ -160,8 +195,8 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
       training rooms only and applied here to every room. A test room's own frames never enter it.
     """
     var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
-    data_pd_y = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
-                            var_num_users=var_users)
+    data_pd_y = load_data_y(var_data_y, var_environment=[_annotation_environment(var_base)],
+                            var_wifi_band=var_band, var_num_users=var_users)
     # AMAR --task count runs the original activity set predictor and reports only the count, so
     # its label is the activity set target rather than a scalar count. The dummy's localization
     # baseline is built from per-user location classes so its count averages people, not occupied
@@ -183,11 +218,13 @@ def _load_room(preset, var_task, var_model, var_users, var_env, var_room_stats=N
                                                      var_room_stats=var_room_stats),
                           _room_shape(var_data_x, var_label_list, preset["data"]["length"]))
     if var_model in ("density_map", "density_map_dem"):
-        # Density-map localization/group counting predicts per-location occupancy, so the label is
-        # the room's occupancy vector rather than an activity/location-class encoding. The simulated
-        # rooms reuse their base room's layout -- same physical room -- so the layout is looked up
-        # by the base name.
-        var_y = encode_occupancy_y(data_pd_y, var_base)
+        # Density-map localization/group counting uses per-room occupancy vectors for real WiMANS
+        # rooms. Anywhere has no layout: both the coords head and the continuous density/DEM test
+        # path use the multi-user (POS, MASK) position sets in the centered shared frame.
+        if var_base == "anywhere":
+            var_y = encode_room_positions(data_pd_y, var_base)
+        else:
+            var_y = encode_occupancy_y(data_pd_y, var_base)
     else:
         var_y = encode_data_y(data_pd_y, var_label_task)
         if var_model in ("AMAR_WO_RVQ", "AMAR") and var_label_task in ("activity", "location"):
@@ -280,9 +317,11 @@ def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
         "standardize": var_args.standardize,
         "nn": preset["nn"],
         "hp_overrides": var_hp_applied,
+        "visualizations_dir": str(var_save_path),
         "per_env": var_results,
     }
     var_formatted = format_result(var_args.model, "activity", var_result)
+    var_formatted += f"\n\nVisualizations saved to: {var_save_path}"
     var_stem = build_run_stem(
         var_args.model, "activity", f"train-{var_train_dataset}-{join_envs(list(train_sets_by_env))}",
         f"test-{var_test_dataset}-{join_envs(list(test_sets_by_env))}",
@@ -293,6 +332,7 @@ def _run_activity_cross_domain(var_args, var_train_dataset, var_test_dataset,
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {var_save_path}")
 
 
 def location_position_bank():
@@ -354,8 +394,8 @@ def master_splitter(preset, var_task, var_model, var_users, var_train_envs,
         var_stats_acc = RoomStatsAccumulator()
         for var_env in var_train_envs:
             var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
-            var_pd = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
-                                 var_num_users=var_users)
+            var_pd = load_data_y(var_data_y, var_environment=[_annotation_environment(var_base)],
+                                 var_wifi_band=var_band, var_num_users=var_users)
             var_stats_acc.merge(accumulate_room_stats(var_data_x, var_pd["label"].to_list(),
                                                       preset["data"]["length"]))
             print(f"per_room_zscore: {len(var_pd)} training frames accumulated from {var_env!r}")
@@ -434,7 +474,8 @@ def load_localizer_rooms(var_train_envs, var_test_envs, var_features, var_standa
         var_stats_acc = RoomStatsAccumulator()
         for var_env in var_train_envs:
             var_base, var_data_x, var_data_y, var_band = wimans_room_source(var_env)
-            var_pd = load_data_y(var_data_y, var_environment=[var_base], var_wifi_band=var_band,
+            var_pd = load_data_y(var_data_y, var_environment=[_annotation_environment(var_base)],
+                                 var_wifi_band=var_band,
                                  var_num_users=(var_users if var_users is not None
                                                 else preset["data"]["num_users"]))
             var_stats_acc.merge(accumulate_room_stats(var_data_x, var_pd["label"].to_list(),
@@ -527,9 +568,12 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
         "features": var_features,
         "standardize": var_standardize,
         "tx_frame_rect_m": var_rect,
+        "coordinate_frame": tx_frame_metadata(),
+        "visualizations_dir": str(var_save_path),
         "per_env": var_results,
     }
     var_formatted = format_localization_result(var_train_envs, var_test_envs, var_results)
+    var_formatted += f"\n\nVisualizations saved to: {var_save_path}"
     var_stem = build_run_stem(f"room_localizer-{var_backbone}", "localization",
                               f"train-{join_envs(var_train_envs)}",
                               f"test-{join_envs(var_test_envs)}",
@@ -539,6 +583,7 @@ def run_localizer(var_task, var_model, var_backbone, var_repeat, var_train_envs,
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {var_save_path}")
 
 
 
@@ -830,6 +875,134 @@ def run():
                                    var_train_envs, var_test_envs, var_users, var_repeat,
                                    var_hp_applied)
         return
+    var_explicit_test_envs = (
+        [e.strip() for e in var_args.test_envs.split(',')] if var_args.test_envs else None)
+    var_density_hwild_request = (
+        var_model in ("density_map", "density_map_dem")
+        and (var_train_dataset in ("hwild", "mix") or var_test_dataset in ("hwild", "mix")
+             or any(var_room in hwild_room_names()
+                    for var_room in var_train_envs + (var_explicit_test_envs or []))))
+    if var_density_hwild_request:
+        # H-WILD has continuous UWB positions, not a per-room a-e layout, so its density/coords runs
+        # use the unified position-set loader and the centered shared TX frame: continuous density /
+        # DEM via room_density, coords via the coordinate-head runner (both accept position sets).
+        if var_task != "localization":
+            raise ValueError("H-WILD density transfer supports --task localization only")
+        var_density_head = preset["density"].get("head", "density")
+        if var_model not in ("density_map", "density_map_dem"):
+            raise ValueError("H-WILD density transfer supports density_map and density_map_dem only")
+        if var_density_head not in ("density", "coords"):
+            raise ValueError(f"H-WILD density transfer supports density.head=density or coords; "
+                             f"got {var_density_head!r}")
+        if var_train_dataset in LOCALIZATION_PROFILES or var_test_dataset in LOCALIZATION_PROFILES:
+            configure_localization_profiles((var_train_dataset, var_test_dataset))
+        if var_args.train_envs:
+            var_train_envs = [e.strip() for e in var_args.train_envs.split(',')]
+        elif var_train_dataset == "hwild":
+            var_train_envs = hwild_room_names()
+        elif var_train_dataset in LOCALIZATION_PROFILES and var_train_dataset != "wimans":
+            var_train_envs = localization_profile_rooms(var_train_dataset)
+        else:
+            var_train_envs = [var_env]
+        if var_args.test_envs:
+            var_test_envs = var_explicit_test_envs
+        elif var_test_dataset in LOCALIZATION_PROFILES:
+            var_test_envs = [e for e in localization_profile_rooms(var_test_dataset)
+                            if e not in var_train_envs]
+        else:
+            var_test_envs = [var_env]
+        var_density_rooms = list(dict.fromkeys(
+            hwild_room_names() + wimans_room_names()
+            + localization_profile_rooms(var_train_dataset)
+            + localization_profile_rooms(var_test_dataset)))
+        for var_room in var_train_envs + var_test_envs:
+            if var_room not in var_density_rooms:
+                raise ValueError(f"density room {var_room!r} is not one of {var_density_rooms}")
+        if set(var_train_envs) & set(var_test_envs):
+            raise ValueError(f"training and test rooms overlap: "
+                             f"{sorted(set(var_train_envs) & set(var_test_envs))}")
+        if not var_train_envs or not var_test_envs:
+            raise ValueError("density transfer requires non-empty train and test room sets")
+        var_train_sets, var_test_sets = {}, {}
+        for var_tag, var_rooms, var_sets in (("[train]", var_train_envs, var_train_sets),
+                                             ("[test] ", var_test_envs, var_test_sets)):
+            for var_room in var_rooms:
+                if var_room in hwild_room_names():
+                    var_x, var_pos, var_mask = load_unified_room(
+                        var_room, var_length=preset["hwild"]["window"],
+                        var_users=var_hwild_users)
+                else:
+                    var_x, var_pos, var_mask = load_wimans_room(
+                        var_room, var_length=preset["hwild"]["window"],
+                        var_users=var_users, var_antennas="avg")
+                if var_args.standardize == "window":
+                    var_x = _standardize_windows(var_x)
+                var_sets[var_room] = (var_x, var_pos, var_mask)
+                var_counts = var_mask.sum(axis=1)
+                print(f"{var_tag} {var_room:14s} X {var_x.shape} "
+                      f"users/sample min {int(var_counts.min())} max {int(var_counts.max())} "
+                      f"mean {var_counts.mean():.2f}")
+        var_all_rooms = var_train_envs + var_test_envs
+        var_spans = {var_room: TX_FRAME_SPAN_M for var_room in var_all_rooms}
+        var_bounds = {var_room: TX_FRAME_BOUNDS_M for var_room in var_all_rooms}
+        var_output_dir = preset["path"].get("save_dir", "output")
+        var_save_path = _resolve_run_dir(
+            var_args.run_dir,
+            f"{viz_path_for_output(var_output_dir, 'cross_domain')}/{join_envs(var_train_envs)}")
+        if var_density_head == "coords":
+            var_coord_train_sets = {
+                var_room: (var_x, (var_pos, var_mask))
+                for var_room, (var_x, var_pos, var_mask) in var_train_sets.items()}
+            var_coord_test_sets = {
+                var_room: (var_x, (var_pos, var_mask))
+                for var_room, (var_x, var_pos, var_mask) in var_test_sets.items()}
+            var_results = run_density_map_coords(
+                var_coord_train_sets, var_coord_test_sets, var_repeat=var_repeat,
+                save_path=str(var_save_path), var_task=var_task)
+            var_loss_mode = "coord"
+        else:
+            var_loss_mode = "dem" if var_model == "density_map_dem" else "bce"
+            var_results = run_room_density_cross_domain(
+                var_train_sets, var_test_sets, var_repeat=var_repeat,
+                save_path=str(var_save_path), var_spans=var_spans, var_bounds=var_bounds,
+                var_loss_mode=var_loss_mode)
+        var_result = {
+            "protocol": ("multi-user density transfer in the centered shared TX frame "
+                         "(H-WILD/unified position sets)"),
+            "model": var_model,
+            "task": var_task,
+            "head": var_density_head,
+            "loss_mode": var_loss_mode,
+            "coordinate_frame": tx_frame_metadata(),
+            "train_dataset": var_train_dataset,
+            "test_dataset": var_test_dataset,
+            "train_envs": var_train_envs,
+            "test_envs": var_test_envs,
+            "repeat": var_repeat,
+            "epochs": preset["nn"]["epoch"],
+            "window": preset["hwild"]["window"],
+            "standardize": var_args.standardize,
+            "hp_overrides": var_hp_applied,
+            "spans": {var_room: list(var_spans[var_room]) for var_room in var_all_rooms},
+            "tx_frame_rect_m": list(TX_FRAME_BOUNDS_M),
+            "visualizations_dir": str(var_save_path),
+            "per_env": var_results,
+        }
+        var_formatted = (format_result(var_model, var_task, var_result)
+                         if var_density_head == "coords"
+                         else format_room_density_result(var_train_envs, var_test_envs, var_results))
+        var_formatted += f"\n\nVisualizations saved to: {var_save_path}"
+        var_stem = build_run_stem(var_model, var_task,
+                                  f"train-{join_envs(var_train_envs)}",
+                                  f"test-{join_envs(var_test_envs)}",
+                                  f"r{var_repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
+        var_json_path, var_txt_path = save_run_outputs(
+            var_output_dir, "cross_domain", var_stem, var_result, var_formatted)
+        print(var_formatted)
+        print(f"\nResults saved to: {var_json_path}")
+        print(f"Report saved to:  {var_txt_path}")
+        print(f"Visualizations saved to: {var_save_path}")
+        return
     # The simulated rooms reuse their base room's layout (same physical room), so alias each
     # "<name><suffix>" key to it once the --hp overrides have enabled the source. 
     for var_room in _model_room_names(var_model):
@@ -885,6 +1058,7 @@ def run():
     "per_env": all_envs_results,
     "model": var_model,
     "task": var_task,
+    "coordinate_frame": tx_frame_metadata(),
     "repeat": var_repeat,
     "train_envs": var_train_envs,
     "test_envs": list(test_sets_by_env),
@@ -892,6 +1066,7 @@ def run():
     "data": preset["data"],
     "nn": preset["nn"],
     "hp_overrides": var_hp_applied,
+    "visualizations_dir": str(save_path),
     # the metres-from-transmitter position of each location class index, per room: the input of the
     # per-room predictions_<room>.png scatter, kept so the figure can be read without guessing where a
     # predicted location index actually is
@@ -902,6 +1077,7 @@ def run():
     }
 
     formatted = format_result(var_model, var_task, result)
+    formatted += f"\n\nVisualizations saved to: {save_path}"
     var_test_envs = list(test_sets_by_env)
     var_stem = build_run_stem(var_model, var_task,
                               f"train-{join_envs(var_train_envs)}", f"test-{join_envs(var_test_envs)}",
@@ -912,6 +1088,7 @@ def run():
     print(formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {save_path}")
 
 if __name__ == "__main__":
     start_time = time.time()

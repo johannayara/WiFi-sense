@@ -113,9 +113,10 @@ VARIANTS=density,density_resnet1d,coords,coords_resnet1d,density_dem,density_dem
 TEST_PROFILE=synth \
   sbatch scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 #
-# Anywhere profile, localizer variants only:
-TEST_PROFILE=anywhere VARIANTS=that,resnet1d \
-  sbatch --array=0-1 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+# Anywhere profile: localizer, coords, density and DEM variants:
+TEST_PROFILE=anywhere \
+VARIANTS=that,resnet1d,coords,coords_resnet1d,density,density_resnet1d,density_dem,density_dem_resnet1d \
+  sbatch --array=0-7 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
 #
 # Wait for the whole array:
 bash scripts/show_queue.sh
@@ -127,12 +128,19 @@ bash scripts/collect_search.sh anywhere
 bash scripts/collect_search.sh all
 #
 # What it tells you: outer-fold mean +/- SE, constant-position gain, count MAE/accuracy,
-# best position model and best count model, and the lr/weight_decay/batch_size to apply.
+# best position model and best count model, and the hyperparameters to apply.
+# Density heads also search density.sigma in metres (default 0.4,0.6,0.8) and use the
+# search-only density.grid_size=64 default (36 configs total); coords and non-density variants
+# keep the 12-config base grid. Global preset grid_size stays 32.
 this could be a nice override with bigger batches 
 # SEARCH_LRS=3e-4,1e-3,1.2e-3,3e-3 \
 SEARCH_WEIGHT_DECAYS=0,1e-4,2e-4 \
 SEARCH_BATCHES=16,32,64 \
+SEARCH_SIGMAS=0.3,0.4,0.6,0.8 \
+SEARCH_GRID_SIZES=64,128 \
   sbatch --array=0-11 scripts/test_scripts/hyperparameter_search/run_search_cross_domain.sh
+# Density heads now search layout-free on anywhere too (continuous position targets); no
+# template-rule run is wired for anywhere.
 ```
 
 #

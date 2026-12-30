@@ -3,10 +3,10 @@
 [description]   Room-agnostic single-target (x, y) localization from CSI, over any set of rooms.
 
                 The CSI backbone (THAT, the encoder the WiMANS models use) feeds a small regression
-                head that outputs one normalized position per window. Every room is expressed in its
-                own [0, 1]^2 frame (src/data/hwild.py for H-WILD, src/data/unified_rooms.py for the
-                combined WiMANS + H-WILD set), so one model trained on some rooms predicts normalized
-                coordinates that denormalize to meters in any room.
+                head that outputs one normalized position per window. Every room is expressed in the
+                one centered shared TX frame ([-16, 16] m on both axes) so one model trained on some
+                rooms predicts normalized coordinates that denormalize to metres from the transmitter
+                in any room.
 
                 A direct regression head is used rather than the WiMANS density head: reusing
                 DensityMapNet for continuous single-target localization collapses to the marginal map
@@ -52,7 +52,7 @@ class RoomLocalizer(nn.Module):
     [description]
     : CSI THAT backbone + a regression head that predicts the normalized (x, y) position of the target
       person from one CSI window. The backbone is THAT, shared with the WiMANS models; the head is a
-      small MLP. The output is in the room's [0, 1]^2 frame.
+      small MLP. The output is in the centered shared TX [0, 1]^2 frame.
     """
     def __init__(self, var_x_shape, embedding_dim=100, hidden_dim=None, dropout=None):
         super().__init__()
@@ -73,7 +73,7 @@ class RoomLocalizer(nn.Module):
     def forward(self, x):
         """
         [return]
-        : xy: (batch, 2) predicted normalized position in the room's [0, 1]^2 frame
+        : xy: (batch, 2) predicted normalized position in the centered shared TX [0, 1]^2 frame
         """
         return self.head(self.backbone(x))
 
@@ -118,7 +118,8 @@ def localization_metrics(var_pred_xy, var_true_xy, var_span, var_grid=None):
     """
     [description]
     : Euclidean localization error between predicted and true normalized positions, in meters, plus a
-      coarse occupancy accuracy. The room's [0, 1]^2 frame is split into var_grid x var_grid cells
+      coarse occupancy accuracy. The centered shared TX [0, 1]^2 frame is split into var_grid x
+      var_grid cells
       (the same cells the per-location figures use) and occupancy_accuracy is the fraction of frames
       whose predicted position lands in the same cell as the ground truth. On this single-target task
       every frame has exactly one occupied cell, so the per-location occupancy F1 coincides with the
@@ -150,25 +151,25 @@ def localization_metrics(var_pred_xy, var_true_xy, var_span, var_grid=None):
 def _resolve_spans(var_rooms, var_spans):
     """
     [description]
-    : per-room (x_span, y_span) in meters. Defaults to the H-WILD geometry when not given.
+    : (x_span, y_span) in meters used to decode centered [0,1]^2 positions. Defaults to the shared
+      centered TX frame span.
     """
     if var_spans is not None:
         return var_spans
-    from src.data.localization_frame import room_span_for
-    return {var_room: room_span_for(var_room) for var_room in var_rooms}
+    from src.data.localization_frame import TX_FRAME_SPAN_M
+    return {var_room: TX_FRAME_SPAN_M for var_room in var_rooms}
 
 
 def _resolve_bounds(var_rooms, var_bounds):
     """
     [description]
-    : per-room (x_min, x_max, y_min, y_max) in meters. Defaults to the H-WILD geometry when not given.
+    : (x_min, x_max, y_min, y_max) in meters used to decode centered [0,1]^2 positions. Defaults to
+      the shared centered TX frame bounds.
     """
     if var_bounds is not None:
         return var_bounds
-    from src.data.hwild import HWILD_ROOMS
-    return {var_room: (HWILD_ROOMS[var_room]["x_range"][0], HWILD_ROOMS[var_room]["x_range"][1],
-                       HWILD_ROOMS[var_room]["y_range"][0], HWILD_ROOMS[var_room]["y_range"][1])
-            for var_room in var_rooms}
+    from src.data.localization_frame import TX_FRAME_BOUNDS_M
+    return {var_room: TX_FRAME_BOUNDS_M for var_room in var_rooms}
 
 
 def _plot_curves(var_history, var_save_dir, var_tag="training"):
@@ -450,7 +451,6 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
     # to every test-room error: a model that does not beat it has not learned a transferable mapping
     # from CSI to position, however low the raw error looks. The pooled positions are kept as well, so
     # each per-room figure can draw the prior the model was trained on under its own predictions.
-    # The constant itself is the dummy model's, so no runner owns that arithmetic.
     from src.models.dummy_model import DUMMY
     var_train_xy = np.concatenate(var_train_y_all)
     var_const_model = DUMMY.from_labels(var_train_xy).to(device)
@@ -512,8 +512,10 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
                 torch.cuda.empty_cache()
             gc.collect()
         else:
+            from src.data.localization_frame import tx_frame_metadata
             var_ckpt = {"state_dict": model.state_dict(), "x_shape": var_x_shape,
-                        "backbone": var_build_model.__name__, "train_rooms": var_train_rooms}
+                        "backbone": var_build_model.__name__, "train_rooms": var_train_rooms,
+                        "coordinate_frame": tx_frame_metadata()}
             torch.save(var_ckpt, os.path.join(save_path, "model.pth"))
     wandb.finish()
     #
@@ -570,7 +572,6 @@ def run_localization_cross_domain(train_sets_by_room, test_sets_by_room, var_rep
 # few-shot harness (run_AMAR_WO_RVQ_few_shot, run_density_map_few_shot); the structural difference is
 # that RoomLocalizer is a single-target regressor, so the distillation term is a plain smooth-L1 match
 # of the two outputs -- there is no query order to resolve, unlike SetDistillationLoss.
-#
 #
 
 def train_student_localizer(model, teacher, optimizer, data_train_set, data_valid_set, var_batch_size,
@@ -1010,6 +1011,10 @@ def load_room_model(var_path, device=None):
     """
     var_device = device if device is not None else select_device()
     var_ckpt = torch.load(var_path, map_location=var_device)
+    from src.data.localization_frame import tx_frame_metadata
+    if var_ckpt.get("coordinate_frame") != tx_frame_metadata():
+        raise ValueError(
+            f"localizer checkpoint {var_path!r} was trained under a different coordinate frame; retrain it")
     var_model = localizer_class(var_ckpt.get("backbone", "that"))(tuple(var_ckpt["x_shape"])).to(var_device)
     var_model.load_state_dict(var_ckpt["state_dict"])
     var_model.eval()

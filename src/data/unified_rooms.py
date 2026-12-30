@@ -3,9 +3,9 @@
 [description]   Unified room registry over the WiMANS and H-WILD datasets, for room-agnostic
                 leave-one-room-out localization on the pooled room set.
 
-                Every room is expressed in its own [0, 1]^2 frame defined by the room's physical
-                extent, so a model trained on rooms from either dataset predicts normalized
-                coordinates that denormalize to meters in any room:
+                Every room is expressed in the same centered shared TX [0, 1]^2 frame covering
+                [-16, 16] m on both axes, so a model trained on rooms from either dataset predicts
+                normalized coordinates that denormalize to metres from the transmitter in any room:
                   - H-WILD: the coordinate grid of obtain_parameters.m (src/data/hwild.py).
                   - WiMANS: the room rectangle (510 x 1030 cm, origin at the transmitter), with each
                     user's position taken from their occupied discrete location.
@@ -39,7 +39,12 @@ from src.data.load_data import (
     wimans_room_names,
     wimans_room_source,
 )
-from src.data.localization_frame import WIMANS_BOUNDS, WIMANS_EXTENT_M
+from src.data.localization_frame import (
+    WIMANS_BOUNDS,
+    tx_layout_units_to_normalized,
+    tx_xy_meters_to_normalized,
+    tx_xy_normalized_to_meters,
+)
 from src.data.phase import csi_dir, prepare_csi
 
 WIMANS_ROOMS = ["empty_room", "meeting_room", "classroom"]
@@ -120,13 +125,58 @@ def _resample_time(var_x, var_length):
     return resample_poly(var_x, var_length, var_num, axis=0).astype(np.float32)
 
 
+def encode_room_positions(data_pd_y, var_environment, var_num_users=MAX_USERS):
+    """
+    [description]
+    : encode one WiMANS-format room's annotation rows as multi-user position sets in the centered
+      shared TX frame ([-16, 16] m on both axes). preset["layouts"] coordinates (10 m units from TX)
+      and anywhere user_k_x/user_k_y metres are converted to metres and normalized into the same
+      [0, 1]^2 frame. For "anywhere" the simulator's axes are transposed into the WiMANS frame
+      exactly as load_wimans_room does.
+    : data_pd_y: annotation rows for the room, from load_data_y
+    : var_environment: base room key ("empty_room", "meeting_room", "classroom", or "anywhere")
+    : var_num_users: number of user slots (default MAX_USERS)
+    : return: (POS (N, var_num_users, 2) float32, MASK (N, var_num_users) float32); empty-room
+      samples keep an all-zero mask
+    """
+    var_pos = np.zeros((len(data_pd_y), var_num_users, 2), dtype=np.float32)
+    var_mask = np.zeros((len(data_pd_y), var_num_users), dtype=np.float32)
+    var_is_anywhere = var_environment == "anywhere"
+    var_layout = None if var_is_anywhere else preset["layouts"][var_environment]
+    var_columns = set(data_pd_y.columns)
+    for var_user in range(1, var_num_users + 1):
+        if var_is_anywhere:
+            var_col_x, var_col_y = f"user_{var_user}_x", f"user_{var_user}_y"
+            if var_col_x not in var_columns or var_col_y not in var_columns:
+                continue
+            var_x = pd.to_numeric(data_pd_y[var_col_x], errors="coerce").to_numpy(dtype=np.float64)
+            var_y = pd.to_numeric(data_pd_y[var_col_y], errors="coerce").to_numpy(dtype=np.float64)
+            var_valid = np.isfinite(var_x) & np.isfinite(var_y)
+            # WiMANS frame: x < 5.10 m, y < 10.30 m; the simulator writes x along the 10.3 m wall
+            # and y along the 5.1 m wall, so emit (y, x) in metres, then normalize.
+            var_xy_m = np.stack([var_y[var_valid], var_x[var_valid]], axis=-1)
+            var_pos[var_valid, var_user - 1] = tx_xy_meters_to_normalized(var_xy_m)
+            var_mask[var_valid, var_user - 1] = 1.0
+        else:
+            var_col = f"user_{var_user}_location"
+            if var_col not in var_columns:
+                continue
+            var_locations = data_pd_y[var_col].fillna("").astype(str).to_numpy()
+            for var_idx, var_location in enumerate(var_locations):
+                if var_location in var_layout:
+                    var_pos[var_idx, var_user - 1] = tx_layout_units_to_normalized(
+                        var_layout[var_location])
+                    var_mask[var_idx, var_user - 1] = 1.0
+    return var_pos, var_mask
+
+
 def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=None, var_users=None,
                      var_antennas="avg", var_preprocess=None, var_room_stats=None,
                      var_return_lengths=False, var_skip_preprocess=False):
     """
     [description]
     : load one WiMANS room as multi-user (CSI, position-set) samples. A sample's label set holds the
-      occupied discrete locations, one per user, in the room's [0, 1]^2 frame; an empty-room sample
+      occupied discrete locations, one per user, in the centered shared TX [0, 1]^2 frame; an empty-room sample
       (count 0) is kept with an all-zero mask, so "no person" is a valid target.
     : var_room: a key of wimans_room_names(). The bare environment names read the real WiMANS source
       (preset["path"], preset["data"]["wifi_band"]); a "<name><suffix>" key reads the simulated source
@@ -203,7 +253,7 @@ def load_wimans_room(var_room, var_max_samples=None, var_length=None, var_band=N
             continue  # empty room: all-zero mask, no position
         var_pos[var_idx, :len(var_pts)] = var_pts
         var_mask[var_idx, :len(var_pts)] = 1.0
-    var_pos = normalize_xy_meters(var_pos * 10.0, WIMANS_BOUNDS)  # layout units -> meters -> frame
+    var_pos = tx_layout_units_to_normalized(var_pos)  # layout units -> meters -> centered frame
     if var_antennas not in ("avg", "full"):
         raise ValueError(f"var_antennas must be 'avg' or 'full'; got {var_antennas!r}")
     var_features = WIMANS_FEATURES if var_antennas == "avg" else WIMANS_FEATURES_FULL
@@ -262,9 +312,8 @@ def load_wimans_room_targets(var_room, var_max_samples=None, var_length=None, va
     else:
         var_x, var_pos, var_mask = var_loaded
     var_single = np.where(var_mask.sum(axis=1).round().astype(int) == 1)[0]
-    # var_pos is normalised into WIMANS_BOUNDS, whose origin is the transmitter, so scaling by the
-    # room extent returns meters measured from the transmitter.
-    var_y = var_pos[var_single, 0] * np.asarray(WIMANS_EXTENT_M, dtype=np.float32)
+    # var_pos is in the centered shared TX frame; decode it back to metres from the transmitter.
+    var_y = tx_xy_normalized_to_meters(var_pos[var_single, 0])
     if var_return_lengths:
         return var_x[var_single], var_y, var_lengths[var_single]
     return var_x[var_single], var_y
@@ -276,12 +325,12 @@ def _hwild_room_sets(var_room, var_length=None, var_max_samples=None, **kwargs):
     : load one H-WILD room as one-element position sets (the person's UWB position), padded to
       MAX_USERS with the mask marking the single valid entry.
     """
-    var_x, var_xy, _ = load_hwild_room(var_room, var_window=var_length,
-                                       var_max_windows=var_max_samples, **kwargs)
+    var_x, var_xy_m, _ = load_hwild_room(var_room, var_window=var_length,
+                                         var_max_windows=var_max_samples, var_frame="tx", **kwargs)
     var_num = len(var_x)
     var_pos = np.zeros((var_num, MAX_USERS, 2), dtype=np.float32)
     var_mask = np.zeros((var_num, MAX_USERS), dtype=np.float32)
-    var_pos[:, 0] = var_xy
+    var_pos[:, 0] = tx_xy_meters_to_normalized(var_xy_m)
     var_mask[:, 0] = 1.0
     return var_x, var_pos, var_mask
 

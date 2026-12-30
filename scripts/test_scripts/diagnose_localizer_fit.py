@@ -28,8 +28,6 @@
                     python scripts/test_scripts/diagnose_localizer_fit.py \
                         --room meeting_room_synth --backbone that --steps 400
 """
-#
-##
 
 import argparse
 import copy
@@ -44,14 +42,20 @@ import torch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from configs.preset import preset
-from src.data.csi_preprocess import fit_room_stats, preprocess_csi, resolve_preprocess_config
+from src.data.csi_preprocess import (
+    fit_room_stats,
+    preprocess_csi,
+    resolve_preprocess_config,
+)
+from src.data.localization_frame import (
+    TX_FRAME_SPAN_M,
+    tx_xy_meters_to_normalized,
+    tx_xy_normalized_to_meters,
+)
 from src.data.unified_rooms import load_wimans_room_targets, wimans_room_names
-from src.train import get_cosine_schedule_with_warmup
 from src.models.room_localization import localizer_class
+from src.train import get_cosine_schedule_with_warmup
 from src.utils import select_device
-
-#
-##
 
 
 def parse_args():
@@ -88,7 +92,6 @@ def parse_args():
                           help="steps between validation evaluations (default: steps // 10)")
     var_args.add_argument("--out", default=None, type=str,
                           help="optional JSON report path")
-    #
     return var_args.parse_args()
 
 
@@ -100,7 +103,6 @@ def centroid_predict(var_x, var_y, var_train, var_index):
       position of its nearest centroid.
     : return: (len(var_index), 2) float32 predicted positions in the same frame as var_y
     """
-    #
     var_feat = var_x.mean(axis=1).astype(np.float64)
     var_feat = (var_feat - var_feat.mean(axis=1, keepdims=True)) / (var_feat.std(axis=1, keepdims=True) + 1e-6)
     var_key = np.round(var_y, 3)
@@ -115,15 +117,24 @@ def centroid_predict(var_x, var_y, var_train, var_index):
     return var_coords[var_dist.argmin(axis=1)]
 
 
+def error_m(var_pred_xy, var_true_xy):
+    """
+    [description]
+    : mean Euclidean error in metres between centered-frame normalized positions, multiplying by
+      the 32 m frame span, ensuring that the error is the same along every axis
+    """
+    var_delta_m = (np.asarray(var_pred_xy) - np.asarray(var_true_xy)) * np.asarray(TX_FRAME_SPAN_M)
+    return float(np.sqrt((var_delta_m ** 2).sum(axis=1)).mean())
+
+
 def centroid_error(var_x, var_y, var_train, var_valid):
     """
     [description]
     : mean error of the nearest-per-position-centroid rule (see centroid_predict).
     : return: float, mean error in meters
     """
-    #
     var_pred = centroid_predict(var_x, var_y, var_train, var_valid)
-    return float(np.sqrt(((var_pred - var_y[var_valid]) ** 2).sum(axis=1)).mean())
+    return error_m(var_pred, var_y[var_valid])
 
 
 def predict(var_model, var_x, var_index):
@@ -149,13 +160,12 @@ def position_confusion(var_true_xy, var_pred_xy, var_max_labels=16):
     : return: (labels (L, 2), confusion (L, L) int, accuracy float) or None when there are too many
       distinct positions
     """
-    #
     var_true_xy = np.asarray(var_true_xy, dtype=np.float64).reshape(-1, 2)
     var_pred_xy = np.asarray(var_pred_xy, dtype=np.float64).reshape(-1, 2)
     var_labels = np.unique(np.round(var_true_xy, 3), axis=0)
     if len(var_labels) > var_max_labels:
         return None
-    ## snap truth and prediction to the nearest true position
+    # snap truth and prediction to the nearest true position
     var_true_idx = ((var_true_xy[:, None, :] - var_labels[None]) ** 2).sum(axis=2).argmin(axis=1)
     var_pred_idx = ((var_pred_xy[:, None, :] - var_labels[None]) ** 2).sum(axis=2).argmin(axis=1)
     var_confusion = np.zeros((len(var_labels), len(var_labels)), dtype=int)
@@ -170,7 +180,6 @@ def report_confusion(var_name, var_labels, var_confusion, var_accuracy):
     [description]
     : print one predictor's per-location confusion and diagonal accuracy.
     """
-    #
     print(f"  {var_name}: per-location accuracy {var_accuracy:.3f} over {len(var_labels)} positions "
           f"({var_confusion.sum()} frames)")
     var_header = "      true\\pred  " + " ".join(f"{var_i:5d}" for var_i in range(len(var_labels)))
@@ -188,10 +197,10 @@ def evaluate(var_model, var_x, var_y, var_index):
     var_model.eval()
     with torch.no_grad():
         var_pred = var_model(var_x[var_index])
-    return float(torch.sqrt(((var_pred - var_y[var_index]) ** 2).sum(dim=1)).mean())
+    return float(torch.sqrt((((var_pred - var_y[var_index]) * torch.as_tensor(
+        TX_FRAME_SPAN_M, dtype=var_pred.dtype, device=var_pred.device)) ** 2).sum(dim=1)).mean())
 
 
-##
 def enable_synth_for_room(var_room):
     """
     [description]
@@ -221,9 +230,11 @@ def run():
         var_args.room, var_max_samples=var_args.max_samples,
         var_length=preset["hwild"]["window"], var_antennas=var_args.features,
         var_skip_preprocess=True, var_return_lengths=True)
+    var_y_m = var_y
+    var_y = tx_xy_meters_to_normalized(var_y_m)
     print(f"{var_args.room}: X {tuple(var_x.shape)} | "
-          f"{len(np.unique(np.round(var_y, 3), axis=0))} distinct positions | "
-          f"span {np.ptp(var_y[:, 0]):.2f} x {np.ptp(var_y[:, 1]):.2f} m")
+          f"{len(np.unique(np.round(var_y_m, 3), axis=0))} distinct positions | "
+          f"span {np.ptp(var_y_m[:, 0]):.2f} x {np.ptp(var_y_m[:, 1]):.2f} m | centered TX frame")
 
     var_order = np.random.RandomState(var_args.seed).permutation(len(var_x))
     var_nvalid = max(1, int(round(var_args.valid_frac * len(var_x))))
@@ -236,8 +247,8 @@ def run():
         var_room_stats = fit_room_stats(var_x[var_train], var_lengths[var_train])
     var_x = preprocess_csi(var_x, var_lengths, var_room_stats=var_room_stats)
 
-    var_constant_error = float(
-        np.sqrt(((var_y[var_valid] - var_y[var_train].mean(axis=0)) ** 2).sum(axis=1)).mean())
+    var_constant_error = error_m(
+        np.broadcast_to(var_y[var_train].mean(axis=0), var_y[var_valid].shape), var_y[var_valid])
     var_centroid_error = centroid_error(var_x, var_y, var_train, var_valid)
     print(f"constant baseline      : {var_constant_error:.3f} m")
     print(f"centroid baseline      : {var_centroid_error:.3f} m")
@@ -265,7 +276,6 @@ def run():
     var_eval_every = var_args.eval_every or max(1, var_args.steps // 10)
     var_scheduler = None
     if var_args.schedule == "cosine":
-        ## mirrors train_room_localizer: warmup then cosine to min_lr_ratio, so the tail is calm
         var_scheduler = get_cosine_schedule_with_warmup(
             var_opt, num_warmup_steps=max(1, int(var_args.warmup_frac * var_args.steps)),
             num_training_steps=var_args.steps,
@@ -309,20 +319,21 @@ def run():
     var_last_valid = evaluate(var_model, var_xt, var_yt, var_valid_t)
     var_ema_valid = (evaluate(var_ema_model, var_xt, var_yt, var_valid_t)
                      if var_ema_model is not None else None)
-    ## the network is worth its best checkpoint, not its last step: load it before the confusion probe
+    # load best checkpoint for evaluation 
     if var_best_state is not None:
         var_model.load_state_dict(var_best_state)
     print(f"trained {var_args.backbone} for {var_args.steps} steps ({time.time() - var_start:.1f}s) "
           f"on {len(var_train)} train / {len(var_valid)} valid windows")
     print(f"valid: best {var_best_valid:.3f} m @ step {var_best_step} | last {var_last_valid:.3f} m"
           + (f" | weight-EMA {var_ema_valid:.3f} m" if var_ema_valid is not None else ""))
-    #
-    ## per-location confusion on the held-out frames: the nearest-centroid row says whether the room's
-    ## discrete positions are separable from the CSI at all (data), the trained-model row says whether
-    ## the model recovered that signal (objective/optimizer/backbone). Read the two diagonals together.
-    var_valid_true = var_y[var_valid]
-    var_valid_centroid = centroid_predict(var_x, var_y, var_train, var_valid)
-    var_valid_model = predict(var_model, var_xt, var_valid_t)
+    
+    # per-location confusion on the held-out frames: the nearest-centroid row says whether the room's
+    # discrete positions are separable from the CSI at all (data), the trained-model row says whether
+    # the model recovered that signal (objective/optimizer/backbone). Read the two diagonals together.
+    var_valid_true = tx_xy_normalized_to_meters(var_y[var_valid])
+    var_valid_centroid = tx_xy_normalized_to_meters(
+        centroid_predict(var_x, var_y, var_train, var_valid))
+    var_valid_model = tx_xy_normalized_to_meters(predict(var_model, var_xt, var_valid_t))
     print(f"\nper-location confusion on {len(var_valid)} held-out windows "
           f"(rows true, cols predicted; positions are the true coordinates, in meters):")
     var_confusion_results = {}
@@ -340,7 +351,7 @@ def run():
             "counts": var_report[1].tolist(),
             "accuracy": var_report[2],
         }
-    print(f"  positions (m): " + " ".join(f"({var_p[0]:.2f},{var_p[1]:.2f})"
+    print("  positions (m): " + " ".join(f"({var_p[0]:.2f},{var_p[1]:.2f})"
                                           for var_p in np.unique(np.round(var_valid_true, 3), axis=0)))
     var_out_path = (var_args.out or os.path.join(
         "output", "localizer_diagnostics", f"{var_args.room}_{var_args.backbone}.json"))
@@ -348,8 +359,8 @@ def run():
     var_result = {
         "room": var_args.room,
         "backbone": var_args.backbone,
-        "train_samples": int(len(var_train)),
-        "valid_samples": int(len(var_valid)),
+        "train_samples": len(var_train),
+        "valid_samples": len(var_valid),
         "constant_mean_error_m": var_constant_error,
         "centroid_mean_error_m": var_centroid_error,
         "untrained_output_std": float(var_spread),
@@ -372,7 +383,6 @@ def run():
 
 
 if __name__ == "__main__":
-    #
     var_start = time.time()
     run()
     print("Total time: %s seconds" % (time.time() - var_start))

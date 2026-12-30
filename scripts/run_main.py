@@ -388,9 +388,11 @@ def run():
     result["nn"] = preset["nn"]
     result["density"] = preset["density"]
     result["hp_overrides"] = var_hp_applied
+    result["visualizations_dir"] = str(save_path)
 
     # write the JSON and the human-readable report to auto-named files
     formatted = format_result(var_model, var_task, result)
+    formatted += f"\n\nVisualizations saved to: {save_path}"
     sample_tag = "all" if not var_args.train_samples else str(var_args.train_samples)
     var_epochs = (preset["hwild"]["epoch"] if var_model == "resnet1d"
                   and var_task == "localization" else preset["nn"]["epoch"])
@@ -400,6 +402,7 @@ def run():
 
     print(f"Results saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {save_path}")
     print(formatted)
 
 

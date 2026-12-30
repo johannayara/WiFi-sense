@@ -19,14 +19,16 @@ from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
 
 from configs.preset import preset
-from src.data.localization_frame import WIMANS_EXTENT_M
+from src.data.localization_frame import (
+    TX_FRAME_BOUNDS_M,
+    TX_FRAME_SPAN_M,
+    WIMANS_EXTENT_M,
+    density_sigma_m_to_normalized,
+    tx_frame_metadata,
+    tx_layout_units_to_normalized,
+    tx_xy_normalized_to_meters,
+)
 
-# The shared frame stores distances in cm divided by 1000 (see preset["layouts"]), so one grid unit
-# spans 10 m on both axes: a normalized coordinate v is v * 10 m from the transmitter corner. The
-# WiMANS rooms are 5.10 x 10.30 m, i.e. x in [0, 0.51] and y in [0, 1.03].
-METERS_PER_UNIT = 10.0
-
-# ---------------------------------------------------------------------------------------------- #
 # ------------------------------- kernels and density targets ---------------------------------- #
 
 
@@ -34,6 +36,8 @@ def build_kernels(var_layout, var_grid_size, var_sigma):
     """
     [description]
     : build the fixed unit-mass Gaussian kernel of each location, in the sorted order of the layout.
+      Layout coordinates are converted to the centered shared frame and var_sigma is metres, so the
+      kernel width is independent of the frame normalization.
     [return]
     : kernels: numpy array (num_locations, grid_size, grid_size)
     : names: list of the location keys, in the same order as the kernels
@@ -41,10 +45,12 @@ def build_kernels(var_layout, var_grid_size, var_sigma):
     var_names = sorted(var_layout)
     var_axis = (np.arange(var_grid_size) + 0.5) / var_grid_size
     var_yy, var_xx = np.meshgrid(var_axis, var_axis, indexing = "ij")  # rows -> y, cols -> x
+    var_sigma_norm = float(np.ravel(density_sigma_m_to_normalized(var_sigma))[0])
     var_kernels = []
     for var_name in var_names:
-        var_cx, var_cy = var_layout[var_name]
-        var_blob = np.exp(-((var_xx - var_cx) ** 2 + (var_yy - var_cy) ** 2) / (2 * var_sigma ** 2))
+        var_cx, var_cy = tx_layout_units_to_normalized(var_layout[var_name])
+        var_blob = np.exp(-((var_xx - var_cx) ** 2 + (var_yy - var_cy) ** 2)
+                          / (2 * var_sigma_norm ** 2))
         var_kernels.append(var_blob / var_blob.sum())
     return np.asarray(var_kernels, dtype = np.float32), var_names
 
@@ -80,6 +86,48 @@ def render_density_targets(var_occupancy, var_kernels):
         var_target = torch.einsum("bl,blhw->bhw", var_occupancy, var_peak_kernels)
    #clamp so the map stays a probability.
     return var_target.clamp_(0.0, 1.0)
+
+
+def is_position_target(var_y):
+    """
+    [description]
+    : whether a label is the continuous multi-user position set (POS, MASK) returned by
+      encode_room_positions, as opposed to a per-location occupancy vector.
+    """
+    return (isinstance(var_y, tuple) and len(var_y) == 2
+            and np.asarray(var_y[0]).ndim == 3 and np.asarray(var_y[1]).ndim == 2)
+
+
+def render_position_targets(var_positions, var_mask, var_grid_size, var_sigma):
+    """
+    [description]
+    : rasterize continuous multi-user positions into a (batch, grid, grid) Gaussian target map.
+      Each valid user contributes one peak-normalized Gaussian, the continuous analogue of
+      render_density_targets' fixed layout kernels; the summed map is clamped to [0, 1].
+    : var_positions: (batch, max_users, 2) normalized centered-frame positions
+    : var_mask: (batch, max_users) 0/1 validity mask
+    : var_grid_size: output grid side
+    : var_sigma: Gaussian width in metres in the physical TX frame
+    """
+    var_positions = np.asarray(var_positions, dtype=np.float32)
+    var_mask = np.asarray(var_mask, dtype=np.float32)
+    var_targets = np.zeros((len(var_positions), var_grid_size, var_grid_size),
+                           dtype=np.float32)
+    var_axis = (np.arange(var_grid_size, dtype=np.float32) + 0.5) / var_grid_size
+    var_yy, var_xx = np.meshgrid(var_axis, var_axis, indexing="ij")
+    var_sigma_norm = float(np.ravel(density_sigma_m_to_normalized(var_sigma))[0])
+    var_denom = 2.0 * var_sigma_norm ** 2
+    for var_idx in range(len(var_positions)):
+        var_valid = np.where(var_mask[var_idx] > 0.5)[0]
+        if not len(var_valid):
+            continue
+        var_cx = var_positions[var_idx, var_valid, 0][:, None, None]
+        var_cy = var_positions[var_idx, var_valid, 1][:, None, None]
+        var_blobs = np.exp(-((var_xx[None] - var_cx) ** 2
+                             + (var_yy[None] - var_cy) ** 2) / var_denom)
+        var_blobs /= np.maximum(var_blobs.max(axis=(1, 2), keepdims=True), 1e-12)
+        var_targets[var_idx] = np.clip(var_blobs.sum(axis=0), 0.0, 1.0)
+    return var_targets
 
 
 def sample_location_occupancy(var_density, var_kernels):
@@ -144,11 +192,10 @@ def _extract_peaks(var_map, var_threshold_frac, var_abs_floor=0.0):
 def normalized_to_meters(var_xy):
     """
     [description]
-    : convert one normalized (x, y) position, or an (N, 2) array of them, in the shared TX-anchored
-      frame to meters. The frame is normalized by 1000 cm, so the scale is uniform (METERS_PER_UNIT
-      on both axes).
+    : convert one normalized (x, y) position, or an (N, 2) array of them, in the centered shared
+      TX-anchored frame back to meters. The frame is [-16, 16] m on both axes.
     """
-    return np.asarray(var_xy, dtype=np.float32) * METERS_PER_UNIT
+    return tx_xy_normalized_to_meters(np.asarray(var_xy, dtype=np.float32))
 
 
 def _panel_positions_meters(var_map, var_threshold_frac, var_layout=None, var_occupancy=None,
@@ -165,7 +212,8 @@ def _panel_positions_meters(var_map, var_threshold_frac, var_layout=None, var_oc
         var_names = sorted(var_layout)
         var_flags = np.asarray(var_occupancy)
         var_occupied = [var_name for var_name, var_flag in zip(var_names, var_flags) if var_flag > 0.5]
-        return normalized_to_meters([var_layout[var_name] for var_name in var_occupied]), var_occupied
+        return normalized_to_meters([tx_layout_units_to_normalized(var_layout[var_name])
+                                     for var_name in var_occupied]), var_occupied
     var_peaks = _extract_peaks(var_map, var_threshold_frac, var_abs_floor)
     return normalized_to_meters(var_peaks), ["" for _ in range(len(var_peaks))]
 
@@ -200,7 +248,8 @@ def occupancy_to_positions(var_occupancy, var_layout):
     for var_row in np.asarray(var_occupancy):
         var_occupied = [var_name for var_name, var_flag in zip(var_names, var_row) if var_flag > 0.5]
         if var_occupied:
-            var_out.append(normalized_to_meters([var_layout[var_name] for var_name in var_occupied]))
+            var_out.append(normalized_to_meters([tx_layout_units_to_normalized(var_layout[var_name])
+                                                 for var_name in var_occupied]))
         else:
             var_out.append(np.zeros((0, 2), dtype=np.float32))
     return var_out
@@ -285,14 +334,14 @@ def position_error_metrics(var_pred_positions, var_true_positions):
     [description]
     : localization error of a layout-free prediction, in meters. Predicted peaks are matched to the
       true occupied positions one-to-one with a minimum-cost assignment (Hungarian); an unmatched
-      position costs the frame diagonal sqrt(2) * METERS_PER_UNIT, so a missing or spurious peak is
+      position costs the centered frame diagonal (sqrt(2) * 32 m), so a missing or spurious peak is
       penalized as a full-frame miss rather than ignored.
     : var_pred_positions: list of (M, 2) predicted peak positions in meters, one per sample
     : var_true_positions: list of (K, 2) true positions in meters, one per sample
     : return: dict with the mean per-true-position error, the fraction of true positions left
       unmatched, and the fraction of predicted peaks that are spurious (over-prediction)
     """
-    var_penalty = float(np.sqrt(2.0) * METERS_PER_UNIT)
+    var_penalty = float(np.hypot(*TX_FRAME_SPAN_M))
     var_errors, var_misses, var_spurious, var_true_total = [], 0, 0, 0
     for var_pred, var_true in zip(var_pred_positions, var_true_positions):
         var_pred = np.asarray(var_pred, dtype=np.float64).reshape(-1, 2)
@@ -695,29 +744,52 @@ def evaluate_count_rule(var_rule, var_pred_density, var_true_y, var_layout, var_
         auxiliary metric but plays no part in the count. The empty gate (var_empty_threshold) zeroes
         both counts and drops the predicted positions of a frame it declares empty.
     : var_pred_density: numpy (N, H, W) predicted maps
-    : var_true_y: (N, num_locations) 0/1 occupancy targets (ground truth, for scoring only)
-    : var_layout: dict of the room, used to score positions (never fed to the model)
-    : var_kernels: tensor (num_locations, H, W) used for the auxiliary occupancy readout
+    : var_true_y: (N, num_locations) 0/1 occupancy targets, or a continuous (POS, MASK) tuple
+      from encode_room_positions. Continuous targets always use layout_free; template is rejected.
+    : var_layout: dict of the room, used to score positions (never fed to the model); None for
+      continuous targets
+    : var_kernels: tensor (num_locations, H, W) used for the auxiliary occupancy readout; ignored for
+      continuous targets
     : var_span: (x_span, y_span) in meters for OSPA; defaults to WIMANS_EXTENT_M
     : return: (metrics dict, extras dict with the raw occupancy / positions / counts)
     """
     var_pred_density = np.asarray(var_pred_density, dtype=np.float32)
-    var_true_y = np.asarray(var_true_y)
-    var_true_count = var_true_y.sum(axis=1).round().astype(int)
-    var_occupancy = sample_location_occupancy(
-        torch.from_numpy(var_pred_density), torch.as_tensor(var_kernels)).numpy()
-    var_map_max = density_map_maxima(var_pred_density)
-    if var_rule == "template":
-        var_metrics = count_metrics(
-            var_true_count,
-            predict_counts_staged(var_occupancy, var_map_max, var_occ_threshold, var_empty_threshold),
-            var_true_y, var_occupancy, var_occ_threshold)
-        return var_metrics, {"occupancy": var_occupancy}
-    var_peak_counts, var_mass_counts, var_positions = layout_free_counts(
-        var_pred_density, var_peak_threshold, var_mass, var_empty_threshold)
-    var_peak_metrics = count_metrics(var_true_count, var_peak_counts, var_true_y, var_occupancy, var_occ_threshold)
-    var_mass_metrics = count_metrics(var_true_count, var_mass_counts, None, None, var_occ_threshold)
-    var_true_positions = occupancy_to_positions(var_true_y, var_layout)
+    var_is_positions = is_position_target(var_true_y)
+    if var_is_positions:
+        if var_rule != "layout_free":
+            raise ValueError("continuous position targets support only density.count_rule='layout_free'; "
+                             "the template rule requires a room layout")
+        var_true_positions_norm, var_true_mask = (
+            np.asarray(var_true_y[0], dtype=np.float32),
+            np.asarray(var_true_y[1], dtype=np.float32))
+        var_true_count = var_true_mask.sum(axis=1).round().astype(int)
+        var_occupancy = None
+        var_peak_counts, var_mass_counts, var_positions = layout_free_counts(
+            var_pred_density, var_peak_threshold, var_mass, var_empty_threshold)
+        var_peak_metrics = count_metrics(var_true_count, var_peak_counts, None, None, var_occ_threshold)
+        var_mass_metrics = count_metrics(var_true_count, var_mass_counts, None, None, var_occ_threshold)
+        var_true_positions = [normalized_to_meters(
+            var_true_positions_norm[var_idx][var_true_mask[var_idx] > 0.5])
+            for var_idx in range(len(var_true_count))]
+    else:
+        var_true_y = np.asarray(var_true_y)
+        var_true_count = var_true_y.sum(axis=1).round().astype(int)
+        var_occupancy = sample_location_occupancy(
+            torch.from_numpy(var_pred_density), torch.as_tensor(var_kernels)).numpy()
+        var_map_max = density_map_maxima(var_pred_density)
+        if var_rule == "template":
+            var_metrics = count_metrics(
+                var_true_count,
+                predict_counts_staged(var_occupancy, var_map_max, var_occ_threshold,
+                                      var_empty_threshold),
+                var_true_y, var_occupancy, var_occ_threshold)
+            return var_metrics, {"occupancy": var_occupancy}
+        var_peak_counts, var_mass_counts, var_positions = layout_free_counts(
+            var_pred_density, var_peak_threshold, var_mass, var_empty_threshold)
+        var_peak_metrics = count_metrics(var_true_count, var_peak_counts, var_true_y,
+                                         var_occupancy, var_occ_threshold)
+        var_mass_metrics = count_metrics(var_true_count, var_mass_counts, None, None, var_occ_threshold)
+        var_true_positions = occupancy_to_positions(var_true_y, var_layout)
     var_position_metrics = position_error_metrics(var_positions, var_true_positions)
     var_position_metrics.update(ospa_position_metrics(
         var_positions, var_true_positions,
@@ -736,7 +808,8 @@ def evaluate_count_rule(var_rule, var_pred_density, var_true_y, var_layout, var_
         **var_position_metrics,
     }
     return var_metrics, {"occupancy": var_occupancy, "positions": var_positions,
-                         "peak_counts": var_peak_counts, "mass_counts": var_mass_counts}
+                         "peak_counts": var_peak_counts, "mass_counts": var_mass_counts,
+                         "true_positions_m": var_true_positions}
 
 
 def visualize_density_map(data_true_density,
@@ -776,8 +849,8 @@ def visualize_density_map(data_true_density,
     """
     os.makedirs(save_dir, exist_ok=True)
     var_num_samples = min(var_num_samples, len(data_true_density))
-    # the shared frame spans [0, 1] on both axes, i.e. [0, 10] m
-    var_extent_m = (0.0, METERS_PER_UNIT, 0.0, METERS_PER_UNIT)
+    # the shared frame spans [-16, 16] m on both axes
+    var_extent_m = TX_FRAME_BOUNDS_M
     # one colour scale for the whole figure, so a low-amplitude prediction reads as weak
     var_vmax = max(float(np.max(data_true_density)), float(np.max(data_pred_density)), 1e-6)
     var_abs_floor = 0.0 if var_peak_floor is None else float(var_peak_floor)
@@ -803,8 +876,8 @@ def visualize_density_map(data_true_density,
             # extent maps the grid onto meters so the scatter below can use meter coordinates directly
             var_ax.imshow(var_map, origin="lower", cmap="viridis", vmin=0, vmax=var_vmax,
                           extent=var_extent_m, aspect="equal")
-            var_ax.set_xticks(np.arange(0, METERS_PER_UNIT + 1, 2))
-            var_ax.set_yticks(np.arange(0, METERS_PER_UNIT + 1, 2))
+            var_ax.set_xticks(np.arange(TX_FRAME_BOUNDS_M[0], TX_FRAME_BOUNDS_M[1] + 1e-6, 4.0))
+            var_ax.set_yticks(np.arange(TX_FRAME_BOUNDS_M[2], TX_FRAME_BOUNDS_M[3] + 1e-6, 4.0))
             var_ax.set_xlabel("x (m)")
             var_ax.set_ylabel("y (m)")
             var_positions_m, var_labels = _panel_positions_meters(
@@ -931,6 +1004,7 @@ def save_density_checkpoint(model, var_x_shape, var_env, save_path, var_tag="mod
         "layout_name": var_env,
         "grid_size": model.grid_size,
         "sigma": preset["density"]["sigma"],
+        "coordinate_frame": tx_frame_metadata(),
         "decoder_hidden": model.hidden_dim,
         "decoder_dropout": model.dropout,
         "output_mode": model.output_mode,
@@ -996,6 +1070,11 @@ def load_density_checkpoint(var_checkpoint_path, var_device, var_backbone=None, 
     # module scope would make the pair circular.
     from src.models.density_map import DensityMapNet
     var_checkpoint = torch.load(var_checkpoint_path, map_location=var_device)
+    if var_checkpoint.get("coordinate_frame") != tx_frame_metadata():
+        raise ValueError(
+            f"density checkpoint {var_checkpoint_path!r} was trained under coordinate frame "
+            f"{var_checkpoint.get('coordinate_frame')!r}, not the current centered TX frame "
+            f"{tx_frame_metadata()!r}; retrain it before scoring")
     var_state_dict = var_checkpoint["model_state_dict"]
     var_backbone = (var_backbone or var_checkpoint.get("backbone")
                     or infer_backbone_from_state_dict(var_state_dict))
@@ -1096,11 +1175,9 @@ def plot_training_curves(var_history, var_save_path, var_tag="training"):
     return var_png, var_csv
 
 
-#
-# ---------------------------------------------------------------------------------------------- #
+
 # ----------------------------- coordinate-head helpers ---------------------------------------- #
-#
-#
+
 
 def occupancy_to_position_batch(var_occupancy, var_layout):
     """
@@ -1118,7 +1195,8 @@ def occupancy_to_position_batch(var_occupancy, var_layout):
     var_pos = np.zeros((len(var_occ), var_k, 2), dtype=np.float32)
     var_mask = np.zeros((len(var_occ), var_k), dtype=np.float32)
     for var_i, var_row in enumerate(var_occ):
-        var_pts = [var_layout[var_name] for var_name, var_flag in zip(var_names, var_row) if var_flag > 0.5]
+        var_pts = [tx_layout_units_to_normalized(var_layout[var_name])
+                   for var_name, var_flag in zip(var_names, var_row) if var_flag > 0.5]
         for var_j, var_pt in enumerate(var_pts[:var_k]):
             var_pos[var_i, var_j] = var_pt
             var_mask[var_i, var_j] = 1.0
@@ -1284,9 +1362,11 @@ def splat_positions(var_positions, var_grid_size, var_sigma):
       render_density_targets uses for the density head. This is the map analogue of the coordinate
       head's point set, so the figure is comparable to visualize_density_map's panels.
     : var_positions: (K, 2) array of normalized positions in the shared [0, 1]^2 frame
+    : var_sigma: Gaussian width in metres in the physical TX frame
     : return: (grid, grid) float32 array in [0, 1]
     """
     var_positions = np.asarray(var_positions, dtype=np.float32).reshape(-1, 2)
+    var_sigma = float(np.ravel(density_sigma_m_to_normalized(var_sigma))[0])
     var_axis = (np.arange(var_grid_size) + 0.5) / var_grid_size
     var_yy, var_xx = np.meshgrid(var_axis, var_axis, indexing="ij")  # rows -> y, cols -> x
     var_map = np.zeros((var_grid_size, var_grid_size), dtype=np.float32)
@@ -1317,8 +1397,8 @@ def visualize_coord_heatmap(var_true_sets, var_pred_sets, save_dir, var_tag="coo
     var_grid_size = preset["density"]["grid_size"] if var_grid_size is None else var_grid_size
     var_sigma = preset["density"]["sigma"] if var_sigma is None else var_sigma
     var_num = min(var_num_samples, len(var_true_sets))
-    var_extent_m = (0.0, METERS_PER_UNIT, 0.0, METERS_PER_UNIT)
-    #
+    var_extent_m = TX_FRAME_BOUNDS_M
+    
     # spread the rows over the whole count range, as visualize_density_map does
     var_true_count = np.array([len(var_set) for var_set in var_true_sets])
     var_order = np.argsort(var_true_count)
@@ -1334,8 +1414,8 @@ def visualize_coord_heatmap(var_true_sets, var_pred_sets, save_dir, var_tag="coo
             var_ax = var_axes[var_row][var_col]
             var_ax.imshow(splat_positions(var_set, var_grid_size, var_sigma), origin="lower",
                           cmap="viridis", vmin=0, vmax=1, extent=var_extent_m, aspect="equal")
-            var_ax.set_xticks(np.arange(0, METERS_PER_UNIT + 1, 2))
-            var_ax.set_yticks(np.arange(0, METERS_PER_UNIT + 1, 2))
+            var_ax.set_xticks(np.arange(TX_FRAME_BOUNDS_M[0], TX_FRAME_BOUNDS_M[1] + 1e-6, 4.0))
+            var_ax.set_yticks(np.arange(TX_FRAME_BOUNDS_M[2], TX_FRAME_BOUNDS_M[3] + 1e-6, 4.0))
             var_ax.set_xlabel("x (m)")
             var_ax.set_ylabel("y (m)")
             if len(var_pos_m):

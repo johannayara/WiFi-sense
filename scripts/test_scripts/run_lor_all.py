@@ -12,8 +12,6 @@
                     python scripts/run_lor_all.py --folds all --max_per_room 200 --epochs 30
                     python scripts/run_lor_all.py --holdout Lounge --max_per_room 100 --epochs 5
 """
-#
-##
 
 import argparse
 import os
@@ -27,14 +25,27 @@ import torch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from configs.preset import preset
-from src.data.unified_rooms import (unified_room_names, dataset_of, load_unified_room,
-                                    room_span, room_bounds)
+from src.data.localization_frame import (
+    TX_FRAME_BOUNDS_M,
+    TX_FRAME_SPAN_M,
+    tx_frame_metadata,
+)
+from src.data.unified_rooms import (
+    dataset_of,
+    load_unified_room,
+    room_span,
+    unified_room_names,
+)
 from src.models.room_density import run_room_density_cross_domain
 from src.models.set_localization import run_set_localization_cross_domain
-from src.utils import save_run_outputs, build_run_stem, join_envs, run_timestamp, viz_path_for_output
-
-#
-##
+from src.utils import (
+    build_run_stem,
+    join_envs,
+    reserve_viz_dir,
+    run_timestamp,
+    save_run_outputs,
+    viz_path_for_output,
+)
 
 
 def parse_args():
@@ -42,8 +53,6 @@ def parse_args():
     [description]
     : parse arguments from input
     """
-    #
-    ##
     var_args = argparse.ArgumentParser()
     var_args.add_argument("--model", default="set", type=str, choices=("set", "density"),
                           help="localization head: 'set' (general set prediction, default) or "
@@ -70,9 +79,8 @@ def load_all_rooms(var_args):
     : load every room of both datasets into the shared frame.
     : return: dict room -> (X, POS, MASK)
     """
-    #
     var_kwargs = {"var_root": var_args.data_root} if var_args.data_root else {}
-    ## 0 (or negative) means no cap: use every sample/window of the room.
+    # 0 (or negative) means no cap: use every sample/window of the room.
     var_max_samples = var_args.max_per_room if var_args.max_per_room and var_args.max_per_room > 0 else None
     var_sets = {}
     for var_room in unified_room_names():
@@ -91,7 +99,6 @@ def resolve_folds(var_args):
     : the list of held-out rooms. "all" holds out every room in turn; otherwise a single fold, drawn
       at random (seeded) when --holdout is "random".
     """
-    #
     var_rooms = unified_room_names()
     if var_args.folds == "all":
         return list(var_rooms)
@@ -107,8 +114,6 @@ def run():
     [description]
     : run the pooled multi-user leave-one-room-out localization
     """
-    #
-    ##
     var_args = parse_args()
     random.seed(var_args.seed)
     np.random.seed(var_args.seed)
@@ -118,18 +123,19 @@ def run():
         preset["nn"]["epoch"] = var_args.epochs
     if var_args.length is not None:
         preset["hwild"]["window"] = var_args.length
-    #
     var_rooms = unified_room_names()
-    var_spans = {var_room: room_span(var_room) for var_room in var_rooms}
-    var_bounds = {var_room: room_bounds(var_room) for var_room in var_rooms}
+    # Positions from load_unified_room are normalized in the one centered shared TX frame, so every
+    # room decodes with that frame's bounds/span.
+    var_spans = {var_room: TX_FRAME_SPAN_M for var_room in var_rooms}
+    var_bounds = {var_room: TX_FRAME_BOUNDS_M for var_room in var_rooms}
     var_folds = resolve_folds(var_args)
-    #
     print("Loading rooms:")
     var_sets = load_all_rooms(var_args)
     print(f"Folds (held-out rooms): {var_folds}")
     #
-    ## ------------------------------------------ folds -----------------------------------------------
+    # ------------------------------------------ folds -----------------------------------------------
     var_fold_results = {}
+    var_fold_viz_paths = {}
     for var_holdout in var_folds:
         var_train_rooms = [var_room for var_room in var_rooms if var_room != var_holdout]
         print(f"\n{'=' * 88}\nFold: held-out {var_holdout} ({dataset_of(var_holdout)}) | "
@@ -137,11 +143,10 @@ def run():
         var_train = {var_room: var_sets[var_room] for var_room in var_train_rooms}
         var_test = {var_holdout: var_sets[var_holdout]}
         var_output_dir = preset["path"].get("save_dir", "output")
-        var_save_path = os.path.join(
-            "visualizations", viz_path_for_output(var_output_dir, "lor_all",
-                                                  var_args.model, var_args.backbone,
-                                                  f"holdout_{var_holdout}"))
-        os.makedirs(var_save_path, exist_ok=True)
+        var_save_path = reserve_viz_dir(
+            viz_path_for_output(var_output_dir, "lor_all", var_args.model, var_args.backbone,
+                                f"holdout_{var_holdout}"))
+        var_fold_viz_paths[var_holdout] = str(var_save_path)
         var_runner = run_set_localization_cross_domain if var_args.model == "set" \
             else run_room_density_cross_domain
         var_results = var_runner(
@@ -149,7 +154,7 @@ def run():
             var_spans=var_spans, var_bounds=var_bounds)
         var_fold_results[var_holdout] = var_results[var_holdout]
     #
-    ## ---------------------------------------- summary -----------------------------------------------
+    # ---------------------------------------- summary -----------------------------------------------
     var_lines = ["=" * 96,
                  f"POOLED MULTI-USER ROOM-AGNOSTIC LOR ({var_args.model}/{var_args.backbone}) - "
                  f"WiMANS + H-WILD | "
@@ -173,11 +178,11 @@ def run():
     var_lines.append("\nsetErr = mean matched distance + per-miss penalty (multi-user). Beating the "
                      "baseline column means the model learned a transferable mapping.")
     var_formatted = "\n".join(var_lines)
-    #
     var_result = {
         "protocol": f"pooled multi-user leave-one-room-out (WiMANS + H-WILD, {var_args.model} head)",
         "model": var_args.model,
         "backbone": var_args.backbone,
+        "coordinate_frame": tx_frame_metadata(),
         "folds": var_folds,
         "rooms": var_rooms,
         "datasets": {var_room: dataset_of(var_room) for var_room in var_rooms},
@@ -187,6 +192,7 @@ def run():
         "max_per_room": var_args.max_per_room,
         "seed": var_args.seed,
         "spans": {var_room: list(var_spans[var_room]) for var_room in var_rooms},
+        "visualizations_dirs": var_fold_viz_paths,
         "per_fold": var_fold_results,
         "avg_model_mean_error_m": float(np.mean(var_model_all)),
         "avg_const_mean_error_m": float(np.mean(var_base_all)),
@@ -196,15 +202,14 @@ def run():
                               f"r{var_args.repeat}", f"e{preset['nn']['epoch']}", run_timestamp())
     var_json_path, var_txt_path = save_run_outputs(
         var_output_dir, "lor_all", var_stem, var_result, var_formatted)
-    #
     print("\n" + var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    for var_holdout, var_path in var_fold_viz_paths.items():
+        print(f"Visualizations saved to: {var_holdout}: {var_path}")
 
 
 if __name__ == "__main__":
-    #
-    ##
     var_start = time.time()
     run()
     print("Total time: %s seconds" % (time.time() - var_start))

@@ -22,7 +22,7 @@
                 --test-profile selects the outer target:
                     real      held-out real WiMANS room
                     synth     that room's synthetic counterpart, same layout, simulated source
-                    anywhere  the synthetic anywhere room; localizer variants only
+                    anywhere  the synthetic anywhere room; localizer, coords, density and DEM variants
                     all       run/collect all three, so the real-vs-synth difference is visible
 
                 Metrics are not mixed. Localizer and density/coords variants report position error in
@@ -62,6 +62,7 @@ from search import (
     configurations,
     run_search,
     search_output_dir,
+    supports_anywhere,
 )
 
 # search.run_search writes and reads paths relative to the repository root, and launches
@@ -284,8 +285,13 @@ def _best_count(var_rows):
 
 def _format_config(var_row):
     var_config = var_row.get("overall_selection") or {}
-    return (f"lr={var_config.get('lr')} weight_decay={var_config.get('weight_decay')} "
-            f"batch_size={var_config.get('batch_size')}")
+    var_text = (f"lr={var_config.get('lr')} weight_decay={var_config.get('weight_decay')} "
+                f"batch_size={var_config.get('batch_size')}")
+    if "sigma" in var_config:
+        var_text += f" sigma={var_config['sigma']}"
+    if "grid_size" in var_config:
+        var_text += f" grid_size={var_config['grid_size']}"
+    return var_text
 
 
 def print_ranking(var_rows, var_names, profiles):
@@ -329,10 +335,16 @@ def print_ranking(var_rows, var_names, profiles):
                   f"{var_row['mean']:.4f} +/- {var_row['se']:.4f}")
             var_config = var_row.get("overall_selection") or {}
             if var_config:
-                print(f"{'':10s} {'':16s} {'':8s} apply: --hp {var_row['hp_prefix']}.lr="
-                      f"{var_config.get('lr')} --hp {var_row['hp_prefix']}.weight_decay="
-                      f"{var_config.get('weight_decay')} --hp {var_row['hp_prefix']}.batch_size="
-                      f"{var_config.get('batch_size')}")
+                var_apply = (f"apply: --hp {var_row['hp_prefix']}.lr={var_config.get('lr')} "
+                             f"--hp {var_row['hp_prefix']}.weight_decay="
+                             f"{var_config.get('weight_decay')} "
+                             f"--hp {var_row['hp_prefix']}.batch_size="
+                             f"{var_config.get('batch_size')}")
+                if "sigma" in var_config:
+                    var_apply += f" --hp density.sigma={var_config['sigma']}"
+                if "grid_size" in var_config:
+                    var_apply += f" --hp density.grid_size={var_config['grid_size']}"
+                print(f"{'':10s} {'':16s} {'':8s} {var_apply}")
         print()
         for var_profile in profiles:
             var_families = {var_key[1] for var_key in var_best if var_key[0] == var_profile}
@@ -453,9 +465,10 @@ def run_variants(var_names, var_args, profiles):
     for var_test_profile in profiles:
         for var_name in var_names:
             var_spec = VARIANTS[var_name]
-            if TEST_PROFILES[var_test_profile]["localizer_only"] and not var_spec.get(
-                    "localizer_backbone"):
-                print(f"Skipping {var_test_profile}:{var_name}: that profile is localizer-only")
+            if TEST_PROFILES[var_test_profile]["anywhere_capable_only"] and not supports_anywhere(
+                    var_name):
+                print(f"Skipping {var_test_profile}:{var_name}: that profile supports localizer, "
+                      f"coords, density and DEM variants only")
                 continue
             if _status(var_name, var_test_profile) == "complete" and not var_args.force:
                 print(f"Skipping {var_test_profile}:{var_name}: "
@@ -464,7 +477,7 @@ def run_variants(var_names, var_args, profiles):
                 continue
             print(f"\n=== Searching {var_test_profile}:{var_name}: model={var_spec['model']} "
                   f"task={var_spec['task']} metric={var_spec['metric']}")
-            print(f"    {len(configurations())} configs x {len(ROOMS)} outer rooms x "
+            print(f"    {len(configurations(var_name))} configs x {len(ROOMS)} outer rooms x "
                   f"({len(ROOMS) - 1}) inner rooms + {len(ROOMS)} final runs; "
                   f"test profile {var_test_profile}")
             try:
@@ -506,7 +519,7 @@ def parse_args():
                             help="rerun a variant even when its search.json is complete")
     var_parser.add_argument("--test-profile", choices=PROFILES + ("all",), default="real",
                             help="outer target: real held-out room, its synth counterpart, the "
-                                 "anywhere source (localizer only), or all three")
+                                 "anywhere source (localizer, coords, density and DEM variants), or all three")
     var_parser.add_argument("--no-collect", action="store_true",
                             help="with --run, only run; do not write the ranking (use this when "
                                  "several array tasks run variants in parallel)")
@@ -525,18 +538,19 @@ def main():
     var_json = Path(var_args.json) if var_args.json else var_default_json
     var_md = Path(var_args.md) if var_args.md else var_default_md
     if var_args.list:
-        print(f"{'variant':20s} {'model':16s} {'metric':20s} "
+        print(f"{'variant':20s} {'model':16s} {'metric':20s} {'configs':7s} "
               f"{'real':10s} {'synth':10s} {'anywhere':10s}")
-        print("-" * 102)
+        print("-" * 110)
         for var_name in var_names:
             var_spec = VARIANTS[var_name]
             var_anywhere = (_status(var_name, "anywhere")
-                            if var_spec.get("localizer_backbone") else "n/a")
+                            if supports_anywhere(var_name) else "n/a")
             print(f"{var_name:20s} {var_spec['model']:16s} {var_spec['metric']:20s} "
+                  f"{len(configurations(var_name)):7d} "
                   f"{_status(var_name, 'real'):10s} {_status(var_name, 'synth'):10s} "
                   f"{var_anywhere:10s}")
-        print(f"\n{len(configurations())} configs per variant; {len(ROOMS)} outer folds")
-        print("anywhere is localizer-only (that/resnet1d); n/a means unsupported")
+        print(f"\n{len(ROOMS)} outer folds; density heads search sigma and grid_size on top of the base grid")
+        print("anywhere supports localizer, coords, density and DEM variants; n/a means unsupported")
         return
     if var_args.run:
         var_failed = run_variants(var_names, var_args, var_profiles)

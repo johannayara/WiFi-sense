@@ -37,16 +37,19 @@ from src.data.activity_transfer import (
     remap_activity_set_labels,
     wimans_activities,
 )
+from src.data.hwild import load_hwild_room
+from src.data.hwild import room_names as hwild_room_names
 from src.data.load_data import encode_data_y, load_data_y, wimans_room_source
-from src.data.hwild import load_hwild_room, room_names as hwild_room_names
 from src.data.localization_domains import (
     LOCALIZATION_PROFILES,
     configure_localization_profiles,
     localization_profile_rooms,
 )
-from src.data.localization_frame import shared_tx_frame_bounds_m
+from src.data.localization_frame import (
+    shared_tx_frame_bounds_m,
+    tx_xy_normalized_to_meters,
+)
 from src.data.unified_rooms import (
-    WIMANS_EXTENT_M,
     load_wimans_room,
     load_wimans_room_targets,
     normalize_xy_meters,
@@ -353,7 +356,7 @@ def room_slot_classes(var_pos, var_mask, var_layout):
     """
     [description]
     : map the per-user positions of load_wimans_room back onto the room's discrete locations.
-    : var_pos: (N, MAX_USERS, 2) normalized to WIMANS_BOUNDS
+    : var_pos: (N, MAX_USERS, 2) normalized in the centered shared TX frame
     : var_mask: (N, MAX_USERS) 0/1 occupant mask
     : return: (slot_class (N, MAX_USERS) int, matched (N, MAX_USERS) bool, location_names).
       slot_class is the index into the sorted layout keys; a slot whose position matches no location
@@ -361,8 +364,8 @@ def room_slot_classes(var_pos, var_mask, var_layout):
     """
     var_names = sorted(var_layout)
     var_coords = np.asarray([var_layout[var_name] for var_name in var_names], dtype=np.float32)
-    # WIMANS_BOUNDS normalized -> meters -> the layout's 10 m units
-    var_units = var_pos * (np.asarray(WIMANS_EXTENT_M, dtype=np.float32) / 10.0)
+    # centered shared normalized -> meters -> the layout's 10 m units
+    var_units = tx_xy_normalized_to_meters(var_pos) / 10.0
     var_dist = np.linalg.norm(var_units[:, :, None, :] - var_coords[None, None, :, :], axis=-1)
     var_matched = var_dist.min(axis=-1) < 1e-4
     var_slot_class = np.where(var_matched, var_dist.argmin(axis=-1), len(var_names))
@@ -832,11 +835,13 @@ def run():
         "standardize": var_args.standardize,
         "hp_overrides": var_hp_applied,
         "tx_frame_rect_m": var_rect,
+        "visualizations_dir": str(var_save_path),
         "per_env": var_results,
     }
 
     formatted = format_result(var_model, var_task, var_results, var_args.few_shot_ratio,
                               var_args.kd_weight, join_envs(var_train_rooms), var_model_family)
+    formatted += f"\n\nVisualizations saved to: {var_save_path}"
 
     var_epochs_tag = (var_args.student_epochs if var_args.student_epochs is not None
                       else var_default_student_epochs)
@@ -849,6 +854,7 @@ def run():
     print(formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {var_save_path}")
 
     # release the multi-GB per-room arrays before the process exits
     del train_sets_by_room, test_sets_by_room, support_sets_by_room

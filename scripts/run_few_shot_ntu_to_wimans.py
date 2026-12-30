@@ -281,10 +281,12 @@ def run():
                            else preset["nn"]["epoch"]),
         "nn": preset["nn"],
         "hp_overrides": var_hp_applied,
+        "visualizations_dir": str(var_save_path),
         "per_env": var_per_env,
     }
     #
     var_formatted = format_result(var_result, var_shared, var_majority_name)
+    var_formatted += f"\n\nVisualizations saved to: {var_save_path}"
     var_stem = build_run_stem("few_shot_ntu_to_wimans", "activity",
                               f"vocab-{var_task['var_vocabulary']}",
                               f"test-{join_envs(list(var_task['pool_by_env']))}",
@@ -296,6 +298,7 @@ def run():
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {var_save_path}")
 
 
 if __name__ == "__main__":

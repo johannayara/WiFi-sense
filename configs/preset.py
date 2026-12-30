@@ -196,10 +196,11 @@ preset = {
     },
 
     # Density-map group counting: spatial resolution of the map and the width of the Gaussian
-    # placed on each occupied location when building the target.
+    # placed on each occupied location when building the target. sigma is in metres in the physical
+    # TX frame (converted to normalized grid units by the centered 32 m frame span).
     "density": {
         "grid_size": 32,
-        "sigma": 0.08,
+        "sigma": 0.8,
         "count_loss_weight": 1.0,
         "peak_threshold": 0.25,  # fraction of the map max used to extract predicted locations
         # How the reported count is decided.

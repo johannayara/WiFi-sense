@@ -328,12 +328,18 @@ def save_run_outputs(var_save_dir, var_protocol, var_stem, var_result, var_forma
     : write a run's outputs to auto-named files under <save_dir>/<protocol>/:
         <stem>.json  full result dict (self-describing config + metrics)
         <stem>.txt   human-readable formatted report
+      When the result is a dict, tag it with the shared run_id and the exact output paths so an
+      output can be matched to its figures/checkpoint without guessing.
     : return: (json_path, txt_path)
     """
     var_dir = os.path.join(var_save_dir, var_protocol)
     os.makedirs(var_dir, exist_ok=True)
     var_json_path = os.path.join(var_dir, f"{var_stem}.json")
     var_txt_path = os.path.join(var_dir, f"{var_stem}.txt")
+    if isinstance(var_result, dict):
+        var_result.setdefault("run_id", run_timestamp())
+        var_result.setdefault("output_json", var_json_path)
+        var_result.setdefault("report_txt", var_txt_path)
     with open(var_json_path, "w") as var_file:
         json.dump(var_result, var_file, indent=4, cls=NumpyEncoder)
     with open(var_txt_path, "w") as var_file:
@@ -341,12 +347,19 @@ def save_run_outputs(var_save_dir, var_protocol, var_stem, var_result, var_forma
     return var_json_path, var_txt_path
 
 
+_RUN_ID = None
+
+
 def run_timestamp():
     """
     [description]
-    : unique-per-run timestamp for output file stems (second resolution).
+    : shared run id for this process, month/day + second (year omitted on purpose), e.g.
+      1230_141230. Cached so the output file stem and the auto-claimed figure directory agree.
     """
-    return time.strftime("%Y%m%d_%H%M%S")
+    global _RUN_ID
+    if _RUN_ID is None:
+        _RUN_ID = time.strftime("%m%d_%H%M%S")
+    return _RUN_ID
 
 
 def join_envs(var_envs):
@@ -415,9 +428,9 @@ def calculate_scores(y_true, y_pred):
                         2 * (precision_ * recall_) / (precision_ + recall_ + 1e-6), 0)
     accuracy_ = (tp_per_activity + tn_per_activity) / (tp_per_activity + fn_per_activity + tn_per_activity + fp_per_activity)
 
-    ## Metrics that ignore class absence (see the docstring). A class is "present" when the ground
-    ## truth has at least one instance of it; present_f1 / present_recall average over those classes
-    ## only, and micro_f1 pools every class and sample into one 2 TP / (2 TP + FP + FN).
+    # Metrics that ignore class absence (see the docstring). A class is "present" when the ground
+    # truth has at least one instance of it; present_f1 / present_recall average over those classes
+    # only, and micro_f1 pools every class and sample into one 2 TP / (2 TP + FP + FN).
     present = (tp_per_activity + fn_per_activity) > 0
     micro_tp, micro_fp, micro_fn = tp.sum(), fp.sum(), fn.sum()
     micro_denominator = 2 * micro_tp + micro_fp + micro_fn
@@ -698,8 +711,8 @@ def visualize_model_performance(y_pred, y_true, save_dir="./visualizations",
 
         lo = min(yt.min(), yp.min()) - 0.5
         hi = max(yt.max(), yp.max()) + 0.5
-        ## the reference line shares the constant-baseline colour: on this figure the trivial "no
-        ## error" answer and on the position scatter the trivial "always predict the average" answer
+        # the reference line shares the constant-baseline colour: on this figure the trivial "no
+        # error" answer and on the position scatter the trivial "always predict the average" answer
         ax.plot([lo, hi], [lo, hi], linestyle='--', color=CONST_COLOR, linewidth=1.2, label='y = x')
         ax.set_xlim(lo, hi)
         ax.set_ylim(lo, hi)
@@ -774,8 +787,6 @@ def location_label_positions(var_labels, var_positions, var_mode="sets", var_thr
     : var_positions: dict, class index -> (x, y) in meters
     : return: (M, 2) float array of positions
     """
-    #
-    ##
     var_labels = np.asarray(var_labels)
     if var_mode == "sets":
         var_index = np.argmax(var_labels, axis=-1)
@@ -825,8 +836,6 @@ def location_mean_position(var_counts, var_positions):
     : var_positions: {class index: (x, y)} in meters, of the room the baseline is placed in
     : return: (1, 2) float array, or (0, 2) when the labels hold no position at all
     """
-    #
-    ##
     var_counts = np.asarray(var_counts, dtype=float)
     var_ids = [var_idx for var_idx in var_positions if var_idx < len(var_counts)]
     var_weight = np.array([var_counts[var_idx] for var_idx in var_ids], dtype=float)
@@ -845,8 +854,6 @@ def location_prior_positions(var_counts, var_positions, var_max_rows=20000):
     : var_positions: {class index: (x, y)} in meters, of the room the prior is placed in
     : return: (M, 2) float array, M <= var_max_rows + len(var_positions)
     """
-    #
-    ##
     var_counts = np.asarray(var_counts, dtype=float)
     var_ids = [var_idx for var_idx in var_positions if var_idx < len(var_counts)]
     var_weight = np.array([var_counts[var_idx] for var_idx in var_ids], dtype=float)
@@ -886,8 +893,6 @@ def visualize_location_position_scatter(var_true_pos, var_pred_pos, var_room, va
       not drawn.
     : return: path of the written predictions_<room>.png
     """
-    #
-    ##
     var_true_pos = np.asarray(var_true_pos, dtype=float).reshape(-1, 2)
     var_pred_pos = np.asarray(var_pred_pos, dtype=float).reshape(-1, 2)
     var_series = []
@@ -1102,8 +1107,6 @@ def select_device():
         return torch.device("mps")
     return torch.device("cpu")
 
-#
-##
 def viz_path_for_output(save_dir, category, *parts):
     """
     [description]
@@ -1138,21 +1141,24 @@ def viz_path_for_output(save_dir, category, *parts):
 def reserve_viz_dir(path):
     """
     [description]
-    : claim a fresh figure/checkpoint directory for one run and return it as a Path.
+    : claim a fresh figure/checkpoint directory for one run and return it as a Path. The leaf is
+      the shared run id, with an atomic numeric suffix only when two runs collide in the same second.
     : return: Path of the created directory
     """
     var_base = Path(path)
     var_root = var_base if var_base.parts and var_base.parts[0] == 'visualizations' \
         else Path('visualizations') / var_base
     var_root.mkdir(parents=True, exist_ok=True)
-    var_index = 1
+    var_run_id = run_timestamp()
+    var_suffix = 0
     while True:
-        var_path = var_root / str(var_index)
+        var_leaf = var_run_id if var_suffix == 0 else f"{var_run_id}_{var_suffix}"
+        var_path = var_root / var_leaf
         try:
             var_path.mkdir()
             return var_path
         except FileExistsError:
-            var_index += 1
+            var_suffix += 1
 
 def build_parser(var_description=None,
                  var_flags=("model", "task", "repeat", "users", "epochs", "hp"),
@@ -1168,7 +1174,7 @@ def build_parser(var_description=None,
       {"repeat": {"default": 3}, "model": {"default": "localizer", "choices": (...)}}.
     : return: argparse.ArgumentParser
     """
-    ## Built per call so the defaults track a preset the runner may have mutated before parsing.
+    # Built per call so the defaults track a preset the runner may have mutated before parsing.
     var_specs = {
         "model": {"type": str, "default": preset["model"],
                   "help": "model to run (default: preset['model'])"},
@@ -1203,11 +1209,11 @@ def parse_hp_value(var_value):
     : parse the right-hand side of a --hp override into a bool / int / float / str.
     """
     var_value = var_value.strip()
-    ## accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
+    # accept a quoted value, e.g. --hp path.save_dir='/tmp/x'
     if len(var_value) >= 2 and var_value[0] == var_value[-1] and var_value[0] in ("'", '"'):
         return var_value[1:-1]
-    ## list-valued preset fields, e.g. --hp 'data.wifi_band=["5"]'. Without this a list override
-    ## arrives as a string and pandas isin() silently matches nothing.
+    # list-valued preset fields, e.g. --hp 'data.wifi_band=["5"]'. Without this a list override
+    # arrives as a string and pandas isin() silently matches nothing.
     if var_value[:1] in ("[", "{"):
         try:
             return json.loads(var_value)

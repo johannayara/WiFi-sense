@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from configs.preset import preset
 from src.data.hwild import HWILD_ROOMS, load_hwild_room
 from src.data.hwild import room_names as hwild_room_names
+from src.data.localization_frame import shared_tx_frame_bounds_m, tx_frame_metadata
 from src.data.unified_rooms import (
     load_wimans_room_targets,
     normalize_xy_meters,
@@ -202,12 +203,7 @@ def run():
         support_sets_by_room[var_room] = load_room_set(var_room, var_args, var_load_kwargs, "support]")
     #
     # ------------------------------------ shared frame --------------------------------------------
-    var_all_xy = np.concatenate([var_y for _, var_y in list(train_sets_by_room.values())
-                                 + list(test_sets_by_room.values())
-                                 + list(support_sets_by_room.values())])
-    var_margin = 0.5
-    var_rect = (float(var_all_xy[:, 0].min() - var_margin), float(var_all_xy[:, 0].max() + var_margin),
-                float(var_all_xy[:, 1].min() - var_margin), float(var_all_xy[:, 1].max() + var_margin))
+    var_rect = shared_tx_frame_bounds_m()
     print(f"\nTransmitter-anchored frame rectangle (m): x [{var_rect[0]:.2f}, {var_rect[1]:.2f}], "
           f"y [{var_rect[2]:.2f}, {var_rect[3]:.2f}]  "
           f"(span {var_rect[1] - var_rect[0]:.2f} x {var_rect[3] - var_rect[2]:.2f} m)")
@@ -240,6 +236,7 @@ def run():
         var_support_rooms=var_support_rooms, var_query_rooms=var_test_rooms)
     var_result = {
         "protocol": "train H-WILD (teacher) -> few-shot KD fine-tune on WiMANS -> test held-out WiMANS",
+        "coordinate_frame": tx_frame_metadata(),
         "train_rooms": var_train_rooms,
         "test_rooms": var_test_rooms,
         "support_rooms": (var_support_rooms if var_support_rooms else var_test_rooms),
@@ -261,6 +258,7 @@ def run():
         "standardize": var_args.standardize,
         "hp_overrides": var_hp_applied,
         "tx_frame_rect_m": var_rect,
+        "visualizations_dir": str(var_save_path),
         "ap_geometry": {
             var_room: ({"ap_location": HWILD_ROOMS[var_room]["ap_location"],
                         "ap_toward": HWILD_ROOMS[var_room]["ap_toward"]}
@@ -271,6 +269,7 @@ def run():
         "per_env": var_results,
     }
     var_formatted = format_few_shot_result(var_args.few_shot_ratio, var_args.kd_weight, var_results)
+    var_formatted += f"\n\nVisualizations saved to: {var_save_path}"
     var_stem = build_run_stem("few_shot_hwild_to_wimans", "localization",
                               f"train-{join_envs(var_train_rooms)}", f"test-{join_envs(var_test_rooms)}",
                               *([f"sup-{join_envs(var_support_rooms)}"] if var_support_rooms else []),
@@ -281,6 +280,7 @@ def run():
     print(var_formatted)
     print(f"\nResults saved to: {var_json_path}")
     print(f"Report saved to:  {var_txt_path}")
+    print(f"Visualizations saved to: {var_save_path}")
 
 
 if __name__ == "__main__":
